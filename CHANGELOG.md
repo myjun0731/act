@@ -13,6 +13,18 @@
 - `dev-toolkit` 0.12.0: `review-changes` 워크플로가 Python(Django·FastAPI 구분)·Go·Rust·Kotlin·C++·C#·F#·PHP·Ruby·GDScript·Dart·Swift 변경을 위 리뷰어로 보낸다. 해당 opt-in 플러그인이 없거나 실패하면 같은 지시로 제네릭 리뷰한다(리뷰 누락 없음).
 - skillcheck가 `agents/*.md`도 검사한다(name=파일명·description·ECC 결합). 기존 dev-toolkit 에이전트 5개의 ECC 참조 10건은 베이스라인으로 기록했다(26 → 36).
 
+**실동작 테스트 4차 — 실제 세션의 훅, 최신 워크플로 재실행, 기존 에이전트 16개, 명령 3개, core:setup.**
+- core 훅(0.5.2)을 재시작한 실제 세션에서 확인: `.env` 쓰기 차단, `CredentialService.java` 통과(오탐 해소), 편집 후 prettier 실행, `node_modules` 안 파일은 미실행. session_check 는 setup 재실행을 정확히 권했다.
+- dev-toolkit 기존 에이전트 16개(architect·build-error-resolver·database-architect·database-optimizer·database-reviewer·doc-updater·java-build-resolver·java-pro·java-reviewer·legacy-modernizer·react-reviewer·security-reviewer·sql-pro·test-automator·typescript-reviewer·vue-reviewer)를 결함 심은 샘플로 호출: 모두 심은 결함 전부 검출, 쓰기 권한 있는 에이전트도 파일 수정 0.
+- `/core:recall`(인덱스 → 파일, 가리키는 경로 존재 확인)·`/core:remember`(한 파일 한 사실 + 인덱스 한 줄; 시험 메모는 확인 후 삭제)·`/dev-toolkit:test-coverage` 실행. `/core:setup` 을 실제 설정에 적용(규칙 파일 3개 동기화, settings.json 무변경, 재실행 시 "이미 모두 적용").
+- pre-merge-gate 를 dev.6 설치본으로 재실행: 에이전트 70개, NO-GO 판정, 새 미검증·병합 절이 리포트에 정상 표시.
+- **[high] deliver 재시도 경로가 TypeError 로 죽음**: implement 가 일부 작업을 실패(partial)로 돌려주면 재시도 후 결과를 합치면서 개수(`done`)를 배열로 보고 `concat` 해 deliver 전체가 중단됐다(이전 실행은 실패 작업이 없어 이 경로를 안 탔다). 작업 id 로 병합하고 `done` 을 다시 센다. 목 런타임에서 설치본은 같은 오류로 실패, 수정본은 통과. 실제 재실행(에이전트 88개)에서 재시도 후 `partial` 로 정상 종료.
+- **[medium] 보고서 파일 미작성 시 본문 보존 절차 누락**: 실제 재실행에서 워크플로 안의 에이전트가 REPORT.md 쓰기를 거부당했다("Subagents should return findings as text…"). 2차에서 넣은 작성 결과 계약대로 `reportPath: null`·`reportError`·본문을 돌려줬지만, 호출자가 본문을 저장하라는 안내가 없었다. sdlc `pipeline` 스킬에 "본문을 `<dir>/REPORT.md` 로 직접 저장" 절차를 넣었다.
+- **[low] test-coverage 명령이 unittest·도구 미설치를 다루지 않음**: 탐지표에 pytest 만 있고 coverage 도구가 없을 때의 지침이 없었다. unittest 행과, 도구가 없으면 설치 전에 묻고 표준 라이브러리 `trace`(`--module`; `-m` 은 `--missing`)로 줄 커버리지를 재는 대안을 넣었다.
+- 확인만 한 것: deliver 재실행에서 리뷰가 SQL 인젝션을 바인딩으로 고친 것이 설계의 "기존 함수 불변"(AC-008-3) 요구와 충돌해 테스트 1건이 실패했고, deliver 는 이를 `unresolvedHigh 1`·결정 필요로 보고했다(설계 산출물의 충돌, 워크플로 결함 아님).
+- 검증 중 실수 기록: 워크플로 실행 중 셸 `cd` 로 주 작업 폴더를 두 번 잠깐 바꿨다. pre-merge-gate 검증 에이전트 1개가 "git 저장소가 아님"으로 diff 없이 판정했고(판정 결과는 유지), deliver 실행 중 act 저장소로 바뀐 동안의 변경은 없음을 확인했다.
+- 버전: sdlc 0.6.1, dev-toolkit 0.12.2.
+
 **배포 — core 0.5.2(2.1.0-dev.6).** core 는 2.1.0-dev.4 와 dev.5 에서 내용이 바뀌었는데 version 이 둘 다 0.5.1 이라, dev.4 를 받은 PC 는 dev.5 로 갱신해도 "이미 최신"으로 보고 format_on_edit 수정(npx → node 직접 실행)을 받지 못했다. core 를 0.5.2 로 올렸다. 재발 방지로 `release.py` 에 프리릴리스(dev·beta·rc) 검사를 추가했다 — 같은 채널의 이전 시드 태그 이후 내용이 바뀐 플러그인이 version 을 그대로 두면 발행을 막는다(이전엔 ga 에서만 검사). 실제 dev.4→dev.5 이력에 대해 core 를 잡는 것을 확인.
 
 **실동작 테스트 3차 — core 훅 3개와 스크립트가 있는 스킬 12개.** 훅은 실제 stdin 페이로드로, 스킬 스크립트는 격리 폴더에서 직접 실행했다. 가능한 곳은 ECC 원본 테스트 스위트를 이식본에 그대로 돌렸다(story-lifecycle 65/65, frontend-design-direction 6/6, frontend-slides export-pdf 2/2(네트워크 스텁), terminal-opener 25/27 — 실패 2건은 의도한 이식 차이: frontmatter `metadata` 추가, ECC 전용 `agents/openai.yaml` 제외). 찾은 결함:
@@ -68,7 +80,7 @@
 - **sdlc 0.6.0**: `review` 단계 2계층 전문 리뷰가 13개 언어 유형을 lang-toolkit·mobile 리뷰어로 보낸다(dev-toolkit `review-changes`와 같은 라우팅). 미설치면 기존처럼 1계층 제네릭 5차원이 커버한다.
 - **문서**: 신규 플러그인 9개 README에 설치 명령과 스킬·에이전트 표(프론트매터에서 생성, `<!-- inventory -->` 블록), agentic README 신설, sdlc·dev-toolkit README에 추가 스킬 반영, overkill·recursive-research README 설치 줄. 루트·allinone README와 마켓 설명의 옛 수치(core 스킬 4→5, dev-toolkit 워크플로 10→11·스킬 48→62, agentic 12→41, 공식 플러그인 7→8종) 정정, allinone 설명에 agentic 추가.
 - 프론트매터: 스킬 3개의 무의미한 `tools:` 키 삭제, overkill description을 1,024자 이하로 줄임(플래그 설명은 본문에 남김).
-- 버전: core 0.5.2, dev-toolkit 0.12.1, agentic 0.4.1, sdlc 0.6.0, web-frontend 0.2.1, overkill 0.1.1, allinone 0.5.3.
+- 버전: core 0.5.2, dev-toolkit 0.12.2, agentic 0.4.1, sdlc 0.6.1, web-frontend 0.2.1, overkill 0.1.1, allinone 0.5.3.
 
 **act 단독 동작.** 다른 개인 저장소를 가리키던 플러그인을 정리했다. 공식 마켓(claude-plugins-official) 의존은 그대로 둔다.
 - `overkill`(santiago-vargas-de-kruijf/claude-overkill `60c7bbb`)·`recursive-research`(Anjos2/recursive-research `15ed326`): 외부 git 소스 대신 act 안의 사본(`plugins/overkill`·`plugins/recursive-research`, MIT, LICENSE·NOTICE 포함)을 배포한다. 업스트림 변경은 자동으로 들어오지 않는다. recursive-research는 SKILL.md 최상위 `version`·`author`·`repository` 키를 `metadata`로 옮겼다.

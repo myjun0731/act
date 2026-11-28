@@ -40,12 +40,19 @@ let impl = await leaf('implement')
 if (impl && impl.failed && impl.failed.length) {
   log(`실패 작업 ${impl.failed.join(', ')} 재시도`)
   const retry = await leaf('implement', { only: impl.failed })
-  // 재시도로 성공한 작업의 changedFiles·done 이 보강 단계(아래 changed 계산)에 빠지지 않도록 tasks·done 도 병합(중복은 대상선정 heuristic 상 무해).
-  if (retry) impl = Object.assign({}, impl, {
-    buildOk: retry.buildOk, failed: retry.failed, buildErrors: retry.buildErrors,
-    tasks: (impl.tasks || []).concat(retry.tasks || []),
-    done: (impl.done || []).concat(retry.done || []),
-  })
+  // 재시도로 성공한 작업의 changedFiles 가 보강 단계(아래 changed 계산)에 빠지지 않도록 tasks 를 작업 id 로 병합한다
+  // (재시도 결과가 첫 실행 결과를 덮어씀). done 은 implement 가 돌려주는 '개수'이므로 병합된 tasks 에서 다시 센다 —
+  // 배열로 보고 concat 하던 코드가 재시도 경로에서 TypeError 로 deliver 전체를 죽였다(실제 실행에서 발생).
+  if (retry) {
+    const byId = Object.create(null)
+    ;(impl.tasks || []).concat(retry.tasks || []).forEach((t) => { if (t && t.id) byId[t.id] = t })
+    const tasks = Object.keys(byId).map((k) => byId[k])
+    impl = Object.assign({}, impl, {
+      buildOk: retry.buildOk, failed: retry.failed, buildErrors: retry.buildErrors,
+      tasks: tasks,
+      done: tasks.filter((t) => t.status === 'done').length,
+    })
+  }
 }
 if (!impl || !impl.buildOk) { status = 'blocked'; blocker = `구현/빌드 실패: ${impl ? impl.buildErrors || impl.failed : '구현 워크플로 실패'}` }
 else if (impl.failed && impl.failed.length) { status = 'partial'; blocker = `구현 실패 작업 잔존(빌드는 통과): ${impl.failed.join(', ')}` }

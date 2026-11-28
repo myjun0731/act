@@ -104,6 +104,11 @@ Workflow({ name: "sdlc:design", args: { dir, quality: <설계 품질> } })
 report 호출 시 `args = { dir, baseRef, outcome, history: state.history }` 를 넘긴다. 끝나면 `REPORT.md` 의 결과 요약,
 요구 추적 매트릭스의 미충족 항목, 남은 위험을 짧게 전하고 경로를 알려 준다. `stage:"done"`.
 
+**보고서 파일이 안 써졌을 때**: 워크플로 안의 에이전트는 환경에 따라 보고서 파일 쓰기를 거부당한다("Subagents should
+return findings as text…" 등). 이때 report 는 `path: null`·`error`·`report`(본문)를, deliver 는 `reportPath: null`·
+`reportError`·`report` 를 돌려준다. 그러면 Claude 가 `report` 본문을 `<dir>/REPORT.md` 로 직접 저장하고 그 사실을 알린다.
+`implement`·`test`·`review` 의 `recordError` 도 같은 뜻이다(기록 파일 03·04·05 미작성) — 게이트 판정에는 영향이 없다.
+
 ### 한 번에 실행
 
 설계 승인 직후 3~6 을 하나로 돌려도 된다(위 게이트 규칙이 스크립트에 구현돼 있음):
