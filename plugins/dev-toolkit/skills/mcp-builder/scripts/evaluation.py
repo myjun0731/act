@@ -5,6 +5,7 @@ This script evaluates MCP servers by running test questions against them using C
 
 import argparse
 import asyncio
+import os
 import json
 import re
 import sys
@@ -322,13 +323,13 @@ Examples:
   python evaluation.py -t sse -u https://example.com/mcp -H "Authorization: Bearer token" eval.xml
 
   # Evaluate an HTTP MCP server with custom model
-  python evaluation.py -t http -u https://example.com/mcp -m claude-3-5-sonnet-20241022 eval.xml
+  python evaluation.py -t http -u https://example.com/mcp -m claude-opus-5-5 eval.xml
         """,
     )
 
     parser.add_argument("eval_file", type=Path, help="Path to evaluation XML file")
     parser.add_argument("-t", "--transport", choices=["stdio", "sse", "http"], default="stdio", help="Transport type (default: stdio)")
-    parser.add_argument("-m", "--model", default="claude-3-7-sonnet-20250219", help="Claude model to use (default: claude-3-7-sonnet-20250219)")
+    parser.add_argument("-m", "--model", default="claude-sonnet-5-5", help="Claude model to use (default: claude-sonnet-5-5)")
 
     stdio_group = parser.add_argument_group("stdio options")
     stdio_group.add_argument("-c", "--command", help="Command to run MCP server (stdio only)")
@@ -345,6 +346,12 @@ Examples:
 
     if not args.eval_file.exists():
         print(f"Error: Evaluation file not found: {args.eval_file}")
+        sys.exit(1)
+
+    # Fail before connecting to the server: the Anthropic client otherwise raises a long
+    # traceback only after the MCP connection is up.
+    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+        print("Error: set ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN) — the evaluation agent calls the Claude API.")
         sys.exit(1)
 
     headers = parse_headers(args.headers) if args.headers else None

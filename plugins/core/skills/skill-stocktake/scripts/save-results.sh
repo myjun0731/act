@@ -65,6 +65,11 @@ if [[ "$SAVE_MODE" == "--replace" ]]; then
     '. + { evaluated_at: $ea }' > "$tmp"
 else
   # Keep previously evaluated skills during quick scans and full-run chunks.
+  # The new chunk goes through a real temp file, not process substitution: native jq.exe on Windows
+  # cannot open the /proc/<pid>/fd/N path that `<(...)` produces under Git Bash.
+  new_json=$(mktemp "${RESULTS_JSON}.new.XXXXXX")
+  trap 'rm -f "$tmp" "$new_json"' EXIT
+  printf '%s' "$input_json" > "$new_json"
   jq -s \
     --arg ea "$EVALUATED_AT" \
     '.[0] as $existing | .[1] as $new |
@@ -73,7 +78,7 @@ else
      .skills = ($existing.skills + ($new.skills // {})) |
      if ($new | has("mode")) then .mode = $new.mode else . end |
      if ($new | has("batch_progress")) then .batch_progress = $new.batch_progress else . end' \
-    "$RESULTS_JSON" <(echo "$input_json") > "$tmp"
+    "$RESULTS_JSON" "$new_json" > "$tmp"
 fi
 
 mv "$tmp" "$RESULTS_JSON"

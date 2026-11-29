@@ -233,7 +233,7 @@ def _setup_sandbox(
         _copy_fixtures(fixtures_dir, sandbox_dir)
     _write_scenario_files(sandbox_dir, getattr(scenario, "files", ()))
     for cmd in scenario.setup_commands:
-        parts = shlex.split(cmd)
+        parts = _split_setup_command(cmd)
         if not parts or parts[0] in SHELL_BUILTINS:
             continue
         argv = _sandboxed_setup_command(parts, sandbox_dir)
@@ -248,6 +248,24 @@ def _setup_sandbox(
             continue
     _commit_initial_state(sandbox_dir)
     _add_local_origin(sandbox_dir)
+
+
+def _split_setup_command(cmd: str) -> list[str]:
+    """Split a setup command into argv.
+
+    POSIX shlex treats backslashes as escapes, so on Windows an absolute path such as
+    C:\\Users\\me\\sandbox\\src became C:Usersme... and the command was then dropped as
+    "outside the sandbox" without any message. On Windows, split in non-POSIX mode (which
+    keeps backslashes) and strip one layer of matching quotes from each token.
+    """
+    if os.name != "nt":
+        return shlex.split(cmd)
+    out = []
+    for tok in shlex.split(cmd, posix=False):
+        if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in "\"'":
+            tok = tok[1:-1]
+        out.append(tok)
+    return out
 
 
 def _git_metadata_name(name: str) -> bool:

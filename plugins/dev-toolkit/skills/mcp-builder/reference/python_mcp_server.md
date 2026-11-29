@@ -1,5 +1,7 @@
 # Python MCP Server Implementation Guide
 
+> **Version note:** the examples use the mcp **1.x** Python SDK (`from mcp.server.fastmcp import FastMCP`). In mcp 2.x FastMCP was renamed `MCPServer` (`from mcp.server.mcpserver import MCPServer`) and other APIs changed. Pin `mcp>=1.1.0,<2` to run these examples as written, or follow the SDK's v2 migration guide.
+
 ## Overview
 
 This document provides Python-specific best practices and examples for implementing MCP servers using the MCP Python SDK. It covers server setup, tool registration patterns, input validation with Pydantic, error handling, and complete working examples.

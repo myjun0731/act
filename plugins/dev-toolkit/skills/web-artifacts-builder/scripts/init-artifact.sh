@@ -64,7 +64,9 @@ pnpm create vite "$PROJECT_NAME" --template react-ts
 cd "$PROJECT_NAME"
 
 echo "🧹 Cleaning up Vite template..."
-$SED_INPLACE '/<link rel="icon".*vite\.svg/d' index.html
+# Drop the template's favicon link whatever it is called (vite.svg in older create-vite, favicon.svg now):
+# Parcel cannot resolve the root-relative /public path and the bundle step fails on it.
+$SED_INPLACE '/<link rel="icon"/d' index.html
 $SED_INPLACE 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
 
 echo "📦 Installing base dependencies..."
@@ -231,7 +233,7 @@ node -e "
 const fs = require('fs');
 const config = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'));
 config.compilerOptions = config.compilerOptions || {};
-config.compilerOptions.baseUrl = '.';
+// No baseUrl: TypeScript 7 removed it (TS5102), and paths resolve relative to this tsconfig without it.
 config.compilerOptions.paths = { '@/*': ['./src/*'] };
 fs.writeFileSync('tsconfig.json', JSON.stringify(config, null, 2));
 "
@@ -247,7 +249,7 @@ const lines = content.split('\n').filter(line => !line.trim().startsWith('//'));
 const jsonContent = lines.join('\n');
 const config = JSON.parse(jsonContent.replace(/\/\*[\s\S]*?\*\//g, '').replace(/,(\s*[}\]])/g, '\$1'));
 config.compilerOptions = config.compilerOptions || {};
-config.compilerOptions.baseUrl = '.';
+// No baseUrl: TypeScript 7 removed it (TS5102), and paths resolve relative to this tsconfig without it.
 config.compilerOptions.paths = { '@/*': ['./src/*'] };
 fs.writeFileSync(path, JSON.stringify(config, null, 2));
 "
@@ -272,7 +274,10 @@ EOF
 # Install all shadcn/ui dependencies
 echo "📦 Installing shadcn/ui dependencies..."
 pnpm install @radix-ui/react-accordion @radix-ui/react-aspect-ratio @radix-ui/react-avatar @radix-ui/react-checkbox @radix-ui/react-collapsible @radix-ui/react-context-menu @radix-ui/react-dialog @radix-ui/react-dropdown-menu @radix-ui/react-hover-card @radix-ui/react-label @radix-ui/react-menubar @radix-ui/react-navigation-menu @radix-ui/react-popover @radix-ui/react-progress @radix-ui/react-radio-group @radix-ui/react-scroll-area @radix-ui/react-select @radix-ui/react-separator @radix-ui/react-slider @radix-ui/react-slot @radix-ui/react-switch @radix-ui/react-tabs @radix-ui/react-toast @radix-ui/react-toggle @radix-ui/react-toggle-group @radix-ui/react-tooltip
-pnpm install sonner cmdk vaul embla-carousel-react react-day-picker react-resizable-panels date-fns react-hook-form @hookform/resolvers zod
+# The bundled shadcn components are written against these majors: calendar.tsx uses the react-day-picker 9 API
+# (DayButton, getDefaultClassNames) and resizable.tsx uses PanelResizeHandle (removed in react-resizable-panels 4).
+# Unpinned installs pulled newer majors and the project failed to type-check.
+pnpm install sonner cmdk vaul embla-carousel-react react-day-picker@^9 react-resizable-panels@^2 date-fns react-hook-form @hookform/resolvers zod
 
 # Extract shadcn components from tarball
 echo "📦 Extracting shadcn/ui components..."

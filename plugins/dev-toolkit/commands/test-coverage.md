@@ -13,7 +13,7 @@ Analyze test coverage, identify gaps, and generate missing tests to reach 80%+ c
 | `jest.config.*` or `package.json` jest | `npx jest --coverage --coverageReporters=json-summary` |
 | `vitest.config.*` | `npx vitest run --coverage` |
 | `pytest.ini` / `pyproject.toml` pytest | `pytest --cov=src --cov-report=json` |
-| Python `unittest` (`tests/test_*.py`, no pytest config) | `python -m coverage run -m unittest discover -s tests && python -m coverage json` |
+| Python `unittest` (`tests/test_*.py`, no pytest config) | `python -m coverage run --source=<package> -m unittest discover -s tests; python -m coverage json` (`;`, not `&&`: a failing test exits 1 and would skip the report) |
 | `Cargo.toml` | `cargo llvm-cov --json` |
 | `pom.xml` with JaCoCo | `mvn test jacoco:report` |
 | `go.mod` | `go test -coverprofile=coverage.out ./...` |

@@ -192,8 +192,10 @@ if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]]; then
   project_count=$(echo "$project_skills" | jq 'length')
 fi
 
-# Merge global + project skills into one array
-all_skills=$(jq -s 'add' <(echo "$global_skills") <(echo "$project_skills"))
+# Merge global + project skills into one array.
+# Pipe both documents on stdin instead of process substitution: on Windows (Git Bash + native jq.exe)
+# `<(...)` becomes a /proc/<pid>/fd/N path that jq.exe cannot open, and the whole scan failed.
+all_skills=$(printf '%s\n%s\n' "$global_skills" "$project_skills" | jq -s 'add')
 
 jq -n \
   --arg global_found "$global_found" \

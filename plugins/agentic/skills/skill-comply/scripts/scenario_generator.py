@@ -50,7 +50,10 @@ def generate_scenarios(
     )
 
     if result.returncode != 0:
-        raise RuntimeError(f"claude -p failed: {result.stderr}")
+        raise RuntimeError(  # the CLI often reports auth/usage errors on stdout with an empty stderr
+                f"claude -p failed (rc={result.returncode}): "
+                f"stderr={(result.stderr or '')[:500]!r} stdout_tail={(result.stdout or '')[-500:]!r}"
+            )
 
     if not result.stdout.strip():
         raise RuntimeError("claude -p returned empty output")

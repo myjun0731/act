@@ -7,7 +7,13 @@ from typing import Any
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.sse import sse_client
 from mcp.client.stdio import stdio_client
-from mcp.client.streamable_http import streamablehttp_client
+try:
+    from mcp.client.streamable_http import streamablehttp_client
+except ImportError as _e:  # mcp 2.x renamed this (streamable_http_client) and changed its signature
+    raise ImportError(
+        "connections.py targets the mcp 1.x client API, but a newer mcp is installed. "
+        "Install the pinned version: pip install -r scripts/requirements.txt  (mcp>=1.1.0,<2)"
+    ) from _e
 
 
 class MCPConnection(ABC):
