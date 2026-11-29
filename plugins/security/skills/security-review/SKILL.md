@@ -142,7 +142,80 @@ await db.query(
 - [ ] All database queries use parameterized queries
 - [ ] No string concatenation in SQL
 - [ ] ORM/query builder used correctly
-- [ ] Supabase queries properly sanitized
+- [ ] Supabase queries use the query builder's filter methods (parameterized), never string-built filters
+
+### 3a. Code & Command Injection
+
+`eval`, `new Function`, string-form `setTimeout`/`setInterval`, and `vm` (which is not a sandbox) run strings as code. With user input that is remote code execution. `child_process.exec` passes its command to a shell, so interpolated input can run arbitrary commands.
+
+#### FAIL: NEVER Execute User Input
+```typescript
+const result = eval(req.body.expr)                 // RCE
+const fn = new Function('x', req.body.code)        // RCE
+exec(`convert ${req.query.file} out.png`)          // shell command injection
+```
+
+#### PASS: Parse Data, Pass Arguments as an Array
+```typescript
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
+
+// No shell: the file name is a single argv entry, validated against an allowlist pattern
+if (!/^[\w.-]+\.png$/.test(fileName) || fileName.startsWith('-')) {
+  throw new Error('Invalid file name')
+}
+await run('convert', [fileName, 'out.png'])
+
+// For "calculator" style input, use a parser that accepts only the grammar you
+// need (numbers and + - * /), never eval or vm.
+```
+
+#### Verification Steps
+- [ ] No `eval`, `new Function`, string `setTimeout`/`setInterval`, or `vm` on user-influenced data
+- [ ] No `exec`/`execSync` or `shell: true` with interpolated input; use `execFile`/`spawn` with an argument array
+- [ ] Arguments validated so they cannot start with `-` (option injection)
+
+### 3b. Server-Side Request Forgery (SSRF)
+
+Any server-side fetch of a user-supplied URL (webhooks, link previews, image import, "proxy" endpoints) can reach internal services and cloud metadata (`169.254.169.254`). Deny-lists are easy to bypass; prefer an allowlist and build the request from fixed parts.
+
+#### FAIL: Fetch Whatever the Client Sends
+```typescript
+const upstream = await fetch(req.query.url as string)  // internal hosts, metadata, redirects
+res.send(await upstream.text())  // reflects attacker HTML from your origin (text/html)
+```
+
+#### PASS: Allowlist Host, Fixed Scheme, No Redirects
+```typescript
+const ALLOWED_HOSTS = new Set(['api.partner.example', 'images.cdn.example'])
+
+export async function fetchExternal(rawUrl: string) {
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    throw new Error('Invalid URL')
+  }
+  if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname)) {
+    throw new Error('Destination not allowed')
+  }
+  // Rebuild from validated parts (drops userinfo and custom ports) and
+  // do not follow redirects to unvalidated destinations.
+  return fetch(`https://${url.hostname}${url.pathname}${url.search}`, {
+    redirect: 'manual',
+  })
+}
+```
+
+If an allowlist is impossible: resolve DNS, reject private, loopback, link-local and metadata ranges (normalize IPv4-mapped IPv6 first), then connect to the validated IP so a second lookup cannot rebind. On AWS, require IMDSv2.
+
+#### Verification Steps
+- [ ] Every server-side fetch of user-influenced URLs checks an allowlist of hosts and schemes
+- [ ] Redirects disabled or re-validated on every hop
+- [ ] Private, loopback, link-local and metadata addresses unreachable (app check plus network egress rules)
+- [ ] Fetched content not reflected to the client as `text/html`
 
 ### 4. Authentication & Authorization
 
@@ -276,7 +349,7 @@ res.setHeader('Set-Cookie',
 #### Verification Steps
 - [ ] CSRF tokens on state-changing operations
 - [ ] SameSite=Strict on all cookies
-- [ ] Double-submit cookie pattern implemented
+- [ ] Double-submit cookie pattern (if used) is the signed variant, bound to the session -- not the naive one
 
 ### 7. Rate Limiting
 
@@ -286,7 +359,7 @@ import rateLimit from 'express-rate-limit'
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // 100 requests per window
+  limit: 100, // 100 requests per window (`max` before v7)
   message: 'Too many requests'
 })
 
@@ -299,7 +372,7 @@ app.use('/api/', limiter)
 // Aggressive rate limiting for searches
 const searchLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 10, // 10 requests per minute
+  limit: 10, // 10 requests per minute
   message: 'Too many search requests'
 })
 
@@ -355,7 +428,11 @@ catch (error) {
 
 #### Wallet Verification
 ```typescript
-import { verify } from '@solana/web3.js'
+// @solana/web3.js has no `verify` export -- use tweetnacl (ed25519) + bs58.
+// Solana public keys and signatures are base58, not base64.
+import nacl from 'tweetnacl'
+import bs58 from 'bs58'
+import { PublicKey } from '@solana/web3.js'
 
 async function verifyWalletOwnership(
   publicKey: string,
@@ -363,10 +440,10 @@ async function verifyWalletOwnership(
   message: string
 ) {
   try {
-    const isValid = verify(
-      Buffer.from(message),
-      Buffer.from(signature, 'base64'),
-      Buffer.from(publicKey, 'base64')
+    const isValid = nacl.sign.detached.verify(
+      new TextEncoder().encode(message),
+      bs58.decode(signature),
+      new PublicKey(publicKey).toBytes()
     )
     return isValid
   } catch (error) {
@@ -484,6 +561,8 @@ Before ANY production deployment:
 - [ ] **Secrets**: No hardcoded secrets, all in env vars
 - [ ] **Input Validation**: All user inputs validated
 - [ ] **SQL Injection**: All queries parameterized
+- [ ] **Code/Command Injection**: No `eval`/`new Function`/`vm` on user data; no shell `exec` with interpolated input
+- [ ] **SSRF**: Outbound fetches of user-supplied URLs allowlisted, redirects disabled, internal/metadata IPs blocked
 - [ ] **XSS**: User content sanitized
 - [ ] **CSRF**: Protection enabled
 - [ ] **Authentication**: Proper token handling

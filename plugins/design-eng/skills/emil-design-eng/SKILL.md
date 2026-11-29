@@ -132,7 +132,7 @@ Is the element entering or exiting?
 | Modals, drawers          | 200-500ms     |
 | Marketing/explanatory    | Can be longer |
 
-**Rule: UI animations should stay under 300ms.** A 180ms dropdown feels more responsive than a 400ms one. A faster-spinning spinner makes the app feel like it loads faster, even when the load time is identical.
+**Rule: UI animations should stay under 300ms (modals and drawers up to 500ms).** A 180ms dropdown feels more responsive than a 400ms one. A faster-spinning spinner makes the app feel like it loads faster, even when the load time is identical.
 
 ### Perceived performance
 
@@ -160,13 +160,17 @@ Springs feel more natural than duration-based animations because they simulate r
 Tying visual changes directly to mouse position feels artificial because it lacks motion. Use `useSpring` from Motion (formerly Framer Motion) to interpolate value changes with spring-like behavior instead of updating immediately.
 
 ```jsx
-import { useSpring } from 'framer-motion';
+import { useMotionValue, useSpring, useTransform } from 'motion/react';
+
+const mouseX = useMotionValue(0);
+// update on pointer move: onMouseMove={(e) => mouseX.set(e.clientX)}
 
 // Without spring: feels artificial, instant
-const rotation = mouseX * 0.1;
+const rotation = useTransform(mouseX, (v) => v * 0.1);
 
-// With spring: feels natural, has momentum
-const springRotation = useSpring(mouseX * 0.1, {
+// With spring: feels natural, has momentum (useSpring follows a motion value;
+// a plain number would only set the initial value)
+const springRotation = useSpring(rotation, {
   stiffness: 100,
   damping: 10,
 });
@@ -666,7 +670,7 @@ When reviewing UI code, check for:
 | `ease-in` on UI element                    | Switch to `ease-out` or custom curve                             |
 | `transform-origin: center` on popover      | Set to trigger location or use Base UI's `var(--transform-origin)` (modals are exempt — keep centered) |
 | Animation on keyboard action               | Remove animation entirely                                        |
-| Duration > 300ms on UI element             | Reduce to 150-250ms                                              |
+| Duration > 300ms on UI element (modals/drawers: > 500ms) | Reduce to 150-250ms                                              |
 | Hover animation without media query        | Add `@media (hover: hover) and (pointer: fine)`                  |
 | Keyframes on rapidly-triggered element     | Use CSS transitions for interruptibility                         |
 | Framer Motion `x`/`y` props under load     | Use `transform: "translateX()"` for hardware acceleration        |

@@ -143,7 +143,7 @@ Serious, technically precise, and curious. Treat the user as an engineer who alr
 > **Baseline:** an in-process set keyed by delivery ID, used to deduplicate webhook deliveries on a single node.
 >
 > #### Redis SET with TTL — Complexity: 🔥 2/10
-> **What it is:** `SADD` with a per-key `EXPIRE` providing a shared dedup window across processes.
+> **What it is:** one key per delivery ID, `SET dedup:<id> 1 NX EX <ttl>` (a nil reply means duplicate), providing a shared dedup window across processes.
 > **How it goes beyond the baseline:** dedup state survives process restarts and is consistent across multiple delivery workers.
 > **Skills developed:** Redis data-structure idioms, TTL-based memory budgeting, designing for partial-availability of a shared cache.
 > **Learn more:** [Redis SET docs](https://redis.io/commands/set/), [Redis as a cache: pattern guide](https://redis.io/docs/latest/develop/use/patterns/).

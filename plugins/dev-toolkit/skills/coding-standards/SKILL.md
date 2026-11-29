@@ -308,7 +308,7 @@ import { z } from 'zod'
 const CreateMarketSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().min(1).max(2000),
-  endDate: z.string().datetime(),
+  endDate: z.iso.datetime(), // Zod 4; Zod 3: z.string().datetime()
   categories: z.array(z.string()).min(1)
 })
 
@@ -326,6 +326,7 @@ export async function POST(request: Request) {
         details: error.issues
       }, { status: 400 })
     }
+    throw error // never swallow non-validation errors
   }
 }
 ```

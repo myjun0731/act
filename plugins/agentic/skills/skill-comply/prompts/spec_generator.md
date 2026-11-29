@@ -24,7 +24,7 @@ scoring:
   threshold_promote_to_hook: 0.6
 
 Rules:
-- The grader sees ONLY tool calls and their results (Bash, Read, Edit, Write, Skill, Task, …). The agent's own
+- The grader sees ONLY tool calls and their results (Bash, Read, Edit, Write, Skill, Agent, …). The agent's own
   prose — what it says, explains, summarizes or reports — is NOT in the trace. Every step must be detectable from
   a tool call. Do not create steps whose only evidence is assistant text, such as "state the result with
   evidence", "cite the exit code", "report the pass/fail counts" or "read the output before deciding"; they can

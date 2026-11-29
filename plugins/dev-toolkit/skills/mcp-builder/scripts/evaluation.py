@@ -317,13 +317,13 @@ async def main():
         epilog="""
 Examples:
   # Evaluate a local stdio MCP server
-  python evaluation.py -t stdio -c python -a my_server.py eval.xml
+  python evaluation.py eval.xml -t stdio -c python -a my_server.py
 
   # Evaluate an SSE MCP server
-  python evaluation.py -t sse -u https://example.com/mcp -H "Authorization: Bearer token" eval.xml
+  python evaluation.py eval.xml -t sse -u https://example.com/mcp -H "Authorization: Bearer token"
 
   # Evaluate an HTTP MCP server with custom model
-  python evaluation.py -t http -u https://example.com/mcp -m claude-opus-5-5 eval.xml
+  python evaluation.py eval.xml -t http -u https://example.com/mcp -m claude-opus-5-5
         """,
     )
 

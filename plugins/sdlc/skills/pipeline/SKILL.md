@@ -121,7 +121,7 @@ Workflow({ name: "sdlc:deliver", args: { dir, baseRef, maxCycles: 2, history } }
 
 ### dev-toolkit 보강 연계 (선택)
 
-sdlc 리프는 이미 dev-toolkit 전문 **에이전트**(리뷰어·architect·test-automator 등)를 쓴다. 더 나아가 dev-toolkit **완성 워크플로**를 연계할 수 있는데, **중첩 1단 제한**(workflow 안에서 또 workflow 를 부르면 런타임이 던짐) 때문에 배치 층이 갈린다.
+sdlc 리프는 이미 dev-toolkit 전문 **에이전트**(리뷰어·architect·test-automator 등)를 쓴다. 더 나아가 dev-toolkit **완성 워크플로**를 연계할 수 있는데, **중첩 1단 제한**(다른 workflow 가 띄운 자식 workflow 가 다시 workflow() 를 부르면 런타임이 던짐 — 중첩은 1단까지) 때문에 배치 층이 갈린다.
 
 - **세션/스킬 층(여기)** — 중첩 제한 없음. 필요하면 각 단계 전후에 `Workflow` 로 직접 호출하고 결과(마크다운)를 읽어 사용자에게 전하거나 다음 단계 컨텍스트로 준다. **오케스트레이터도 호출 가능**:
   - 분석 전(큰 모듈·온보딩): `Workflow({ name: "dev-toolkit:codebase-map", args: { target: <경로> } })` → 구조 맵을 분석서 참고로.
@@ -132,11 +132,11 @@ sdlc 리프는 이미 dev-toolkit 전문 **에이전트**(리뷰어·architect·
   ```
   Workflow({ name: "sdlc:deliver", args: { dir, baseRef, maxCycles: 2, augment: true } })
   ```
-- 보강은 비용이 크므로 **기본 off(opt-in)**. 범위를 좁게 두고 `deliver` 는 `large` 규모로 둔다.
+- 보강은 비용이 크므로 **기본 off(opt-in)**. 범위를 좁게 둔다.
 
 ## 규칙
 
 - 어떤 단계도 **git commit·push 하지 않는다**. 커밋·PR 은 보고서 후 사용자가 요청할 때만.
 - 분석·설계 문서를 사용자 승인 없이 다음 단계로 넘기지 않는다. 반대로 구현 이후 단계에서는 승인을 구하지 않는다.
 - 워크플로 결과에 없는 점수·통과 여부를 지어내지 않는다. 실패·미달은 그대로 전한다.
-- 워크플로 규모: 리프 단계는 수~수십 에이전트, `deliver` 는 합산된다. `/config` 의 Dynamic workflow size 를 `medium` 이상(`deliver` 는 `large`)으로 둔다.
+- 워크플로 규모: 리프 단계는 수~수십 에이전트, `deliver` 는 합산된다. `/config` 의 Dynamic workflow size 는 Claude 가 새 워크플로를 작성할 때의 권고일 뿐 상한이 아니므로 이 저장된 `sdlc:*` 워크플로에는 영향이 없다(기본 25 에이전트를 넘으면 `Large workflow` 경고가 뜨지만 실행을 막지 않는다).

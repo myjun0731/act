@@ -36,10 +36,10 @@ Install the `mcp-atlassian` MCP server. This exposes Jira tools directly to your
 {
   "jira": {
     "command": "uvx",
-    "args": ["mcp-atlassian==0.21.0"],
+    "args": ["mcp-atlassian==0.24.8"],
     "env": {
       "JIRA_URL": "https://YOUR_ORG.atlassian.net",
-      "JIRA_EMAIL": "your.email@example.com",
+      "JIRA_USERNAME": "your.email@example.com",
       "JIRA_API_TOKEN": "your-api-token"
     },
     "description": "Jira issue tracking — search, create, update, comment, transition"
@@ -47,7 +47,7 @@ Install the `mcp-atlassian` MCP server. This exposes Jira tools directly to your
 }
 ```
 
-> **Security:** Never hardcode secrets. Prefer setting `JIRA_URL`, `JIRA_EMAIL`, and `JIRA_API_TOKEN` in your system environment (or a secrets manager). Only use the MCP `env` block for local, uncommitted config files.
+> **Security:** Never hardcode secrets. Prefer setting `JIRA_URL`, `JIRA_USERNAME` (your Atlassian account email; mcp-atlassian reads this name, not `JIRA_EMAIL`), and `JIRA_API_TOKEN` in your system environment (or a secrets manager). Only use the MCP `env` block for local, uncommitted config files.
 
 **To get a Jira API token:**
 1. Go to <https://id.atlassian.com/manage-profile/security/api-tokens>
@@ -163,8 +163,11 @@ jira_curl -X POST \
 ```bash
 jira_curl -G \
   --data-urlencode "jql=project = PROJ AND status = 'In Progress'" \
-  "$JIRA_URL/rest/api/3/search"
+  --data-urlencode "fields=summary,status" \
+  "$JIRA_URL/rest/api/3/search/jql"
 ```
+
+The legacy `/rest/api/3/search` endpoint has been removed from Jira Cloud (HTTP 410). On `/search/jql`, pass `fields` explicitly, and page with `nextPageToken` instead of `startAt`.
 
 ## Analyzing a Ticket
 

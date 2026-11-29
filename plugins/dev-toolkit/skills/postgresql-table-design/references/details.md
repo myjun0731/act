@@ -55,7 +55,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 
 ### Upsert-friendly design
 
-- **Requires UNIQUE index** on conflict target columns—`ON CONFLICT (col1, col2)` needs exact matching unique index (partial indexes don't work).
+- **Requires UNIQUE index** on conflict target columns—`ON CONFLICT (col1, col2)` needs a matching unique index; a partial unique index works when you repeat its predicate: `ON CONFLICT (col) WHERE <predicate>`.
 - **Use `EXCLUDED.column`** to reference would-be-inserted values; only update columns that actually changed to reduce write overhead.
 - **`DO NOTHING` faster** than `DO UPDATE` when no actual update needed.
 
@@ -82,7 +82,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 - **RANGE**: `PARTITION BY RANGE (created_at)`; create partitions with `CREATE TABLE logs_2024_01 PARTITION OF logs FOR VALUES FROM ('2024-01-01') TO ('2024-02-01')`. **TimescaleDB** automates time-based or ID-based partitioning with retention policies and compression.
 - **LIST**: `PARTITION BY LIST (region)` with `FOR VALUES IN ('us-east', 'us-west')`.
 - **HASH**: `PARTITION BY HASH (user_id)` creates N partitions by modulus, for even distribution when there is no natural key.
-- **Constraint exclusion**: requires `CHECK` constraints on partitions for the planner to prune; auto-created for declarative partitioning (PG10+).
+- **Partition pruning**: declarative partitioning (PG10+) prunes on partition bounds (`enable_partition_pruning`); constraint exclusion via `CHECK` constraints is only for legacy inheritance-based partitioning.
 
 ## Generated columns
 

@@ -148,11 +148,13 @@ This skill targets advanced size/startup optimization — not basic one-file "sc
 # 1. 安装 32 位 Python（和 64 位可以共存）
 # 下载地址：https://www.python.org/downloads/windows/
 
+# 注意：PySide2 只支持 Python <3.11（PyPI requires-python <3.11），PyQt5/PySide2 项目请用 3.10 32 位；
+#      PySide6/Qt6 没有 32 位 Windows 构建，Qt6 项目只能用 64 位。
 # 2. 用 32 位 Python 安装依赖
-py -3.12-32 -m pip install -r requirements.txt
+py -3.10-32 -m pip install -r requirements.txt
 
 # 3. 用 32 位 Python 编译
-py -3.12-32 -m nuitka --standalone ...你的参数
+py -3.10-32 -m nuitka --standalone ...你的参数
 ```
 
 ### 二、模块排除清单（参考项目验证过的）
@@ -229,6 +231,8 @@ REM === 配置区域（请修改为你的实际值） ===
 set APP_NAME=你的软件名
 set MAIN_FILE=main.py
 set ICON_FILE=icon.ico
+REM Nuitka 按主模块名命名输出目录：main.py -> dist\main.dist
+for %%F in (%MAIN_FILE%) do set DIST_DIR=dist\%%~nF.dist
 
 REM === 自动检测 CPU 核心数 ===
 REM 用 Windows 自带环境变量（wmic 在 Win11 22H2+ 已移除，探不到会让 --jobs=0 单线程编译）
@@ -276,14 +280,14 @@ if %errorlevel% neq 0 (
 
 echo.
 echo [3/4] 统计编译结果...
-for /f %%a in ('powershell -NoProfile -Command "(Get-ChildItem -LiteralPath 'dist\%APP_NAME%.dist' -Recurse -File | Measure-Object -Property Length -Sum).Sum"') do set TOTAL_SIZE=%%a
+for /f %%a in ('powershell -NoProfile -Command "(Get-ChildItem -LiteralPath '%DIST_DIR%' -Recurse -File | Measure-Object -Property Length -Sum).Sum"') do set TOTAL_SIZE=%%a
 set TOTAL_SIZE=%TOTAL_SIZE:,=%
 set /a SIZE_MB=%TOTAL_SIZE% / 1048576
 echo - 编译后体积: %SIZE_MB% MB
 
 echo.
 echo [4/4] 执行瘦身清理（参考 参考项目策略）...
-powershell -ExecutionPolicy Bypass -File slim_dist.ps1 -DistPath "dist\%APP_NAME%.dist"
+powershell -ExecutionPolicy Bypass -File slim_dist.ps1 -DistPath "%DIST_DIR%"
 
 echo.
 echo ========================================
@@ -515,10 +519,15 @@ def analyze_dlls(dist_path: str):
     print(" 冗余检查")
     print("=" * 70)
 
-    # 检查调试版本
-    debug_dlls = [dll for dll, _ in dll_data if dll.stem.endswith('d')]
+    # 检查调试版本（只匹配已知调试运行库；libiomp5md.dll 等以 d 结尾的 release DLL 不能删）
+    known_debug = {'ucrtbased', 'vcruntime140d', 'vcruntime140_1d', 'msvcp140d'}
+    stems = {dll.stem.lower() for dll, _ in dll_data}
+    debug_dlls = [dll for dll, _ in dll_data
+                  if dll.stem.lower() in known_debug
+                  or (dll.stem.lower().startswith('qt5') and dll.stem.lower().endswith('d')
+                      and dll.stem.lower()[:-1] in stems)]
     if debug_dlls:
-        print(f"\nWARNING:  发现 {len(debug_dlls)} 个调试版本 DLL（可以删除）:")
+        print(f"\nWARNING:  发现 {len(debug_dlls)} 个疑似调试版本 DLL（请核实后再删除）:")
         for dll in debug_dlls:
             print(f"  - {dll.name}")
     else:
@@ -591,7 +600,7 @@ if __name__ == "__main__":
 
 **使用方法**：
 ```bash
-python analyze_dlls.py dist/你的软件名.dist
+python analyze_dlls.py dist/main.dist   # 目录名 = 主模块名 + .dist
 ```
 
 ---
@@ -618,7 +627,7 @@ build_optimized.bat
 ### 步骤 3：分析 DLL 依赖
 
 ```bash
-python analyze_dlls.py dist/你的软件名.dist
+python analyze_dlls.py dist/main.dist   # 目录名 = 主模块名 + .dist
 ```
 
 ### 步骤 4：根据分析结果优化
@@ -645,10 +654,11 @@ Remove-Item "opengl32sw.dll" -Force
 
 ## VC++ 运行库处理方案
 
-### 方案一：静态链接（推荐）
+### 方案一：静态链接 libpython（不能解决 VC++ 运行库）
 ```bash
 nuitka --static-libpython=yes ...
 ```
+> 该选项只静态链接 Python 库本身（默认 `auto`，仅在已知可行时启用），**不会**把 VC++ 运行库打进程序。纯净系统缺 VC++ 运行库的问题请用方案二。
 
 ### 方案二：捆绑运行库安装（商业发布推荐）
 在 Inno Setup 脚本中添加：
@@ -733,7 +743,10 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\*"
+; 不要用 "{app}\*" 通配删除：用户若装到已有/共享目录会误删数据（Inno 官方明确反对）。
+; Inno 会自动卸载它安装的文件，这里只列程序运行时生成的目录。
+Type: filesandordirs; Name: "{app}\logs"
+Type: filesandordirs; Name: "{app}\cache"
 
 [Icons]
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon

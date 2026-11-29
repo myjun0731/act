@@ -45,7 +45,7 @@ src/
 
 | Convention | When to Use |
 |-----------|-------------|
-| `PascalCase.vue` | All components (enforced by `vue/multi-word-component-names`) |
+| `PascalCase.vue` | All components (multi-word names enforced by `vue/multi-word-component-names`) |
 | `useCamelCase.ts` | Composables |
 | `camelCase.ts` | Utilities, API clients, types |
 | `kebab-case` directories | Route segments, feature folders |

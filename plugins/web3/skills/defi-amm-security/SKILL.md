@@ -91,6 +91,8 @@ Track internal accounting and measure actual tokens received.
 Spot prices are flash-loan manipulable. Prefer TWAP.
 
 ```solidity
+// TickMath from @uniswap/v3-core main is pragma <0.8.0 -- in a 0.8.x contract use the
+// v3-core `0.8` branch port (same name) or v4-core's TickMath (named getSqrtPriceAtTick).
 uint32[] memory secondsAgos = new uint32[](2);
 secondsAgos[0] = 1800;
 secondsAgos[1] = 0;
@@ -121,9 +123,10 @@ function swap(
 ### Safe reserve math
 
 ```solidity
-import {FullMath} from "@uniswap/v3-core/contracts/libraries/FullMath.sol";
+// Uniswap v3-core FullMath is pragma <0.8.0 and will not compile in a 0.8.x contract.
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-uint256 result = FullMath.mulDiv(a, b, c);
+uint256 result = Math.mulDiv(a, b, c); // full-precision a * b / c, reverts on overflow
 ```
 
 For large reserve math, avoid naive `a * b / c` when overflow risk exists.
@@ -131,9 +134,12 @@ For large reserve math, avoid naive `a * b / c` when overflow risk exists.
 ### Admin controls
 
 ```solidity
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 contract MyAMM is Ownable2Step {
+    constructor() Ownable(msg.sender) {} // OZ v5: Ownable requires an initial owner
+
     function setFee(uint256 fee) external onlyOwner { ... }
     function pause() external onlyOwner { ... }
 }
@@ -161,7 +167,7 @@ Prefer explicit acceptance for ownership transfer and gate every privileged path
 pip install slither-analyzer
 slither . --exclude-dependencies
 
-echidna-test . --contract YourAMM --config echidna.yaml
+echidna . --contract YourAMM --config echidna.yaml
 
 forge test --fuzz-runs 10000
 ```

@@ -48,7 +48,7 @@ pattern: (postgres|mysql|mongodb|redis)://[^:]+:[^@]+@[^\s'"]+
 pattern: eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+
 
 # Private keys
-pattern: -----BEGIN\s+(RSA\s+|EC\s+|DSA\s+|OPENSSH\s+)?PRIVATE KEY-----
+pattern: -----BEGIN\s+(RSA\s+|EC\s+|DSA\s+|OPENSSH\s+|ENCRYPTED\s+)?PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----
 
 # GitHub tokens (personal, server, OAuth, user-to-server)
 pattern: gh[pousr]_[A-Za-z0-9_]{36,}

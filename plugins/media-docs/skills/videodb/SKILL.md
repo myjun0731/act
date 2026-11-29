@@ -205,8 +205,10 @@ except InvalidRequestError as e:
 - `start` must be < `end`
 - `end` must be <= `video.length`
 
+**Deprecated API:** `videodb.timeline.Timeline` now emits a `DeprecationWarning` ("Use videodb.editor.Timeline instead") and will be removed in a future SDK release. Prefer the Editor API (`videodb.editor` Timeline/Track/Clip, see [reference/editor.md](reference/editor.md)) for new code; the legacy form below still works for existing code.
+
 ```python
-from videodb.timeline import Timeline
+from videodb.timeline import Timeline  # deprecated -- see note above
 from videodb.asset import VideoAsset, TextAsset, TextStyle
 
 timeline = Timeline(conn)

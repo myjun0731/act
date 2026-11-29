@@ -151,17 +151,25 @@ The default four criteria, each scored 1-10:
 ### Via Claude Code (Manual)
 
 ```bash
+# In a Manual-mode `claude -p` run, calls that need approval are denied, so
+# every writing step needs permission flags. playwright-mcp.json defines a
+# Playwright MCP server named "playwright" for the evaluator.
+
 # Step 1: Plan
-claude -p --model sonnet "You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md"
+claude -p --model sonnet "You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md" \
+  --permission-mode acceptEdits
 
 # Step 2: Generate (iteration 1)
-claude -p --model sonnet "You are a Generator. Read spec.md. Implement Sprint 1. Start the dev server on port 3000."
+claude -p --model sonnet "You are a Generator. Read spec.md. Implement Sprint 1. Start the dev server on port 3000." \
+  --permission-mode acceptEdits --allowedTools "Bash(npm *)" "Bash(npx *)" "Bash(git *)"
 
 # Step 3: Evaluate (iteration 1)
-claude -p --model sonnet --allowedTools "Read,Bash,mcp__playwright__*" "You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md"
+claude -p --model sonnet "You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md" \
+  --mcp-config ./playwright-mcp.json --allowedTools "Read" "Write" "Bash" "mcp__playwright__*"
 
 # Step 4: Generate (iteration 2 — reads feedback)
-claude -p --model sonnet "You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores."
+claude -p --model sonnet "You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores." \
+  --permission-mode acceptEdits --allowedTools "Bash(npm *)" "Bash(npx *)" "Bash(git *)"
 
 # Repeat steps 3-4 until pass threshold met
 ```
@@ -234,7 +242,7 @@ Nothing bundled reads these variables. They are suggested names for the knobs to
 
 ## Results: What to Expect
 
-Based on Anthropic's published results:
+Based on Anthropic's published results. The solo and full-harness figures were measured with Claude Opus 4.5 for every role, so they are not representative of the Sonnet defaults above:
 
 | Metric | Solo Agent | GAN Harness | Improvement |
 |--------|-----------|-------------|-------------|

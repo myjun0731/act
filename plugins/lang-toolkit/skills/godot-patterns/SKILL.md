@@ -102,7 +102,11 @@ signal changed(current: int, maximum: int)
 
 @export var maximum: int = 10                  # tweakable per scene in the inspector
 
-var current: int = maximum
+var current: int                               # set in _ready(): inspector values are applied after member initializers run
+
+
+func _ready() -> void:
+	current = maximum
 
 
 func damage(amount: int) -> void:

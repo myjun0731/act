@@ -483,6 +483,7 @@ FastMCP can automatically inject a `Context` parameter into tools for advanced c
 
 ```python
 from mcp.server.fastmcp import FastMCP, Context
+from pydantic import BaseModel, Field
 
 mcp = FastMCP("example_mcp")
 
@@ -491,38 +492,44 @@ async def advanced_search(query: str, ctx: Context) -> str:
     '''Advanced tool with context access for logging and progress.'''
 
     # Report progress for long operations
-    await ctx.report_progress(0.25, "Starting search...")
+    await ctx.report_progress(0.25, 1.0, "Starting search...")
 
     # Log information for debugging
-    await ctx.log_info("Processing query", {"query": query, "timestamp": datetime.now()})
+    await ctx.info(f"Processing query: {query}")
 
     # Perform search
     results = await search_api(query)
-    await ctx.report_progress(0.75, "Formatting results...")
+    await ctx.report_progress(0.75, 1.0, "Formatting results...")
 
     # Access server configuration
     server_name = ctx.fastmcp.name
 
     return format_results(results)
 
+class ProjectChoice(BaseModel):
+    project: str = Field(description="Project to archive")
+    confirm: bool = Field(description="Archive it now?")
+
 @mcp.tool()
 async def interactive_tool(resource_id: str, ctx: Context) -> str:
-    '''Tool that can request additional input from users.'''
+    '''Tool that can request additional, non-sensitive input from users.'''
 
-    # Request sensitive information when needed
-    api_key = await ctx.elicit(
-        prompt="Please provide your API key:",
-        input_type="password"
+    # Elicitation is for non-sensitive input only: the MCP spec says servers
+    # MUST NOT use it to request secrets. Read credentials from env or OAuth.
+    result = await ctx.elicit(
+        message="Which project should be archived?",
+        schema=ProjectChoice,
     )
+    if result.action != "accept" or not result.data.confirm:
+        return "Cancelled by user"
 
-    # Use the provided key
-    return await api_call(resource_id, api_key)
+    return await api_call(resource_id, result.data.project)
 ```
 
 **Context capabilities:**
-- `ctx.report_progress(progress, message)` - Report progress for long operations
-- `ctx.log_info(message, data)` / `ctx.log_error()` / `ctx.log_debug()` - Logging
-- `ctx.elicit(prompt, input_type)` - Request input from users
+- `ctx.report_progress(progress, total, message)` - Report progress for long operations
+- `ctx.info(message)` / `ctx.warning()` / `ctx.error()` / `ctx.debug()` - Logging
+- `ctx.elicit(message, schema)` - Request structured, non-sensitive input from users (Pydantic model schema)
 - `ctx.fastmcp.name` - Access server configuration
 - `ctx.read_resource(uri)` - Read MCP resources
 
@@ -596,7 +603,7 @@ Initialize resources that persist across requests:
 from contextlib import asynccontextmanager
 
 @asynccontextmanager
-async def app_lifespan():
+async def app_lifespan(server: FastMCP):
     '''Manage resources that live for the server's lifetime.'''
     # Initialize connections, load config, etc.
     db = await connect_to_database()
@@ -613,7 +620,7 @@ mcp = FastMCP("example_mcp", lifespan=app_lifespan)
 @mcp.tool()
 async def query_data(query: str, ctx: Context) -> str:
     '''Access lifespan resources through context.'''
-    db = ctx.request_context.lifespan_state["db"]
+    db = ctx.request_context.lifespan_context["db"]
     results = await db.query(query)
     return format_results(results)
 ```
@@ -629,7 +636,8 @@ if __name__ == "__main__":
 
 # Streamable HTTP transport (for remote servers)
 if __name__ == "__main__":
-    mcp.run(transport="streamable_http", port=8000)
+    # The port is a FastMCP setting: FastMCP("example_mcp", port=8000)
+    mcp.run(transport="streamable-http")
 ```
 
 **Transport selection:**
@@ -715,7 +723,7 @@ Before finalizing your Python MCP server implementation, ensure:
 - [ ] Constants are defined at module level in UPPER_CASE
 
 ### Testing
-- [ ] Server runs successfully: `python your_server.py --help`
+- [ ] Server compiles and starts: `python -m py_compile your_server.py`, then run it under `npx @modelcontextprotocol/inspector`
 - [ ] All imports resolve correctly
 - [ ] Sample tool calls work as expected
 - [ ] Error scenarios handled gracefully

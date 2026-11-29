@@ -1,7 +1,7 @@
 # Async Reactivity with `resource`
 
 > [!IMPORTANT]
-> The `resource` API is currently experimental in Angular.
+> The `resource` API is stable since Angular v22 (it was experimental in earlier versions).
 
 A `Resource` incorporates asynchronous data fetching into Angular's signal-based reactivity. It executes an async loader function whenever its dependencies change, exposing the status and result as synchronous signals.
 

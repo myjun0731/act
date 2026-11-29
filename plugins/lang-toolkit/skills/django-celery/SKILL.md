@@ -409,12 +409,15 @@ worker evidence.
 ### Testing Retries
 
 ```python
+from celery.exceptions import Retry
+
 @pytest.mark.django_db
 def test_task_retries_on_connection_error():
     with patch('apps.crm.services.CRMClient.sync') as mock_sync:
         mock_sync.side_effect = ConnectionError('timeout')
 
-        with pytest.raises(ConnectionError):
+        # autoretry_for turns the eager failure into celery.exceptions.Retry
+        with pytest.raises(Retry):
             sync_contact_to_crm.apply(args=[1], throw=True)
 
         assert mock_sync.call_count == 1  # First attempt only when eager

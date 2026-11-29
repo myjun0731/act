@@ -180,7 +180,7 @@ withContext(Dispatchers.IO) { database.query() }
 withContext(Dispatchers.Main) { updateUi() }
 ```
 
-In KMP, use `Dispatchers.Default` and `Dispatchers.Main` (available on all platforms). `Dispatchers.IO` is JVM/Android only — use `Dispatchers.Default` on other platforms or provide via DI.
+In KMP, use `Dispatchers.Default` and `Dispatchers.Main` (available on all platforms). `Dispatchers.IO` is available on JVM/Android and Native (import `kotlinx.coroutines.IO` in shared code) but not on JS/Wasm — use `Dispatchers.Default` there or provide via DI.
 
 ## Cancellation
 

@@ -43,6 +43,8 @@ Ask only the minimum needed:
 - purpose: pitch, teaching, conference talk, internal update
 - length: short (5-10), medium (10-20), long (20+), or single-slide / one-pager (1)
 - content state: finished copy, rough notes, topic only
+- images: any images to include (default: no images)
+- inline editing: whether they want in-browser text editing (default: no)
 
 > [!IMPORTANT]
 > **Make the requested slide count explicit:**

@@ -141,19 +141,14 @@ my $good_re2 = qr/^[a-zA-Z]+$/;     # Single quantifier on class
 my $safe_re = qr/^[a-zA-Z]++$/;             # Possessive (5.10+)
 my $safe_re2 = qr/^(?>a+)$/;                # Atomic group
 
-# Good: Enforce timeout on untrusted patterns
-use POSIX qw(alarm);
-sub safe_match($string, $pattern, $timeout = 2) {
-    my $matched;
-    eval {
-        local $SIG{ALRM} = sub { die "Regex timeout\n" };
-        alarm($timeout);
-        $matched = $string =~ $pattern;
-        alarm(0);
-    };
-    alarm(0);
-    die $@ if $@;
-    return $matched;
+# Good: Cap input length before matching untrusted input.
+# Do NOT rely on alarm() as a regex timeout: Perl's deferred signals are only
+# checked between opcodes, and a regex match is one opcode, so the alarm fires
+# only after the catastrophic match finishes. If you must run untrusted
+# patterns, run them in a forked child and kill it on timeout.
+sub safe_match($string, $pattern, $max_len = 10_000) {
+    die "Input too long\n" if length($string) > $max_len;
+    return $string =~ $pattern;
 }
 ```
 

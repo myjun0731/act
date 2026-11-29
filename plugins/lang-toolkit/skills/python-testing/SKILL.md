@@ -399,7 +399,7 @@ def test_api_error_handling(api_call_mock):
     api_call_mock.side_effect = ConnectionError("Network error")
 
     with pytest.raises(ConnectionError):
-        api_call()
+        my_function()  # code under test that looks up mypackage.api_call
 
     api_call_mock.assert_called_once()
 ```
@@ -696,12 +696,15 @@ def test_create_user(client):
 ```python
 @pytest.fixture
 def db_session():
-    """Create a test database session."""
-    session = Session(bind=engine)
-    session.begin_nested()
+    """Create a test session inside an outer transaction that is always rolled back."""
+    connection = engine.connect()
+    trans = connection.begin()
+    # commit() in the test only releases a SAVEPOINT; the outer transaction stays open
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     yield session
-    session.rollback()
     session.close()
+    trans.rollback()
+    connection.close()
 
 def test_create_user(db_session):
     user = User(name="Alice", email="alice@example.com")

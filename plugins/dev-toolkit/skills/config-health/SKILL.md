@@ -148,6 +148,12 @@ Windows, interleaved A/B so scheduler drift cancels, median of 30 paired runs:
 | whole `--pretool` process, median | 50.6 ms | 54.7 ms |
 | `python -c pass`, for reference | 42.1 ms | 42.1 ms |
 
+> These figures were measured on the earlier single-file monitor (42 KB). The
+> shipped monitor is now a 22.4 KB `config-health.py` entry point plus three
+> imported helper modules (about 24 KB together). Imported modules are
+> byte-cached to `.pyc`, so only the entry point is re-parsed per call and the
+> parse share below is an upper bound. Re-measure before quoting exact numbers.
+
 Two things worth separating, because they point in opposite directions:
 
 - **The audit got cheaper.** 4.33 ms → 3.83 ms, despite now doing strictly more

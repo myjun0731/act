@@ -40,8 +40,6 @@ Same triggers as **When to Use** above.
 
 ### 1. Connect the MCP server
 
-Copy the `codescene` entry from `mcp-configs/mcp-servers.json` into your harness MCP config.
-
 **Claude Code** (`~/.claude.json` → `mcpServers`):
 
 ```json
@@ -85,7 +83,7 @@ Do **not** call platform-only tools (e.g. repository-wide technical debt hotspot
 2. Record baseline score and listed code smells.
 3. Plan the smallest change that addresses the task.
 
-Scope by score: **below 5** — minimal diff only; **5–7** — no broad refactors; **above 7** — safer to refactor, still verify after each edit.
+Scope by score (same bands as the table): **below 4 (red)** — minimal diff only; **4–8.9 (yellow)** — no broad refactors; **9 and above (green)** — safer to refactor, still verify after each edit.
 
 **After each change**
 
@@ -120,8 +118,8 @@ Paste into the project `AGENTS.md` or `CLAUDE.md`:
 
 Before modifying any file: run `code_health_review`, note score and issues.
 
-- Score below 5: problematic range — scope changes narrowly.
-- Score 5–7: warning range — no broad refactors.
+- Score below 4 (red): scope changes narrowly.
+- Score 4–8.9 (yellow): no broad refactors.
 
 After each change: run `code_health_score` to verify delta.
 
@@ -141,7 +139,7 @@ Before PR: run `analyze_change_set`.
 # BAD: Ignore score drop
 "Tests pass" → mark task done while Code Health decreased
 
-# BAD: Broad refactor on red-score file (below 5)
+# BAD: Broad refactor on red-score file (below 4)
 Drive-by cleanup across the module
 
 # GOOD: review → small change → score → commit safeguard → analyze_change_set

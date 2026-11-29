@@ -35,7 +35,7 @@ Blueprint detects git/gh availability automatically. With git + GitHub CLI, it g
 ### Basic usage
 
 ```
-/blueprint myapp "migrate database to PostgreSQL"
+/agentic:blueprint myapp "migrate database to PostgreSQL"
 ```
 
 Produces `plans/myapp-migrate-database-to-postgresql.md` with steps like:
@@ -48,7 +48,7 @@ Produces `plans/myapp-migrate-database-to-postgresql.md` with steps like:
 ### Multi-agent project
 
 ```
-/blueprint chatbot "extract LLM providers into a plugin system"
+/agentic:blueprint chatbot "extract LLM providers into a plugin system"
 ```
 
 Produces a plan with parallel steps where possible (e.g., "implement Anthropic plugin" and "implement OpenAI plugin" run in parallel after the plugin interface step is done), model tier assignments (strongest for the interface design step, default for implementation), and invariants verified after every step (e.g., "all existing tests pass", "no provider imports in core").
@@ -68,7 +68,7 @@ Ships with the act `agentic` plugin (`claude plugin install agentic@act`, also p
 
 ## Requirements
 
-- Claude Code (for `/blueprint` slash command)
+- Claude Code (for the `/agentic:blueprint` slash command)
 - Git + GitHub CLI (optional — enables full branch/PR/CI workflow; Blueprint detects absence and auto-switches to direct mode)
 
 ## Source

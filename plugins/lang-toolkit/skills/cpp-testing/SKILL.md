@@ -238,8 +238,9 @@ Clang + llvm-cov:
 ```bash
 cmake -S . -B build-llvm -DENABLE_COVERAGE=ON -DCMAKE_CXX_COMPILER=clang++
 cmake --build build-llvm -j
-LLVM_PROFILE_FILE="build-llvm/default.profraw" ctest --test-dir build-llvm
-llvm-profdata merge -sparse build-llvm/default.profraw -o build-llvm/default.profdata
+# %p = one file per test process (gtest_discover_tests runs each test separately)
+LLVM_PROFILE_FILE="build-llvm/%p.profraw" ctest --test-dir build-llvm
+llvm-profdata merge -sparse build-llvm/*.profraw -o build-llvm/default.profdata
 llvm-cov report build-llvm/example_tests -instr-profile=build-llvm/default.profdata
 ```
 

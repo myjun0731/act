@@ -48,58 +48,58 @@ IF [CurrentGear] = "Park" THEN [VehicleSpeed] = "Stopped";
 IF [CurrentGear] = "Neutral" AND [ShiftRequest] <> "None" THEN [VehicleSpeed] = "Stopped";
 
 # Constraint 2: Reverse requires vehicle stopped
-IF [CurrentGear] = "Reverse" AND [ShiftRequest] = "None" THEN [VehicleSpeed] IN {Stopped, Low};
+IF [CurrentGear] = "Reverse" AND [ShiftRequest] = "None" THEN [VehicleSpeed] IN {"Stopped", "Low"};
 IF [ShiftRequest] = "PaddleDown" AND [CurrentGear] = "1st" THEN [VehicleSpeed] = "Stopped";
 
 # Constraint 3: Engine RPM correlates with vehicle speed and gear
-IF [VehicleSpeed] = "Stopped" THEN [EngineRPM] IN {Idle, Low};
-IF [VehicleSpeed] = "VeryHigh" THEN [EngineRPM] IN {Normal, High, RedLine};
-IF [CurrentGear] IN {Park, Neutral} THEN [EngineRPM] IN {Idle, Low, Normal};
+IF [VehicleSpeed] = "Stopped" THEN [EngineRPM] IN {"Idle", "Low"};
+IF [VehicleSpeed] = "VeryHigh" THEN [EngineRPM] IN {"Normal", "High", "RedLine"};
+IF [CurrentGear] IN {"Park", "Neutral"} THEN [EngineRPM] IN {"Idle", "Low", "Normal"};
 
 # Constraint 4: Throttle and brake are mutually exclusive (mostly)
-IF [BrakeStatus] = "Hard" THEN [ThrottlePosition] IN {Closed, Light};
+IF [BrakeStatus] = "Hard" THEN [ThrottlePosition] IN {"Closed", "Light"};
 IF [ThrottlePosition] = "Heavy" THEN [BrakeStatus] = "NotApplied";
 
 # Constraint 5: High gears require sufficient speed
-IF [CurrentGear] IN {5th, 6th} THEN [VehicleSpeed] IN {Medium, High, VeryHigh};
-IF [CurrentGear] IN {5th, 6th} THEN [EngineRPM] <> "Idle";
+IF [CurrentGear] IN {"5th", "6th"} THEN [VehicleSpeed] IN {"Medium", "High", "VeryHigh"};
+IF [CurrentGear] IN {"5th", "6th"} THEN [EngineRPM] <> "Idle";
 
 # Constraint 6: Low gears limited to lower speeds
-IF [CurrentGear] = "1st" AND [VehicleSpeed] IN {High, VeryHigh} THEN [EngineRPM] = "RedLine";
-IF [CurrentGear] = "2nd" AND [VehicleSpeed] = "VeryHigh" THEN [EngineRPM] IN {High, RedLine};
+IF [CurrentGear] = "1st" AND [VehicleSpeed] IN {"High", "VeryHigh"} THEN [EngineRPM] = "RedLine";
+IF [CurrentGear] = "2nd" AND [VehicleSpeed] = "VeryHigh" THEN [EngineRPM] IN {"High", "RedLine"};
 
 # Constraint 7: Shift requests must be appropriate for current gear
 IF [ShiftRequest] = "PaddleDown" AND [CurrentGear] = "1st" THEN [VehicleSpeed] = "Stopped";
 IF [ShiftRequest] = "PaddleUp" AND [CurrentGear] = "6th" THEN [EngineRPM] <> "RedLine";
 
 # Constraint 8: Critical temperature limits automatic shifting
-IF [Temperature] = "Critical" THEN [ShiftRequest] IN {None, PaddleUp, PaddleDown};
-IF [Temperature] = "Critical" THEN [CurrentGear] IN {Neutral, 3rd};
+IF [Temperature] = "Critical" THEN [ShiftRequest] IN {"None", "PaddleUp", "PaddleDown"};
+IF [Temperature] = "Critical" THEN [CurrentGear] IN {"Neutral", "3rd"};
 
 # Constraint 9: Sensor failures affect operation
 IF [SensorStatus] = "MultipleFail" THEN [CurrentGear] = "3rd";
 IF [SensorStatus] = "MultipleFail" THEN [ShiftRequest] = "None";
-IF [SensorStatus] = "SpeedFail" THEN [ShiftRequest] IN {None, PaddleUp, PaddleDown};
+IF [SensorStatus] = "SpeedFail" THEN [ShiftRequest] IN {"None", "PaddleUp", "PaddleDown"};
 
 # Constraint 10: Hydraulic pressure issues limit operation
 IF [HydraulicPressure] = "Critical" THEN [ShiftRequest] = "None";
 IF [HydraulicPressure] = "Low" THEN [OperatingMode] <> "Sport";
 
 # Constraint 11: Ice conditions require special handling
-IF [RoadCondition] = "Ice" THEN [ThrottlePosition] IN {Closed, Light, Medium};
-IF [RoadCondition] = "Ice" AND [BrakeStatus] = "Hard" THEN [VehicleSpeed] IN {Stopped, Low};
+IF [RoadCondition] = "Ice" THEN [ThrottlePosition] IN {"Closed", "Light", "Medium"};
+IF [RoadCondition] = "Ice" AND [BrakeStatus] = "Hard" THEN [VehicleSpeed] IN {"Stopped", "Low"};
 
 # Constraint 12: Operating mode influences shift behavior
-IF [OperatingMode] = "Eco" AND [ThrottlePosition] = "Heavy" THEN [EngineRPM] IN {Idle, Low, Normal};
-IF [OperatingMode] = "Sport" AND [ShiftRequest] = "Automatic" THEN [EngineRPM] IN {Normal, High, RedLine};
+IF [OperatingMode] = "Eco" AND [ThrottlePosition] = "Heavy" THEN [EngineRPM] IN {"Idle", "Low", "Normal"};
+IF [OperatingMode] = "Sport" AND [ShiftRequest] = "Automatic" THEN [EngineRPM] IN {"Normal", "High", "RedLine"};
 
 # Constraint 13: Cold temperature affects shifting
-IF [Temperature] = "Cold" THEN [OperatingMode] IN {Manual, Eco};
+IF [Temperature] = "Cold" THEN [OperatingMode] IN {"Manual", "Eco"};
 IF [Temperature] = "Cold" THEN [ShiftRequest] <> "Automatic";
 
 # Constraint 14: Incline affects shift logic
-IF [Incline] = "UpHill" AND [CurrentGear] IN {5th, 6th} THEN [ThrottlePosition] IN {Medium, Heavy};
-IF [Incline] = "DownHill" AND [BrakeStatus] IN {Light, Hard} THEN [EngineRPM] IN {Normal, High};
+IF [Incline] = "UpHill" AND [CurrentGear] IN {"5th", "6th"} THEN [ThrottlePosition] IN {"Medium", "Heavy"};
+IF [Incline] = "DownHill" AND [BrakeStatus] IN {"Light", "Hard"} THEN [EngineRPM] IN {"Normal", "High"};
 ```
 
 ## Generated Test Cases

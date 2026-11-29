@@ -525,10 +525,10 @@ export class ErrorBoundary extends React.Component<
 
 ## Animation Patterns
 
-### Framer Motion Animations
+### Motion (motion/react) Animations
 
 ```typescript
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence } from 'motion/react'
 
 // PASS: List animations
 export function AnimatedMarketList({ markets }: { markets: Market[] }) {

@@ -60,7 +60,7 @@ ParameterName: Value1, Value2, Value3
 IF [Parameter1] = "Value" THEN [Parameter2] <> "OtherValue";
 ```
 
-**Refer to references/pict_syntax.md for:**
+**Refer to the official PICT documentation (https://github.com/microsoft/pict/blob/main/doc/pict.md) for** (references/pict_syntax.md is only a short summary):
 - Complete syntax reference
 - Constraint grammar and operators
 - Advanced features (sub-models, aliasing, negative testing)
@@ -87,7 +87,7 @@ parameters = {
 }
 
 constraints = [
-    'IF [OS] = "MacOS" THEN [Browser] IN {Safari, Chrome}',
+    'IF [OS] = "MacOS" THEN [Browser] IN {"Safari", "Chrome"}',
     'IF [Memory] = "4GB" THEN [OS] <> "MacOS"'
 ]
 
@@ -127,7 +127,7 @@ python scripts/pict_helper.py parse output.txt
 2. Use online PICT tools like:
    - https://pairwise.yuuniworks.com/
    - https://pairwise.teremokgames.com/
-3. Or install PICT locally (see references/pict_syntax.md)
+3. Or install PICT locally (build or download from https://github.com/microsoft/pict)
 
 ### 4. Determine Expected Outputs
 
@@ -253,7 +253,7 @@ parameters = {
 
 constraints = [
     'IF [HTTPMethod] = "GET" THEN [PayloadSize] = "Empty"',
-    'IF [Authentication] = "Missing" THEN [HTTPMethod] IN {GET, POST}'
+    'IF [Authentication] = "Missing" THEN [HTTPMethod] IN {"GET", "POST"}'
 ]
 ```
 
@@ -295,7 +295,7 @@ constraints = [
 
 ### Script Errors
 
-- Ensure pypict is installed: `pip install pypict --break-system-packages`
+- Ensure pypict is installed: `python -m venv .venv && .venv/bin/pip install pypict`
 - Check Python version (3.7+)
 - Verify model syntax is valid
 
@@ -326,7 +326,7 @@ constraints = [
 Dividend: -10, 0, 10, 1000
 Divisor: ~0, -5, 1, 5, 100
 
-IF [Divisor] = "0" THEN [Dividend] = "10";
+IF [Divisor] = 0 THEN [Dividend] = 10;
 ```
 
 **Test Cases:**
@@ -356,7 +356,7 @@ ShippingMethod: Standard, Express, Overnight
 UserType: Guest, Registered, Premium
 
 IF [UserType] = "Guest" THEN [PaymentMethod] <> "BankTransfer";
-IF [UserType] = "Premium" AND [ShippingMethod] = "Express" THEN [PaymentMethod] IN {CreditCard, PayPal};
+IF [UserType] = "Premium" AND [ShippingMethod] = "Express" THEN [PaymentMethod] IN {"CreditCard", "PayPal"};
 ```
 
 **Output:** 12-15 test cases covering all valid payment/shipping/user combinations with expected costs and outcomes.

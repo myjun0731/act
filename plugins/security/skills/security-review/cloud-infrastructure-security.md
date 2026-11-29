@@ -143,10 +143,12 @@ resource "aws_security_group" "bad" {
 
 ```typescript
 // PASS: CORRECT: Comprehensive logging
-import { CloudWatchLogsClient, CreateLogStreamCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { CloudWatchLogsClient, PutLogEventsCommand } from '@aws-sdk/client-cloudwatch-logs';
+
+const client = new CloudWatchLogsClient({});
 
 const logSecurityEvent = async (event: SecurityEvent) => {
-  await cloudwatch.putLogEvents({
+  await client.send(new PutLogEventsCommand({
     logGroupName: '/aws/security/events',
     logStreamName: 'authentication',
     logEvents: [{
@@ -159,7 +161,7 @@ const logSecurityEvent = async (event: SecurityEvent) => {
         // Never log sensitive data
       })
     }]
-  });
+  }));
 };
 ```
 
@@ -188,14 +190,16 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read  # Minimal permissions
+      contents: read   # Minimal permissions
+      id-token: write  # Required to request the OIDC token for AWS
 
     steps:
-      - uses: actions/checkout@v4
+      # Pin third-party actions to a full commit SHA, not a tag or branch
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
 
       # Scan for secrets
       - name: Secret scanning
-        uses: trufflesecurity/trufflehog@main
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71  # v3.100.1
 
       # Dependency audit
       - name: Audit dependencies
@@ -203,7 +207,7 @@ jobs:
 
       # Use OIDC, not long-lived tokens
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a  # v4.3.1
         with:
           role-to-assume: arn:aws:iam::123456789:role/GitHubActionsRole
           aws-region: us-east-1
@@ -211,11 +215,13 @@ jobs:
 
 #### Supply Chain Security
 
+Commit the lockfile and run `npm ci` (not `npm install`) in the CI step for reproducible builds.
+Do not define an `install` script that calls `npm ci`: `install` is an npm lifecycle hook, so it
+runs during every `npm install`/`npm ci` and recurses.
+
 ```json
-// package.json - Use lock files and integrity checks
 {
   "scripts": {
-    "install": "npm ci",  // Use ci for reproducible builds
     "audit": "npm audit --audit-level=moderate",
     "check": "npm outdated"
   }
@@ -330,8 +336,10 @@ Before ANY production cloud deployment:
 # FAIL: WRONG: Public bucket
 aws s3api put-bucket-acl --bucket my-bucket --acl public-read
 
-# PASS: CORRECT: Private bucket with specific access
-aws s3api put-bucket-acl --bucket my-bucket --acl private
+# PASS: CORRECT: Block Public Access + bucket policy (ACLs are disabled by
+# default on new buckets -- Object Ownership "Bucket owner enforced")
+aws s3api put-public-access-block --bucket my-bucket \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 aws s3api put-bucket-policy --bucket my-bucket --policy file://policy.json
 ```
 

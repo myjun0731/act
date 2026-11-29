@@ -221,7 +221,7 @@ public class MarketNotFoundMapper implements ExceptionMapper<MarketNotFoundExcep
   }
 }
 
-// [QUARKUS] Option B: @ServerExceptionMapper (RESTEasy Reactive)
+// [QUARKUS] Option B: @ServerExceptionMapper (Quarkus REST, formerly RESTEasy Reactive)
 @ServerExceptionMapper
 public RestResponse<ErrorResponse> handle(MarketNotFoundException ex) {
   return RestResponse.status(Status.NOT_FOUND, ErrorResponse.from(ex));
@@ -288,7 +288,7 @@ src/test/java/... (mirrors main)
 - Static mutable state → prefer dependency injection
 - Silent catch blocks → log and act or rethrow
 - **[QUARKUS]**: `@Singleton` where `@ApplicationScoped` is intended — breaks proxying and interception
-- **[QUARKUS]**: Mixing `quarkus-resteasy-reactive` and `quarkus-resteasy` (classic) — pick one stack
+- **[QUARKUS]**: Mixing `quarkus-rest` (Quarkus REST, formerly `quarkus-resteasy-reactive`) and `quarkus-resteasy` (classic) — pick one stack
 - **[QUARKUS]**: Panache active-record + repository pattern in the same bounded context — pick one
 
 ## Logging
@@ -344,7 +344,7 @@ int maxPageSize;
 ### [SPRING]
 - `@WebMvcTest` for controller slices, `@DataJpaTest` for repository slices
 - `@SpringBootTest` reserved for full integration tests
-- `@MockBean` for replacing beans in Spring context
+- `@MockitoBean` (`org.springframework.test.context.bean.override.mockito`) for replacing beans in Spring context; `@MockBean` was removed in Spring Boot 4
 
 ### [QUARKUS]
 - Plain JUnit 5 + Mockito for unit tests (no `@QuarkusTest`)
@@ -358,7 +358,7 @@ int maxPageSize;
 @WebMvcTest(MarketController.class)
 class MarketControllerTest {
   @Autowired MockMvc mockMvc;
-  @MockBean MarketService marketService;
+  @MockitoBean MarketService marketService;
 }
 
 // [QUARKUS] Integration test

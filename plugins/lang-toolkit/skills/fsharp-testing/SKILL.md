@@ -61,10 +61,11 @@ open Xunit
 open Swensen.Unquote
 
 [<Fact>]
-let ``PlaceOrder returns success when request is valid`` () =
+let ``PlaceOrder returns success when request is valid`` () = task {
     let request = { CustomerId = "cust-123"; Items = [ validItem ] }
-    let result = OrderService.placeOrder request
+    let! result = OrderService.placeOrder (createTestDeps ()) request
     test <@ Result.isOk result @>
+}
 
 [<Fact>]
 let ``order total sums item prices`` () =
@@ -109,10 +110,11 @@ let ``PlaceOrder returns error when items are empty`` () = task {
 [<Theory>]
 [<InlineData("")>]
 [<InlineData("   ")>]
-let ``PlaceOrder rejects empty customer ID`` (customerId: string) =
+let ``PlaceOrder rejects empty customer ID`` (customerId: string) = task {
     let request = { CustomerId = customerId; Items = [ validItem ] }
-    let result = OrderService.placeOrder request
+    let! result = OrderService.placeOrder (createTestDeps ()) request
     result |> should be (ofCase <@ Error @>)
+}
 
 [<Theory>]
 [<InlineData("", false)>]
@@ -202,7 +204,7 @@ let ``calls repository with correct ID`` () = task {
     let service = OrderService(repo)
     let! _ = service.GetOrder(testOrder.Id, CancellationToken.None)
 
-    do! repo.Received(1).FindByIdAsync(testOrder.Id, Arg.Any<CancellationToken>())
+    repo.Received(1).FindByIdAsync(testOrder.Id, Arg.Any<CancellationToken>()) |> ignore
 }
 ```
 
@@ -210,15 +212,17 @@ let ``calls repository with correct ID`` () = task {
 
 ```fsharp
 type OrderApiTests (factory: WebApplicationFactory<Program>) =
-    interface IClassFixture<WebApplicationFactory<Program>>
-
     let client =
         factory.WithWebHostBuilder(fun builder ->
             builder.ConfigureServices(fun services ->
                 services.RemoveAll<DbContextOptions<AppDbContext>>() |> ignore
+                // EF Core 9+: the provider lives in IDbContextOptionsConfiguration<T>; remove it too
+                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>() |> ignore
                 services.AddDbContext<AppDbContext>(fun options ->
                     options.UseInMemoryDatabase("TestDb") |> ignore) |> ignore))
             .CreateClient()
+
+    interface IClassFixture<WebApplicationFactory<Program>>
 
     [<Fact>]
     member _.``GET order returns 404 when not found`` () = task {

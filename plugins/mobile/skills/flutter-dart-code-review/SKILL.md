@@ -265,7 +265,7 @@ class UserError extends UserState {
 ## 9. Security
 
 ### Secure storage:
-- [ ] Sensitive data (tokens, credentials) stored using platform-secure storage (Keychain on iOS, EncryptedSharedPreferences on Android)
+- [ ] Sensitive data (tokens, credentials) stored using platform-secure storage (Keychain on iOS, Android Keystore-backed storage on Android — e.g. flutter_secure_storage; Jetpack EncryptedSharedPreferences is deprecated)
 - [ ] Never store secrets in plaintext storage
 - [ ] Biometric authentication gating considered for sensitive operations
 
@@ -292,7 +292,7 @@ class UserError extends UserState {
 
 ### Evaluating pub.dev packages:
 - [ ] Check **pub points score** (aim for 130+/160)
-- [ ] Check **likes** and **popularity** as community signals
+- [ ] Check **likes** and **download count** as community signals
 - [ ] Verify the publisher is **verified** on pub.dev
 - [ ] Check last publish date — stale packages (>1 year) are a risk
 - [ ] Review open issues and response time from maintainers

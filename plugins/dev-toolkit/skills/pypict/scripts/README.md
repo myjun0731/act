@@ -13,7 +13,7 @@ A Python utility for:
 
 **Installation:**
 ```bash
-pip install pypict --break-system-packages
+python -m venv .venv && .venv/bin/pip install pypict
 ```
 
 **Usage:**

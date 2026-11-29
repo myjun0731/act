@@ -44,7 +44,7 @@ mvn checkstyle:check pmd:check spotbugs:check
 mvn sonar:sonar \
   -Dsonar.projectKey=my-quarkus-project \
   -Dsonar.host.url=http://localhost:9000 \
-  -Dsonar.login=${SONAR_TOKEN}
+  -Dsonar.token=${SONAR_TOKEN}
 ```
 
 ### Common Issues to Address
@@ -177,8 +177,8 @@ Review `target/dependency-check-report.html` for CVEs.
 ### Quarkus Security Audit
 
 ```bash
-# Check vulnerable extensions
-mvn quarkus:audit
+# Generate a CycloneDX SBOM, then scan it (e.g. grype sbom:<file>)
+mvn quarkus:dependency-sbom
 
 # List all extensions
 mvn quarkus:list-extensions
@@ -333,7 +333,7 @@ grype myorg/my-quarkus-app:1.0.0
 ## Phase 9: Configuration Validation
 
 ```bash
-# Check all configuration properties
+# Show imported platform BOMs and extensions (config is in the Dev UI configuration editor)
 mvn quarkus:info
 
 # List all config sources

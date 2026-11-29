@@ -205,11 +205,14 @@ git rebase origin/main
 git push --force-with-lease origin feature/user-auth
 ```
 
+Rebasing your own pushed PR branch and updating it with `--force-with-lease` is
+fine; the rule below is about branches other people work on.
+
 ### When NOT to Rebase
 
 ```
 # NEVER rebase branches that:
-- Have been pushed to a shared repository
+- Others push to or check out (shared branches)
 - Other people have based work on
 - Are protected branches (main, develop)
 - Are already merged
@@ -299,6 +302,12 @@ git merge feature/user-auth --no-commit --no-ff
 # If conflicts, Git will show:
 # CONFLICT (content): Merge conflict in src/auth/login.ts
 # Automatic merge failed; fix conflicts and then commit the result.
+
+# Clean or not, back out after inspecting (otherwise main is left mid-merge)
+git merge --abort
+
+# No-touch alternative (Git 2.38+): reports conflicts without changing the working tree
+git merge-tree --write-tree main feature/user-auth
 ```
 
 ### Resolve Conflicts

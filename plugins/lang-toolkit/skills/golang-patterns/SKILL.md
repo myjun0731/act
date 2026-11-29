@@ -603,30 +603,32 @@ goimports -w .
 
 ### Recommended Linter Configuration (.golangci.yml)
 
+golangci-lint v2 format (convert an old v1 file with `golangci-lint migrate`):
+
 ```yaml
+version: "2"
+
 linters:
   enable:
     - errcheck
-    - gosimple
     - govet
     - ineffassign
-    - staticcheck
+    - staticcheck   # includes the former gosimple/stylecheck
     - unused
-    - gofmt
-    - goimports
     - misspell
     - unconvert
     - unparam
+  settings:
+    errcheck:
+      check-type-assertions: true
+    govet:
+      enable:
+        - shadow
 
-linters-settings:
-  errcheck:
-    check-type-assertions: true
-  govet:
-    enable:
-      - shadow
-
-issues:
-  exclude-use-default: false
+formatters:
+  enable:
+    - gofmt
+    - goimports
 ```
 
 ## Quick Reference: Go Idioms

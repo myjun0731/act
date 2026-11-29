@@ -72,12 +72,12 @@ IF [CardCondition] = "Damaged" THEN [PINStatus] = "Valid"
 IF [CardCondition] = "Expired" THEN [PINStatus] = "Valid"
 
 # Network disconnection affects all transaction types similarly
-IF [NetworkStatus] = "Disconnected" THEN [TransactionType] IN {Withdrawal, Deposit, Transfer}
+IF [NetworkStatus] = "Disconnected" THEN [TransactionType] IN {"Withdrawal", "Deposit", "Transfer"}
 
 # Amount constraints only apply to withdrawal and deposit
-IF [TransactionAmount] = "Exceeds_Daily" THEN [TransactionType] IN {Withdrawal, Deposit}
-IF [TransactionAmount] = "Exceeds_Transaction" THEN [TransactionType] IN {Withdrawal, Deposit}
-IF [TransactionAmount] = "At_Max_Transaction" THEN [TransactionType] IN {Withdrawal, Deposit}
+IF [TransactionAmount] = "Exceeds_Daily" THEN [TransactionType] IN {"Withdrawal", "Deposit"}
+IF [TransactionAmount] = "Exceeds_Transaction" THEN [TransactionType] IN {"Withdrawal", "Deposit"}
+IF [TransactionAmount] = "At_Max_Transaction" THEN [TransactionType] IN {"Withdrawal", "Deposit"}
 ```
 
 ---
@@ -372,7 +372,7 @@ ParameterName: Value1, Value2, Value3
 **Constraints:**
 ```
 IF [Parameter1] = "Value" THEN [Parameter2] = "OtherValue";
-IF [Parameter1] <> "Value" THEN [Parameter2] IN {Value1, Value2};
+IF [Parameter1] <> "Value" THEN [Parameter2] IN {"Value1", "Value2"};
 ```
 
 **Operators:**

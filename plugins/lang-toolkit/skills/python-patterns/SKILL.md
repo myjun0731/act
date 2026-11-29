@@ -118,7 +118,7 @@ def parse_json(data: str) -> JSON:
 # Generic types
 T = TypeVar('T')
 
-def first(items: list[T]) -> T | None:
+def first(items: list[T]) -> T | None:  # X | None needs Python 3.10+
     """Return the first item or None if list is empty."""
     return items[0] if items else None
 ```
@@ -640,7 +640,7 @@ bandit -r .
 
 # Dependency management
 pip-audit
-safety check
+safety scan
 ```
 
 ### pyproject.toml Configuration
@@ -649,7 +649,7 @@ safety check
 [project]
 name = "mypackage"
 version = "1.0.0"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "requests>=2.31.0",
     "pydantic>=2.0.0",
@@ -660,20 +660,22 @@ dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
     "black>=23.0.0",
-    "ruff>=0.1.0",
+    "ruff>=0.2.0",
     "mypy>=1.5.0",
 ]
 
 [tool.black]
 line-length = 88
-target-version = ['py39']
+target-version = ['py310']
 
 [tool.ruff]
 line-length = 88
+
+[tool.ruff.lint]
 select = ["E", "F", "I", "N", "W"]
 
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.10"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true

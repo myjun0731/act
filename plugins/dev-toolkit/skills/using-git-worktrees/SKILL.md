@@ -23,7 +23,7 @@ GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)
 BRANCH=$(git branch --show-current)
 ```
 
-**Submodule guard:** `GIT_DIR != GIT_COMMON` is also true inside git submodules. Before concluding "already in a worktree," verify you are not in a submodule:
+**Submodule guard (belt-and-braces):** inside a submodule both paths normally resolve to the same `.git/modules/<name>` directory, so this check is a cheap extra safety net. Before concluding "already in a worktree," also check whether you are in a submodule:
 
 ```bash
 # If this returns a path, you're in a submodule, not a worktree — treat as normal repo
@@ -112,7 +112,9 @@ if [ -f Cargo.toml ]; then cargo build; fi
 
 # Python
 if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-if [ -f pyproject.toml ]; then poetry install; fi
+if [ -f uv.lock ]; then uv sync
+elif [ -f poetry.lock ]; then poetry install
+elif [ -f pyproject.toml ]; then pip install -e .; fi
 
 # Go
 if [ -f go.mod ]; then go mod download; fi

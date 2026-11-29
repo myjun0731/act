@@ -16,10 +16,10 @@ Production patterns and non-obvious traps for Prisma ORM in TypeScript backends.
 > ```
 >
 > Notable API differences across versions:
-> - `relationJoins` can load relations via JOIN rather than separate queries, but may cause row explosion on large 1:N relations or deep `include` — benchmark both approaches
+> - `relationJoins` (Preview; enable via `previewFeatures = ["relationJoins"]`) can load relations via JOIN rather than separate queries, but may cause row explosion on large 1:N relations or deep `include` — benchmark both approaches
 > - `omit` field modifier and `prisma.$extends` Client Extensions API were added
 > - **Newer installs**: the package may be named `prisma` instead of `@prisma/client`; `PrismaClient` may require a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` may live in `prisma.config.ts` instead of `schema.prisma`
-> - CLI commands (`migrate dev`, `migrate deploy`, `generate`) are unchanged across versions
+> - **Prisma 7 CLI changes**: `migrate dev` no longer runs `prisma generate` or seeds; `migrate diff` dropped `--from-url`/`--to-url`/`--shadow-database-url` (URLs come from `prisma.config.ts`)
 
 ## When to Activate
 
@@ -69,7 +69,7 @@ model User {
 | Returns | All scalar fields + specified relations | Only specified fields |
 | Use when | You need most fields plus a relation | Hot paths, large tables, avoiding over-fetch |
 | Performance | May over-fetch on wide tables | Minimal payload, faster on large datasets |
-| Prisma 5 note | Uses JOIN by default (`relationJoins`) | Same |
+| JOIN note | Separate query per relation, unless the `relationJoins` preview is enabled (`relationLoadStrategy: 'join'`) | Same |
 
 ```ts
 // include — all columns + relation
@@ -171,7 +171,7 @@ for (const user of users) {
 const users = await prisma.user.findMany({ include: { posts: true } });
 ```
 
-With Prisma 5+ `relationJoins`, the `include` form uses a single JOIN. On large 1:N sets this may increase result set size — benchmark both approaches if the relation can return many rows per parent.
+Without the `relationJoins` preview feature, `include` issues one extra query per relation (still not N+1). With `previewFeatures = ["relationJoins"]` it can use a single JOIN (`relationLoadStrategy: 'join'`). On large 1:N sets this may increase result set size — benchmark both approaches if the relation can return many rows per parent.
 
 ## Code Examples
 
@@ -242,18 +242,23 @@ DATABASE_URL="postgresql://user:pass@host/db?pgbouncer=true&connection_limit=1"
 ```
 
 ```ts
-// Vercel, AWS Lambda, and similar serverless runtimes:
-// cap pool to 1 per instance; connection_limit and pool_timeout controlled via DATABASE_URL
+// Vercel, AWS Lambda, and similar serverless runtimes: cap pool to 1 per instance
 
-// Adapter-based setup (if your Prisma install requires an adapter):
+// Adapter-based setup (default in Prisma 7): the pool comes from the driver, so
+// connection_limit/pool_timeout in DATABASE_URL are ignored; use pg options instead
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  adapter: new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+    max: 1,                          // pg default is 10
+    connectionTimeoutMillis: 20_000, // replaces pool_timeout
+  }),
 });
 
-// Direct setup (if your Prisma install does not require an adapter):
+// Direct setup (no adapter, Prisma 6 and earlier): connection_limit and pool_timeout
+// in DATABASE_URL apply
 // const prisma = new PrismaClient();
 ```
 
@@ -310,13 +315,13 @@ npx prisma migrate deploy
 # Check drift without applying
 npx prisma migrate diff \
   --from-migrations ./prisma/migrations \
-  --to-schema-datamodel ./prisma/schema.prisma \
-  --shadow-database-url "$SHADOW_DATABASE_URL"
+  --to-schema ./prisma/schema.prisma
+# Prisma 7: the shadow DB URL comes from prisma.config.ts (no --shadow-database-url flag)
 ```
 
 ### Manually editing a migration file breaks future deploys
 
-Prisma checksums every migration file. Editing after apply causes `P3006 checksum mismatch` on every environment where the original already ran. Create a new migration instead.
+Prisma checksums every migration file. After an edit, `migrate dev` reports that an applied migration was modified and offers to reset the database, and environments where the original already ran drift from the history. Create a new migration instead.
 
 ### Breaking schema changes require multi-step migration
 
@@ -358,17 +363,17 @@ await prisma.post.updateMany({
 
 `findUniqueOrThrow` throws `P2025` only when the row does not exist in the DB. Soft-deleted rows still exist and are returned without error.
 
-`findUniqueOrThrow` requires a unique constraint field in `where` — adding `deletedAt: null` alongside `id` breaks the type because `{ id, deletedAt }` is not a compound unique constraint. Use `findFirstOrThrow` instead.
+Since Prisma 5, `findUnique*` `where` accepts extra non-unique filters next to the unique field, so add `deletedAt: null` there; this keeps the unique-index lookup.
 
 ```ts
 // BAD: returns soft-deleted user
 const user = await prisma.user.findUniqueOrThrow({ where: { id } });
 
-// BAD: Prisma type error — { id, deletedAt } is not a unique constraint
+// GOOD (Prisma 5+): unique field plus non-unique filter; throws P2025 if soft-deleted
 const user = await prisma.user.findUniqueOrThrow({ where: { id, deletedAt: null } });
 
-// GOOD: findFirstOrThrow supports arbitrary where conditions
-const user = await prisma.user.findFirstOrThrow({ where: { id, deletedAt: null } });
+// ALSO OK: findFirstOrThrow when the filter has no unique field
+const user = await prisma.user.findFirstOrThrow({ where: { name, deletedAt: null } });
 ```
 
 ### `deleteMany` without `where` deletes every row
@@ -388,8 +393,8 @@ await prisma.post.deleteMany({ where: { authorId: userId } });
 | `migrate deploy` in CI/CD, `migrate dev` only locally | `migrate dev` can reset the DB on drift |
 | Map entities to response DTOs | Prevents leaking internal fields |
 | Catch `PrismaClientKnownRequestError` at service boundary | Translate to domain errors |
-| Prefer `*OrThrow` methods over manual null checks | Throws P2025 automatically; use `findFirstOrThrow` when filtering non-unique fields |
-| `connection_limit=1` + external pooler in serverless | Prevents connection exhaustion |
+| Prefer `*OrThrow` methods over manual null checks | Throws P2025 automatically; use `findFirstOrThrow` when the filter has no unique field |
+| Pool of 1 (`max: 1` on the adapter, or `connection_limit=1` without one) + external pooler in serverless | Prevents connection exhaustion |
 | Always provide `where` on `deleteMany` | Prevents accidental table wipe |
 | Set `updatedAt: new Date()` manually in `updateMany` | `@updatedAt` skips bulk writes |
 

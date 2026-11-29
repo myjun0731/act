@@ -1,6 +1,6 @@
 ---
 name: skill-stocktake
-description: "Use when auditing Claude skills and commands for quality. Supports Quick Scan (changed skills only) and Full Stocktake modes with sequential subagent batch evaluation."
+description: "Use when auditing Claude skills for quality. Supports Quick Scan (changed skills only) and Full Stocktake modes with sequential subagent batch evaluation."
 metadata:
   origin: ECC
 ---
@@ -9,7 +9,7 @@ metadata:
 
 > 이 사본에서는 스크립트 경로를 `<skill-base-dir>/scripts/`로 적었다. `<skill-base-dir>`은 이 스킬이 로드될 때 안내되는 base directory다. Windows에서는 Git Bash와 Node가 필요하다. 결과 캐시는 플러그인 업데이트 때 지워지지 않도록 `~/.claude/managed/skill-stocktake/`에 둔다(없으면 먼저 만든다).
 
-Slash command (`/skill-stocktake`) that audits all Claude skills and commands using a quality checklist + AI holistic judgment. Supports two modes: Quick Scan for recently changed skills, and Full Stocktake for a complete review.
+Slash command (`/core:skill-stocktake`) that audits all Claude skills using a quality checklist + AI holistic judgment. Supports two modes: Quick Scan for recently changed skills, and Full Stocktake for a complete review.
 
 ## Scope
 
@@ -30,17 +30,17 @@ To include project-level skills, run from that project's root directory:
 
 ```bash
 cd ~/path/to/my-project
-/skill-stocktake
+/core:skill-stocktake
 ```
 
-If the project has no `.claude/skills/` directory, only global skills and commands are evaluated.
+If the project has no `.claude/skills/` directory, only global skills are evaluated.
 
 ## Modes
 
 | Mode | Trigger | Duration |
 |------|---------|---------|
 | Quick Scan | `results.json` exists (default) | 5–10 min |
-| Full Stocktake | `results.json` absent, or `/skill-stocktake full` | 20–30 min |
+| Full Stocktake | `results.json` absent, or `/core:skill-stocktake full` | 20–30 min |
 
 The shell scripts require Bash, Node.js, and `jq` on `PATH`.
 

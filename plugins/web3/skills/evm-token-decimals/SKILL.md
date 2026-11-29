@@ -68,18 +68,24 @@ def get_decimals(chain_id: int, token_address: str) -> int:
 ### Handle odd tokens defensively
 
 ```python
+# Reviewed, explicit overrides for tokens whose decimals() reverts or is missing.
+KNOWN_DECIMALS: dict[tuple[int, str], int] = {}  # {(chain_id, checksum_address): decimals}
+
+class UnknownDecimalsError(Exception):
+    pass
+
 try:
     decimals = contract.functions.decimals().call()
 except Exception:
-    logging.warning(
-        "decimals() reverted on %s (chain %s), defaulting to 18",
-        token_address,
-        chain_id,
-    )
-    decimals = 18
+    key = (chain_id, Web3.to_checksum_address(token_address))
+    if key not in KNOWN_DECIMALS:
+        # Do NOT default to 18: a 6- or 8-decimal token would be off by 10^10-10^12.
+        raise UnknownDecimalsError(f"decimals() reverted on {key}; block pricing/execution")
+    logging.warning("decimals() reverted on %s, using reviewed override", key)
+    decimals = KNOWN_DECIMALS[key]
 ```
 
-Log the fallback and keep it visible. Old or non-standard tokens still exist.
+`decimals()` is optional in ERC-20, so old or non-standard tokens still exist. Never guess a default; fail closed unless the token is in a reviewed allowlist.
 
 ### Normalize to 18-decimal WAD in Solidity
 

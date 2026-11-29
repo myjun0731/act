@@ -32,8 +32,9 @@ class MyAppTest {
     @BeforeEach
     void setUp() {
         app = new MyApp();
+        // setConfiguration() calls init() and then processes @Action annotations;
+        // do not call app.init() again (it would run init() twice)
         app.setConfiguration(new Settings());
-        app.init(); // triggers @Action annotation processing and registers all actions
     }
 
     @Test

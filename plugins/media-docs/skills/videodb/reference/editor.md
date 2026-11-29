@@ -10,6 +10,8 @@ Videos, audio, and images **must be uploaded** to a collection before they can b
 
 ### Timeline
 
+> **Deprecation:** `videodb.timeline.Timeline` (used in most examples below) now emits a `DeprecationWarning` and will be removed in a future SDK release; the SDK points to `videodb.editor.Timeline` instead. Use the Editor API section further down for new code.
+
 A `Timeline` is a virtual composition layer. Assets are placed on it either **inline** (sequentially on the main track) or as **overlays** (layered at a specific timestamp). Nothing modifies the original media; the final stream is compiled on demand.
 
 ```python

@@ -422,6 +422,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class FlowServiceTest : FunSpec({
@@ -447,6 +448,7 @@ class FlowServiceTest : FunSpec({
             val job = launch {
                 service.searchUsers(queries).collect { results.add(it) }
             }
+            runCurrent() // start the collector so it subscribes before we emit
 
             queries.emit("a")
             queries.emit("ab")
@@ -479,7 +481,7 @@ class DispatcherTest : FunSpec({
             }
 
             completed shouldBe false
-            advanceTimeBy(1000)
+            advanceUntilIdle() // advanceTimeBy(1000) alone would not run the task due at exactly t=1000
             completed shouldBe true
         }
     }
@@ -723,6 +725,10 @@ class ApiRoutesTest : FunSpec({
                 configureSerialization()
             }
 
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
+            }
+
             val response = client.get("/users")
 
             response.status shouldBe HttpStatusCode.OK
@@ -736,6 +742,10 @@ class ApiRoutesTest : FunSpec({
             application {
                 configureRouting()
                 configureSerialization()
+            }
+
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
             }
 
             val response = client.post("/users") {

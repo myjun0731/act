@@ -240,7 +240,53 @@ spec:
       targetPort: 8080
 ```
 
-### Ingress with TLS
+### Gateway API with TLS (preferred for new clusters)
+
+> The community ingress-nginx controller was retired in March 2026 — no further
+> releases or security fixes. For new work use Gateway API (`Gateway` + `HTTPRoute`)
+> with a maintained implementation; `gatewayClassName` comes from your controller.
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: my-gateway
+  namespace: my-namespace
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"   # needs cert-manager Gateway API support enabled
+spec:
+  gatewayClassName: <your-gateway-class>
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: myapp.example.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: my-app-tls
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: my-app
+  namespace: my-namespace
+spec:
+  parentRefs:
+    - name: my-gateway
+  hostnames:
+    - myapp.example.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: my-app
+          port: 80
+```
+
+### Ingress with TLS (legacy; ingress-nginx is retired)
 
 ```yaml
 apiVersion: networking.k8s.io/v1

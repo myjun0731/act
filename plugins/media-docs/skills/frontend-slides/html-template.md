@@ -120,6 +120,7 @@ Reference architecture for generating slide presentations. Every presentation fo
         constructor() {
           this.slides = document.querySelectorAll(".slide");
           this.currentSlide = 0;
+          this.navDotsContainer = document.querySelector(".nav-dots");
           this.setupIntersectionObserver();
           this.setupKeyboardNav();
           this.setupTouchNav();
@@ -148,6 +149,7 @@ Reference architecture for generating slide presentations. Every presentation fo
           // IMPORTANT: Always clear before building — if outerHTML was
           // captured while dots were rendered, re-opening the file would
           // append a duplicate set on top of the existing ones.
+          if (!this.navDotsContainer) return;
           this.navDotsContainer.innerHTML = "";
           // Generate and manage navigation dots
         }
@@ -182,7 +184,7 @@ Every presentation must include:
    - Magnetic buttons
    - Counter animations
 
-4. **Inline Editing** (only if user opted in during Phase 1 — skip entirely if they said No):
+4. **Inline Editing** (only if the user opted in during step 2, Discover Content — skip entirely if they said No):
    - Edit toggle button (hidden by default, revealed via hover hotzone or `E` key)
    - Auto-save to localStorage
    - Export/save file functionality
@@ -190,7 +192,7 @@ Every presentation must include:
 
 ## Inline Editing Implementation (Opt-In Only)
 
-**If the user chose "No" for inline editing in Phase 1, do NOT generate any edit-related HTML, CSS, or JS.**
+**If the user chose "No" for inline editing in step 2 (Discover Content), do NOT generate any edit-related HTML, CSS, or JS.**
 
 **Do NOT use CSS `~` sibling selector for hover-based show/hide.** The CSS-only approach (`edit-hotzone:hover ~ .edit-toggle`) fails because `pointer-events: none` on the toggle button breaks the hover chain: user hovers hotzone -> button becomes visible -> mouse moves toward button -> leaves hotzone -> button disappears before click.
 
@@ -319,7 +321,7 @@ exportFile() {
 
 ## Image Pipeline (Skip If No Images)
 
-If user chose "No images" in Phase 1, skip this entirely. If images were provided, process them before generating HTML.
+If user chose "No images" in step 2 (Discover Content), skip this entirely. If images were provided, process them before generating HTML.
 
 **Dependency:** `pip install Pillow`
 

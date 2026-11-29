@@ -162,7 +162,7 @@ The rubric is the most important input. Vague rubrics produce vague reviews. Eve
 def santa_verdict(review_b, review_c):
     """Both reviewers must pass. No partial credit."""
     if review_b.verdict == "PASS" and review_c.verdict == "PASS":
-        return "NICE"  # Ship it
+        return "NICE", [], []  # Ship it
 
     # Merge flags from both reviewers, deduplicate
     all_issues = dedupe(review_b.critical_issues + review_c.critical_issues)
@@ -195,6 +195,12 @@ for iteration in range(MAX_ITERATIONS):
     # Re-run BOTH reviewers on fixed output (fresh agents, no memory of previous round)
     review_b = Agent(prompt=REVIEWER_PROMPT.format(output=output, ...))
     review_c = Agent(prompt=REVIEWER_PROMPT.format(output=output, ...))
+
+# Check the last round's reviews before escalating
+verdict, issues, suggestions = santa_verdict(review_b, review_c)
+if verdict == "NICE":
+    log_santa_result(output, MAX_ITERATIONS, "passed")
+    return ship(output)
 
 # Exhausted iterations — escalate
 log_santa_result(output, MAX_ITERATIONS, "escalated")

@@ -35,10 +35,12 @@ final class StickerModel {
 }
 ```
 
-Swift 6.2 fixes this: async functions stay on the calling actor by default.
+Swift 6.2 fixes this when SE-0461 (`NonisolatedNonsendingByDefault`) is enabled — via the
+Approachable Concurrency build setting (on by default in new Xcode 26 projects) or the
+upcoming-feature flag: nonisolated async functions then stay on the caller's actor.
 
 ```swift
-// Swift 6.2: OK — async stays on MainActor, no data race
+// Swift 6.2 with NonisolatedNonsendingByDefault: OK — async stays on MainActor, no data race
 @MainActor
 final class StickerModel {
     let photoProcessor = PhotoProcessor()
@@ -136,7 +138,7 @@ This mode is opt-in and recommended for apps, scripts, and other executable targ
 
 When you need actual parallelism, explicitly offload with `@concurrent`:
 
-> **Important:** This example requires Approachable Concurrency build settings — SE-0466 (MainActor default isolation) and SE-0461 (NonisolatedNonsendingByDefault). With these enabled, `extractSticker` stays on the caller's actor, making mutable state access safe. **Without these settings, this code has a data race** — the compiler will flag it.
+> **Important:** This example requires both the Approachable Concurrency setting (SE-0461, NonisolatedNonsendingByDefault) and Default Actor Isolation = MainActor (SE-0466) — a separate build setting (`.defaultIsolation(MainActor.self)` in SwiftPM). With these enabled, `extractSticker` stays on the caller's actor, making mutable state access safe. **Without these settings, this code has a data race** — the compiler will flag it.
 
 ```swift
 nonisolated final class PhotoProcessor {

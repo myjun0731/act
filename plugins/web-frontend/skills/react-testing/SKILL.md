@@ -240,7 +240,7 @@ Run axe in component tests for every interactive component. Catches:
 
 - Missing labels on form inputs
 - Invalid ARIA usage
-- Poor color contrast (limited — JSDOM has no real CSS engine, so this works for inline styles only; visual contrast belongs in Playwright)
+- Not color contrast: jest-axe disables that check because it doesn't work in JSDOM — verify contrast in a real browser (Playwright + axe)
 - Missing alt text on images
 - Heading order violations
 

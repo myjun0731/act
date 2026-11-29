@@ -6,10 +6,10 @@
 ## Agent Output
 
 ### Summary
-Added `httpx.HTTPTransport` with retry configuration to the shared `ApiClient` class. All HTTP methods (GET, POST, PUT, DELETE) now retry on 429, 5xx, and connection errors with exponential backoff. 42 tests pass. Single PR ready to merge.
+Added a custom `RetryTransport` to the shared `ApiClient` class. All HTTP methods (GET, POST, PUT, DELETE) now retry on 429, 5xx, and connection errors with exponential backoff. 42 tests pass. Single PR ready to merge.
 
 ### Files Changed
-- `src/api_client.py` — Added `RetryTransport` wrapper with `httpx.HTTPTransport(retries=3)` and exponential backoff configured via `httpx.Limits`
+- `src/api_client.py` — Added `RetryTransport(httpx.BaseTransport)`, which wraps `httpx.HTTPTransport` and re-sends on 429/5xx responses and `httpx.TransportError` with exponential backoff (1s initial, 30s cap, max 3 retries). `HTTPTransport(retries=...)` alone was not used: it only retries `ConnectError`/`ConnectTimeout`, with no backoff
 - `tests/test_api_client.py` — Added 8 tests: happy path, retry on 429, retry on 503, max retries exhausted, timeout, backoff timing assertion, idempotent GET retry, no-retry on 4xx (except 429)
 
 ### Verification

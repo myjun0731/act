@@ -128,13 +128,13 @@ async function iterativeRetrieve(task, maxCycles = 3) {
 
     // Check if we have sufficient context
     const highRelevance = evaluation.filter(e => e.relevance >= 0.7);
-    if (highRelevance.length >= 3 && !hasCriticalGaps(evaluation)) {
-      return highRelevance;
+    bestContext = mergeContext(bestContext, highRelevance);
+    if (bestContext.length >= 3 && !hasCriticalGaps(evaluation)) {
+      return bestContext;
     }
 
     // Refine and continue
     query = refineQuery(evaluation, query);
-    bestContext = mergeContext(bestContext, highRelevance);
   }
 
   return bestContext;
@@ -156,7 +156,7 @@ Cycle 1:
 Cycle 2:
   DISPATCH: Search refined terms
   EVALUATE: Found session-manager.ts (0.95), jwt-utils.ts (0.85)
-  REFINE: Sufficient context (2 high-relevance files)
+  REFINE: Sufficient context (4 high-relevance files across both cycles)
 
 Result: auth.ts, tokens.ts, session-manager.ts, jwt-utils.ts
 ```

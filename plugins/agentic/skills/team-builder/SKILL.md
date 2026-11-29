@@ -1,6 +1,6 @@
 ---
 name: team-builder
-description: Interactive picker that discovers available agent personas via the claude agents command and agents/ markdown globs, groups them into domains, has the user select up to five, dispatches them in parallel on one task, and synthesizes agreements and conflicts into a unified report. Use when composing a team of agents, browsing available agent personas, or running several specialist agents in parallel.
+description: Interactive picker that discovers available agent personas from .claude/agents/, ~/.claude/agents/ and plugin agents/ markdown globs, groups them into domains, has the user select up to five, dispatches them in parallel on one task, and synthesizes agreements and conflicts into a unified report. Use when composing a team of agents, browsing available agent personas, or running several specialist agents in parallel.
 metadata:
   origin: community
 ---
@@ -48,23 +48,23 @@ agents/
 
 ## Configuration
 
-Agents are discovered via two methods, merged and deduplicated by agent name:
+Agents are discovered by globbing agent markdown files, merged and deduplicated by agent name. (`claude agents` is not a discovery source: it opens agent view, an interactive monitor of background sessions, and does not list subagent definitions.)
 
-1. **`claude agents` command** (primary) — run `claude agents` to get all agents known to the CLI, including user agents, plugin agents (e.g. `dev-toolkit:architect`), and built-in agents. This automatically covers marketplace plugin installs without any path configuration.
-2. **File glob** (fallback, for reading agent content) — agent markdown files are read from:
-   - `./agents/**/*.md` + `./agents/*.md` — project-local agents
-   - `~/.claude/agents/**/*.md` + `~/.claude/agents/*.md` — global user agents
+- `./.claude/agents/**/*.md` — project agents
+- `~/.claude/agents/**/*.md` — global user agents
+- `agents/**/*.md` inside each installed plugin — plugin agents (e.g. `dev-toolkit:architect`), namespaced by plugin name
+- `./agents/**/*.md` — only when the current repo is itself a plugin
 
-Earlier sources take precedence when names collide: user agents > plugin agents > built-in agents. A custom path can be used instead if the user specifies one.
+Earlier sources take precedence when names collide: project agents > user agents > plugin agents. A custom path can be used instead if the user specifies one. If discovery comes up short, ask the user to run `/agents` to see what Claude Code has loaded.
 
 ## How It Works
 
 ### Step 1: Discover Available Agents
 
-Run `claude agents` to get the full agent list. Parse each line:
-- **Plugin agents** are prefixed with `plugin-name:` (e.g., `dev-toolkit:security-reviewer`). Use the part after `:` as the agent name and the plugin name as the domain.
-- **User agents** have no prefix. Read the corresponding markdown file from `~/.claude/agents/` or `./agents/` to extract the name and description.
-- **Built-in agents** (e.g., `Explore`, `Plan`) are skipped unless the user explicitly asks to include them.
+Glob the locations listed under Configuration:
+- **Plugin agents** come from a plugin's `agents/` directory. Use the plugin name as the domain (e.g., `dev-toolkit:security-reviewer` → domain `dev-toolkit`).
+- **Project and user agents** come from `./.claude/agents/` and `~/.claude/agents/`. Read each markdown file to extract the name and description.
+- **Built-in agents** (e.g., `Explore`, `Plan`) have no files and are skipped unless the user explicitly asks to include them.
 
 For user agents loaded from markdown files:
 - **Subdirectory layout:** extract the domain from the parent folder name
@@ -72,7 +72,7 @@ For user agents loaded from markdown files:
 - Extract the agent name from the first `# Heading`. If no heading is found, derive the name from the filename (strip `.md`, replace hyphens with spaces, title-case)
 - Extract a one-line summary from the first paragraph after the heading
 
-If no agents are found after running `claude agents` and probing file locations, inform the user: "No agents found. Run `claude agents` to verify your setup." Then stop.
+If no agents are found after probing these locations, inform the user: "No agents found. Run `/agents` to verify your setup." Then stop.
 
 ### Step 2: Present Domain Menu
 
@@ -129,7 +129,7 @@ If only 1 agent was selected, skip synthesis and present the output directly.
 - **Dynamic discovery only.** Never hardcode agent lists. New files in the directory auto-appear in the menu.
 - **Max 5 agents per team.** More than 5 produces diminishing returns and excessive token usage. Enforce at selection time.
 - **Parallel dispatch.** All agents run simultaneously — use the Agent tool's parallel invocation pattern.
-- **Parallel Agent calls, not TeamCreate.** This skill uses parallel Agent tool calls for independent work. TeamCreate (a Claude Code tool for multi-agent dialogue) is only needed when agents must debate or respond to each other.
+- **Parallel Agent calls, not agent teams.** This skill uses parallel Agent tool calls for independent work. Agent teams (an `Agent` call with a `name`, when agent teams are enabled) are only needed when agents must debate or respond to each other.
 
 ## Examples
 

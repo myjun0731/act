@@ -85,13 +85,17 @@ Most pages do not need context or a global store. Resist abstraction until dupli
 ## Server / Client Components (RSC)
 
 ```tsx
+// app/products/[id]/page.tsx
 // Server Component - default, async, never ships JS for itself
-export default async function ProductPage({ params }: { params: { id: string } }) {
-  const product = await db.product.findUnique({ where: { id: params.id } });
+// Next.js 15+: params is a Promise (sync access removed in Next.js 16)
+export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const product = await db.product.findUnique({ where: { id } });
   if (!product) notFound();
   return <ProductView product={product} />;
 }
 
+// add-to-cart-button.tsx (separate file — the directive must be the first line)
 // Client Component - opt in with "use client"
 "use client";
 export function AddToCartButton({ productId }: { productId: string }) {
@@ -132,18 +136,28 @@ Boundaries:
 ### React 19 form actions (preferred for new code)
 
 ```tsx
-"use client";
-import { useActionState } from "react";
+// actions.ts — Server Functions can't be declared inside a "use client" module
+"use server";
 
-const initial = { error: null as string | null };
-
-async function updateUserAction(_prev: typeof initial, formData: FormData) {
-  "use server";
+export async function updateUserAction(_prev: { error: string | null }, formData: FormData) {
+  // Authenticate and authorize inside the action: it is a public endpoint
+  const session = await auth(); // your auth helper
+  if (!session) return { error: "Not signed in" };
   const parsed = UserSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Invalid input" };
-  await db.user.update({ where: { id: parsed.data.id }, data: parsed.data });
+  // Never trust a client-supplied id: update the signed-in user's own record
+  await db.user.update({ where: { id: session.user.id }, data: { name: parsed.data.name } });
   return { error: null };
 }
+```
+
+```tsx
+// user-form.tsx
+"use client";
+import { useActionState } from "react";
+import { updateUserAction } from "./actions";
+
+const initial = { error: null as string | null };
 
 export function UserForm() {
   const [state, formAction, pending] = useActionState(updateUserAction, initial);

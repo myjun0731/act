@@ -12,7 +12,7 @@ Docker and Docker Compose best practices for containerized development.
 ### Standard Web App Stack
 
 ```yaml
-# docker-compose.yml
+# compose.yaml (preferred name; docker-compose.yml still works for backwards compatibility)
 services:
   app:
     build:
@@ -59,7 +59,7 @@ services:
       - redisdata:/data
 
   mailpit:                            # Local email testing
-    image: axllent/mailpit
+    image: axllent/mailpit:v1.34
     ports:
       - "8025:8025"                   # Web UI
       - "1025:1025"                   # SMTP
@@ -72,11 +72,12 @@ volumes:
 ### Development vs Production Dockerfile
 
 ```dockerfile
-# Stage: dependencies
+# syntax=docker/dockerfile:1
+# Stage: dependencies (manifests first, so source edits keep this layer cached)
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 # Stage: dev (hot reload, debug tools)
 FROM node:22-alpine AS dev
@@ -91,12 +92,13 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build && npm prune --production
+RUN npm run build && npm prune --omit=dev
 
 # Stage: production (minimal image)
 FROM node:22-alpine AS production
 WORKDIR /app
-RUN addgroup -g 1001 -S appgroup && adduser -S appuser -u 1001
+RUN addgroup -g 1001 -S appgroup && adduser -S -G appgroup -u 1001 appuser
+# Or skip this and use the image's built-in "node" user (uid 1000)
 USER appuser
 COPY --from=build --chown=appuser:appgroup /app/dist ./dist
 COPY --from=build --chown=appuser:appgroup /app/node_modules ./node_modules
@@ -110,7 +112,7 @@ CMD ["node", "dist/server.js"]
 ### Override Files
 
 ```yaml
-# docker-compose.override.yml (auto-loaded, dev-only settings)
+# compose.override.yaml (auto-loaded, dev-only settings)
 services:
   app:
     environment:
@@ -119,7 +121,7 @@ services:
     ports:
       - "9229:9229"                   # Node.js debugger
 
-# docker-compose.prod.yml (explicit for production)
+# compose.prod.yaml (explicit, single-host production)
 services:
   app:
     build:
@@ -136,8 +138,8 @@ services:
 # Development (auto-loads override)
 docker compose up
 
-# Production
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Single-host production (multi-host: use an orchestrator, see Anti-Patterns)
+docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
 ## Networking
@@ -218,17 +220,29 @@ services:
 ### Dockerfile Hardening
 
 ```dockerfile
-# 1. Use specific tags (never :latest)
-FROM node:22.12-alpine3.20
+# 1. Use specific tags (never :latest); check the current LTS and a supported
+#    Alpine release, and pin by digest in CI (node:24.22-alpine3.24@sha256:<digest>)
+FROM node:24.22-alpine3.24
 
-# 2. Run as non-root
-RUN addgroup -g 1001 -S app && adduser -S app -u 1001
+# 2. Run as non-root (official node images already ship a "node" user, uid 1000)
+RUN addgroup -g 1001 -S app && adduser -S -G app -u 1001 app
 USER app
 
 # 3. Drop capabilities (in compose)
 # 4. Read-only root filesystem where possible
 # 5. No secrets in image layers
+
+# 6. Exec form, run node directly: shell form (CMD npm start) makes /bin/sh PID 1
+#    and signals such as SIGTERM never reach the app, so shutdown is not graceful
+CMD ["node", "dist/server.js"]
+#    Node is not designed to run as PID 1: also run with `docker run --init`
+#    (Compose: `init: true`) or use tini/dumb-init as the entrypoint
 ```
+
+Lint before building: `docker build --check .` runs Docker's build checks (for
+example shell-form `CMD` and secrets in `ARG`/`ENV`) and exits non-zero on
+violations (Dockerfile 1.8+, Buildx 0.15+). Scan the built image for CVEs
+(for example `docker scout cves <image>`).
 
 ### Compose Security
 
@@ -258,7 +272,7 @@ services:
     environment:
       - API_KEY                  # Inherits from host environment
 
-# GOOD: Docker secrets (Swarm mode)
+# GOOD: Compose file secrets (no Swarm needed; mounted at /run/secrets/<name>)
 secrets:
   db_password:
     file: ./secrets/db_password.txt
@@ -270,6 +284,16 @@ services:
 
 # BAD: Hardcoded in image
 # ENV API_KEY=sk-proj-xxxxx      # NEVER DO THIS
+```
+
+`ENV` and `ARG` values persist in the final image: anyone who can pull it can
+read them with `docker inspect` or `docker history`. If a secret has already
+shipped in an image, rotate it; deleting the line does not remove it from
+pushed images. For secrets needed only while building, use a secret mount:
+
+```dockerfile
+# docker build --secret id=npmrc,src=$HOME/.npmrc .
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
 ```
 
 ## Hardened CLI Installer Harnesses
@@ -294,9 +318,9 @@ Do not claim that a Linux container validates macOS or Windows behavior.
 - Mount `/workspace` with `noexec`, UID/GID 1000, and `mode=0700` so only the
   container user can inspect project data.
 - Keep npm and npx's executable cache at `NPM_CONFIG_CACHE=/tmp/npm-cache` on
-  the executable `/tmp` mount. Its default size is 2 GiB and can be adjusted
-  with `ECC_TMPFS_SIZE`; `ECC_WORKSPACE_SIZE` separately controls the private
-  workspace mount.
+  the executable `/tmp` mount. Size that `tmpfs` generously (for example 2 GiB)
+  and make it configurable, e.g. a `${TMPFS_SIZE:-2g}` Compose variable, with a
+  separate variable for the private workspace mount.
 - Set `read_only: true`, `no-new-privileges:true`, `cap_drop: [ALL]`, and a finite `pids_limit`.
 - Keep the default real-CLI services on `network_mode: none`. Add network access
   only through a visibly named opt-in service for an authenticated provider
@@ -326,6 +350,7 @@ coverage
 *.log
 .next
 .cache
+compose*.yaml
 docker-compose*.yml
 Dockerfile*
 README.md
@@ -374,11 +399,24 @@ docker network ls
 docker network inspect <project>_default
 ```
 
+## Reviewing a Dockerfile
+
+Check in this order and report each finding as `severity | line | problem | fix`:
+
+1. CRITICAL: secrets in `ENV`/`ARG`/copied files (remove, use runtime or secret mounts, rotate).
+2. HIGH: unpinned or EOL base image (`:latest`, untagged); container runs as root (no `USER`).
+3. MEDIUM: `COPY . .` before the dependency install; `npm install` instead of `npm ci`;
+   dev dependencies in the runtime image; no `.dockerignore`; shell-form `CMD`/`ENTRYPOINT`.
+4. LOW: no `HEALTHCHECK`, no `NODE_ENV=production`, no multi-stage split when there is a build step.
+
+Then run `docker build --check .` to confirm, and end with a corrected Dockerfile plus the
+assumptions it relies on (lockfile present, entry point, health route).
+
 ## Anti-Patterns
 
 ```
-# BAD: Using docker compose in production without orchestration
-# Use Kubernetes, ECS, or Docker Swarm for production multi-container workloads
+# BAD: Using docker compose for multi-host production without orchestration
+# Use Kubernetes, ECS, or Docker Swarm when you need multiple hosts, failover or scaling
 
 # BAD: Storing data in containers without volumes
 # Containers are ephemeral -- all data lost on restart without volumes

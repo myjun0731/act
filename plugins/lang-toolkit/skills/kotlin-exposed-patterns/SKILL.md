@@ -20,7 +20,9 @@ Comprehensive patterns for database access with JetBrains Exposed ORM, including
 
 ## How It Works
 
-Exposed provides two query styles: DSL for direct SQL-like expressions and DAO for entity lifecycle management. HikariCP manages a pool of reusable database connections configured via `HikariConfig`. Flyway runs versioned SQL migration scripts at startup to keep the schema in sync. All database operations run inside `newSuspendedTransaction` blocks for coroutine safety and atomicity. The repository pattern wraps Exposed queries behind an interface so business logic stays decoupled from the data layer and tests can use an in-memory H2 database.
+Exposed provides two query styles: DSL for direct SQL-like expressions and DAO for entity lifecycle management. HikariCP manages a pool of reusable database connections configured via `HikariConfig`. Flyway runs versioned SQL migration scripts at startup to keep the schema in sync. All database operations run inside `suspendTransaction` blocks for coroutine safety and atomicity. The repository pattern wraps Exposed queries behind an interface so business logic stays decoupled from the data layer and tests can use an in-memory H2 database.
+
+> Exposed 1.x: `newSuspendedTransaction` is deprecated in favour of `suspendTransaction` (no `context` parameter; wrap it in `withContext(Dispatchers.IO)` when you need a dispatcher). Packages moved under `org.jetbrains.exposed.v1.*`, e.g. `org.jetbrains.exposed.v1.core.*`, `org.jetbrains.exposed.v1.jdbc.*`, `org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction`.
 
 ## Examples
 
@@ -28,7 +30,7 @@ Exposed provides two query styles: DSL for direct SQL-like expressions and DAO f
 
 ```kotlin
 suspend fun findUserById(id: UUID): UserRow? =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.selectAll()
             .where { UsersTable.id eq id }
             .map { it.toUser() }
@@ -40,7 +42,7 @@ suspend fun findUserById(id: UUID): UserRow? =
 
 ```kotlin
 suspend fun createUser(request: CreateUserRequest): User =
-    newSuspendedTransaction {
+    suspendTransaction {
         UserEntity.new {
             name = request.name
             email = request.email
@@ -188,7 +190,7 @@ object UserRolesTable : Table("user_roles") {
 ```kotlin
 // Insert
 suspend fun insertUser(name: String, email: String, role: Role): UUID =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.insertAndGetId {
             it[UsersTable.name] = name
             it[UsersTable.email] = email
@@ -198,7 +200,7 @@ suspend fun insertUser(name: String, email: String, role: Role): UUID =
 
 // Select by ID
 suspend fun findUserById(id: UUID): UserRow? =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.selectAll()
             .where { UsersTable.id eq id }
             .map { it.toUser() }
@@ -207,7 +209,7 @@ suspend fun findUserById(id: UUID): UserRow? =
 
 // Select with conditions
 suspend fun findActiveAdmins(): List<UserRow> =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.selectAll()
             .where { (UsersTable.role eq Role.ADMIN) }
             .orderBy(UsersTable.name)
@@ -216,7 +218,7 @@ suspend fun findActiveAdmins(): List<UserRow> =
 
 // Update
 suspend fun updateUserEmail(id: UUID, newEmail: String): Boolean =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.update({ UsersTable.id eq id }) {
             it[email] = newEmail
             it[updatedAt] = CurrentTimestampWithTimeZone
@@ -225,7 +227,7 @@ suspend fun updateUserEmail(id: UUID, newEmail: String): Boolean =
 
 // Delete
 suspend fun deleteUser(id: UUID): Boolean =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.deleteWhere { UsersTable.id eq id } > 0
     }
 
@@ -246,7 +248,7 @@ private fun ResultRow.toUser() = UserRow(
 ```kotlin
 // Join queries
 suspend fun findOrdersWithUser(userId: UUID): List<OrderWithUser> =
-    newSuspendedTransaction {
+    suspendTransaction {
         (OrdersTable innerJoin UsersTable)
             .selectAll()
             .where { OrdersTable.userId eq userId }
@@ -263,7 +265,7 @@ suspend fun findOrdersWithUser(userId: UUID): List<OrderWithUser> =
 
 // Aggregation
 suspend fun countUsersByRole(): Map<Role, Long> =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable
             .select(UsersTable.role, UsersTable.id.count())
             .groupBy(UsersTable.role)
@@ -274,7 +276,7 @@ suspend fun countUsersByRole(): Map<Role, Long> =
 
 // Subqueries
 suspend fun findUsersWithOrders(): List<UserRow> =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.selectAll()
             .where {
                 UsersTable.id inSubQuery
@@ -288,7 +290,7 @@ private fun escapeLikePattern(input: String): String =
     input.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 suspend fun searchUsers(query: String): List<UserRow> =
-    newSuspendedTransaction {
+    suspendTransaction {
         val sanitized = escapeLikePattern(query.lowercase())
         UsersTable.selectAll()
             .where {
@@ -314,7 +316,7 @@ data class Page<T>(
 }
 
 suspend fun findUsersPaginated(page: Int, limit: Int): Page<UserRow> =
-    newSuspendedTransaction {
+    suspendTransaction {
         val total = UsersTable.selectAll().count()
         val data = UsersTable.selectAll()
             .orderBy(UsersTable.createdAt, SortOrder.DESC)
@@ -331,7 +333,7 @@ suspend fun findUsersPaginated(page: Int, limit: Int): Page<UserRow> =
 ```kotlin
 // Batch insert
 suspend fun insertUsers(users: List<CreateUserRequest>): List<UUID> =
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.batchInsert(users) { user ->
             this[UsersTable.name] = user.name
             this[UsersTable.email] = user.email
@@ -341,7 +343,7 @@ suspend fun insertUsers(users: List<CreateUserRequest>): List<UUID> =
 
 // Upsert (insert or update on conflict)
 suspend fun upsertUser(id: UUID, name: String, email: String) {
-    newSuspendedTransaction {
+    suspendTransaction {
         UsersTable.upsert(UsersTable.email) {
             it[UsersTable.id] = EntityID(id, UsersTable)
             it[UsersTable.name] = name
@@ -398,14 +400,14 @@ class OrderEntity(id: EntityID<UUID>) : UUIDEntity(id) {
 
 ```kotlin
 suspend fun findUserByEmail(email: String): User? =
-    newSuspendedTransaction {
+    suspendTransaction {
         UserEntity.find { UsersTable.email eq email }
             .firstOrNull()
             ?.toModel()
     }
 
 suspend fun createUser(request: CreateUserRequest): User =
-    newSuspendedTransaction {
+    suspendTransaction {
         UserEntity.new {
             name = request.name
             email = request.email
@@ -414,7 +416,7 @@ suspend fun createUser(request: CreateUserRequest): User =
     }
 
 suspend fun updateUser(id: UUID, request: UpdateUserRequest): User? =
-    newSuspendedTransaction {
+    suspendTransaction {
         UserEntity.findById(id)?.apply {
             request.name?.let { name = it }
             request.email?.let { email = it }
@@ -428,10 +430,10 @@ suspend fun updateUser(id: UUID, request: UpdateUserRequest): User? =
 ### Suspend Transaction Support
 
 ```kotlin
-// Good: Use newSuspendedTransaction for coroutine support
+// Good: Use suspendTransaction for coroutine support
 suspend fun performDatabaseOperation(): Result<User> =
     runCatching {
-        newSuspendedTransaction {
+        suspendTransaction {
             val user = UserEntity.new {
                 name = "Alice"
                 email = "alice@example.com"
@@ -443,7 +445,7 @@ suspend fun performDatabaseOperation(): Result<User> =
 
 // Good: Nested transactions with savepoints
 suspend fun transferFunds(fromId: UUID, toId: UUID, amount: Long) {
-    newSuspendedTransaction {
+    suspendTransaction {
         val from = UserEntity.findById(fromId) ?: throw NotFoundException("User $fromId not found")
         val to = UserEntity.findById(toId) ?: throw NotFoundException("User $toId not found")
 
@@ -461,12 +463,12 @@ suspend fun transferFunds(fromId: UUID, toId: UUID, amount: Long) {
 
 ```kotlin
 suspend fun readCommittedQuery(): List<User> =
-    newSuspendedTransaction(transactionIsolation = Connection.TRANSACTION_READ_COMMITTED) {
+    suspendTransaction(transactionIsolation = Connection.TRANSACTION_READ_COMMITTED) {
         UserEntity.all().map { it.toModel() }
     }
 
 suspend fun serializableOperation() {
-    newSuspendedTransaction(transactionIsolation = Connection.TRANSACTION_SERIALIZABLE) {
+    suspendTransaction(transactionIsolation = Connection.TRANSACTION_SERIALIZABLE) {
         // Strictest isolation level for critical operations
     }
 }
@@ -497,7 +499,7 @@ class ExposedUserRepository(
 ) : UserRepository {
 
     override suspend fun findById(id: UUID): User? =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             UsersTable.selectAll()
                 .where { UsersTable.id eq id }
                 .map { it.toUser() }
@@ -505,7 +507,7 @@ class ExposedUserRepository(
         }
 
     override suspend fun findByEmail(email: String): User? =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             UsersTable.selectAll()
                 .where { UsersTable.email eq email }
                 .map { it.toUser() }
@@ -513,7 +515,7 @@ class ExposedUserRepository(
         }
 
     override suspend fun findAll(page: Int, limit: Int): Page<User> =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             val total = UsersTable.selectAll().count()
             val data = UsersTable.selectAll()
                 .orderBy(UsersTable.createdAt, SortOrder.DESC)
@@ -524,7 +526,7 @@ class ExposedUserRepository(
         }
 
     override suspend fun search(query: String): List<User> =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             val sanitized = escapeLikePattern(query.lowercase())
             UsersTable.selectAll()
                 .where {
@@ -536,7 +538,7 @@ class ExposedUserRepository(
         }
 
     override suspend fun create(request: CreateUserRequest): User =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             UsersTable.insert {
                 it[name] = request.name
                 it[email] = request.email
@@ -545,7 +547,7 @@ class ExposedUserRepository(
         }
 
     override suspend fun update(id: UUID, request: UpdateUserRequest): User? =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             val updated = UsersTable.update({ UsersTable.id eq id }) {
                 request.name?.let { name -> it[UsersTable.name] = name }
                 request.email?.let { email -> it[UsersTable.email] = email }
@@ -555,12 +557,12 @@ class ExposedUserRepository(
         }
 
     override suspend fun delete(id: UUID): Boolean =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             UsersTable.deleteWhere { UsersTable.id eq id } > 0
         }
 
     override suspend fun count(): Long =
-        newSuspendedTransaction(db = database) {
+        suspendTransaction(db = database) {
             UsersTable.selectAll().count()
         }
 
@@ -707,7 +709,7 @@ dependencies {
 | Pattern | Description |
 |---------|-------------|
 | `object Table : UUIDTable("name")` | Define table with UUID primary key |
-| `newSuspendedTransaction { }` | Coroutine-safe transaction block |
+| `suspendTransaction { }` | Coroutine-safe transaction block |
 | `Table.selectAll().where { }` | Query with conditions |
 | `Table.insertAndGetId { }` | Insert and return generated ID |
 | `Table.update({ condition }) { }` | Update matching rows |
@@ -717,4 +719,4 @@ dependencies {
 | `orderBy` / `limit` / `offset` | Sort and paginate |
 | `count()` / `sum()` / `avg()` | Aggregation functions |
 
-**Remember**: Use the DSL style for simple queries and the DAO style when you need entity lifecycle management. Always use `newSuspendedTransaction` for coroutine support, and wrap database operations behind a repository interface for testability.
+**Remember**: Use the DSL style for simple queries and the DAO style when you need entity lifecycle management. Always use `suspendTransaction` for coroutine support, and wrap database operations behind a repository interface for testability.

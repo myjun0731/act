@@ -88,7 +88,7 @@ v2: 100% of traffic
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --production=false
+RUN npm ci --include=dev
 
 # Stage 2: Build
 FROM node:22-alpine AS builder
@@ -96,13 +96,13 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
-RUN npm prune --production
+RUN npm prune --omit=dev
 
 # Stage 3: Production image
 FROM node:22-alpine AS runner
 WORKDIR /app
 
-RUN addgroup -g 1001 -S appgroup && adduser -S appuser -u 1001
+RUN addgroup -g 1001 -S appgroup && adduser -S -G appgroup -u 1001 appuser
 USER appuser
 
 COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
@@ -121,14 +121,14 @@ CMD ["node", "dist/server.js"]
 ### Multi-Stage Dockerfile (Go)
 
 ```dockerfile
-FROM golang:1.22-alpine AS builder
+FROM golang:1.27-alpine AS builder
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /server ./cmd/server
 
-FROM alpine:3.19 AS runner
+FROM alpine:3.24 AS runner
 RUN apk --no-cache add ca-certificates
 RUN adduser -D -u 1001 appuser
 USER appuser
@@ -354,8 +354,8 @@ import { z } from "zod";
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "staging", "production"]),
   PORT: z.coerce.number().default(3000),
-  DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url(),
+  DATABASE_URL: z.url(),
+  REDIS_URL: z.url(),
   JWT_SECRET: z.string().min(32),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
@@ -375,11 +375,14 @@ kubectl rollout undo deployment/app
 # Vercel: promote previous deployment
 vercel rollback
 
-# Railway: redeploy previous commit
-railway up --commit <previous-sha>
+# Railway: no CLI rollback. Dashboard: service -> Deployments -> (...) on a
+# previous deployment -> Rollback. Or check out the previous commit and run:
+railway up
 
-# Database: rollback migration (if reversible)
-npx prisma migrate resolve --rolled-back <migration-name>
+# Database: Prisma has no down migrations. Write and deploy a new forward
+# migration (prisma migrate diff can generate a down script). Use
+# `prisma migrate resolve --rolled-back <migration-name>` only to mark a
+# *failed* migration after fixing the database by hand - it reverts nothing.
 ```
 
 ### Rollback Checklist

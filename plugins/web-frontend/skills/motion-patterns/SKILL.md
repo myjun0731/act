@@ -50,7 +50,7 @@ This skill produces:
 5. **Stagger interval must stay between `0.05s` and `0.10s`.** Below feels mechanical; above feels sluggish.
 6. **Modals must always include:** focus trap, Escape-key close, scroll lock, `role="dialog"`, `aria-modal="true"`.
 7. **Scroll reveals use `viewport={{ once: true }}`.** Repeating on scroll-out is distracting, not informative.
-8. **All token values are imported from `motion-foundations`.** No inline numbers.
+8. **All token values are imported from `motion-foundations`.** No inline durations, easings, distances, scales, springs or stagger values. (Viewport `margin` offsets are layout settings, not motion tokens.)
 
 ## Decision Guidance
 
@@ -120,8 +120,8 @@ const container = {
   hidden: {},
   visible: {
     transition: {
-      staggerChildren: 0.08,   // within the 0.05–0.10 rule
-      delayChildren: 0.1,
+      staggerChildren: motionTokens.stagger.interval,   // within the 0.05–0.10 rule
+      delayChildren: motionTokens.stagger.delay,
     },
   },
 }
@@ -214,6 +214,13 @@ import { motionTokens, springs } from "@/lib/motion-tokens"
 ```
 
 ### Page transition (Next.js App Router)
+
+> **Caveat:** the App Router swaps `children` to the new route immediately, so the
+> `exit` animation below does not play reliably (the old page unmounts or shows new
+> content while exiting). For real exit animations you need `app/template.tsx` plus a
+> "frozen router" that holds the old `LayoutRouterContext` — an internal, version-fragile
+> API. Prefer enter-only transitions (`app/template.tsx` with `initial`/`animate`) or the
+> View Transitions API.
 
 ```tsx
 // components/page-transition.tsx
@@ -330,11 +337,15 @@ export function ExpandingCard({ title, body }: { title: string; body: string }) 
 
 ### Accordion
 
+A collapse must change layout (`scaleY` leaves the full height in place), so this is a
+documented exception to the layout-property ban: animate `height` to/from `"auto"` on
+small, isolated panels only.
+
 ```tsx
 <motion.div
   initial={false}
-  animate={{ opacity: open ? 1 : 0, scaleY: open ? 1 : 0 }}
-  style={{ transformOrigin: "top", overflow: "hidden" }}
+  animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }}
+  style={{ overflow: "hidden" }}
   transition={{
     duration: motionTokens.duration.normal,
     ease: motionTokens.easing.smooth,
@@ -351,7 +362,7 @@ the accessibility hook from `motion-foundations`:
 
 ```tsx
 "use client"
-import { useState } from "react"
+import { forwardRef } from "react"
 import { motion, AnimatePresence } from "motion/react"
 import { motionTokens, springs } from "@/lib/motion-tokens"
 import { useSafeMotion } from "@/hooks/use-reduced-motion"
@@ -359,14 +370,20 @@ import { useSafeMotion } from "@/hooks/use-reduced-motion"
 const containerVariants = {
   hidden: {},
   visible: {
-    transition: { staggerChildren: 0.08, delayChildren: 0.1 },
+    transition: {
+      staggerChildren: motionTokens.stagger.interval,
+      delayChildren: motionTokens.stagger.delay,
+    },
   },
 }
 
-function ListItem({ label, onRemove }: { label: string; onRemove: () => void }) {
+// mode="popLayout" requires custom-component children to forward a ref
+const ListItem = forwardRef<HTMLLIElement, { label: string; onRemove: () => void }>(
+  function ListItem({ label, onRemove }, ref) {
   const safe = useSafeMotion(motionTokens.distance.sm)
   return (
     <motion.li
+      ref={ref}
       variants={{
         hidden:  safe.initial,
         visible: safe.animate,
@@ -379,7 +396,7 @@ function ListItem({ label, onRemove }: { label: string; onRemove: () => void }) 
       <button onClick={onRemove}>Remove</button>
     </motion.li>
   )
-}
+})
 
 export function AnimatedList({ items, onRemove }: {
   items: { id: string; label: string }[]

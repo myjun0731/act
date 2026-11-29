@@ -90,16 +90,18 @@ Languages: Supports 100+ languages via ISO 639-2 codes (e.g., `eng`, `deu`, `fra
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"redaction","strategy":"preset","strategyOptions":{"preset":"social-security-number"}},{"type":"redaction","strategy":"preset","strategyOptions":{"preset":"email-address"}}]}' \
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"createRedactions","strategy":"preset","strategyOptions":{"preset":"social-security-number"}},{"type":"createRedactions","strategy":"preset","strategyOptions":{"preset":"email-address"}},{"type":"applyRedactions"}]}' \
   -o redacted.pdf
 
 # Regex-based
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"redaction","strategy":"regex","strategyOptions":{"regex":"\\b[A-Z]{2}\\d{6}\\b"}}]}' \
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"createRedactions","strategy":"regex","strategyOptions":{"regex":"\\b[A-Z]{2}\\d{6}\\b"}},{"type":"applyRedactions"}]}' \
   -o redacted.pdf
 ```
+
+`createRedactions` only stages redaction annotations; the content is removed by the `applyRedactions` action that follows it. Open the output and confirm the text is gone before sharing it.
 
 Presets: `social-security-number`, `email-address`, `credit-card-number`, `international-phone-number`, `north-american-phone-number`, `date`, `time`, `url`, `ipv4`, `ipv6`, `mac-address`, `us-zip-code`, `vin`.
 
@@ -116,21 +118,25 @@ curl -X POST https://api.nutrient.io/build \
 ### Digital Signatures
 
 ```bash
-# Self-signed CMS signature
-curl -X POST https://api.nutrient.io/build \
+# Signing is a separate endpoint (POST /sign), not a /build action.
+# The `data` part is required; send {} for the defaults (invisible signature).
+curl -X POST https://api.nutrient.io/sign \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
-  -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"sign","signatureType":"cms"}]}' \
+  -F "file=@document.pdf" \
+  -F 'data={};type=application/json' \
   -o signed.pdf
 ```
 
 ### Fill PDF Forms
 
+There is no `fillForm` action. Put the field values in an Instant JSON (or XFDF) file and apply it with `applyInstantJson` (or `applyXfdf`):
+
 ```bash
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "form.pdf=@form.pdf" \
-  -F 'instructions={"parts":[{"file":"form.pdf"}],"actions":[{"type":"fillForm","formFields":{"name":"Jane Smith","email":"jane@example.com","date":"2026-02-06"}}]}' \
+  -F "values.json=@values.json" \
+  -F 'instructions={"parts":[{"file":"form.pdf"}],"actions":[{"type":"applyInstantJson","file":"values.json"}]}' \
   -o filled.pdf
 ```
 

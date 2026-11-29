@@ -147,7 +147,7 @@ def train_one_epoch(
     for batch_idx, (data, target) in enumerate(dataloader):
         data, target = data.to(device), target.to(device)
 
-        optimizer.zero_grad(set_to_none=True)  # More efficient than zero_grad()
+        optimizer.zero_grad()  # set_to_none=True is the default since PyTorch 2.0
 
         # Mixed precision training
         with torch.amp.autocast("cuda", enabled=scaler is not None):
@@ -339,7 +339,7 @@ model = torch.compile(model, mode="reduce-overhead")
 |-------|-------------|
 | `model.train()` / `model.eval()` | Always set mode before train/eval |
 | `torch.no_grad()` | Disable gradients for inference |
-| `optimizer.zero_grad(set_to_none=True)` | More efficient gradient clearing |
+| `optimizer.zero_grad()` | Clears grads to `None` (`set_to_none=True` default since 2.0) |
 | `.to(device)` | Device-agnostic tensor/model placement |
 | `torch.amp.autocast` | Mixed precision for 2x speed |
 | `pin_memory=True` | Faster CPU→GPU data transfer |

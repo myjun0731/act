@@ -80,7 +80,7 @@ and worked DDL examples are in `references/details.md`; open it when a section b
 
 - Use for large tables (>100M rows) whose queries consistently filter on the partition key, or where maintenance (pruning, bulk replacement) follows a key.
 - **RANGE** for time-series (`PARTITION BY RANGE (created_at)`; **TimescaleDB** automates it with retention and compression), **LIST** for discrete values, **HASH** for even distribution without a natural key.
-- **Constraint exclusion**: the planner prunes partitions through their `CHECK` constraints; declarative partitioning (PG10+) creates them for you.
+- **Partition pruning**: the planner skips partitions using their partition bounds (`enable_partition_pruning`); constraint exclusion via `CHECK` constraints applies only to legacy inheritance-based partitioning.
 - Prefer declarative partitioning or hypertables. Do NOT use table inheritance.
 - **Limitations**: no global UNIQUE constraints—include the partition key in PK/UNIQUE. FKs from partitioned tables need PG11+, FKs referencing a partitioned table need PG12+; on older versions, use triggers.
 

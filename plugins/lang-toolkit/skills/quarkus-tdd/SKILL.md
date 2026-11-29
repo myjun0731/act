@@ -695,15 +695,15 @@ mvn jacoco:check
 
 ```xml
 <dependencies>
-    <!-- Quarkus Testing -->
+    <!-- Quarkus Testing (3.31+ uses JUnit 6; before 3.31 these were quarkus-junit5*) -->
     <dependency>
         <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-junit5</artifactId>
+        <artifactId>quarkus-junit</artifactId>
         <scope>test</scope>
     </dependency>
     <dependency>
         <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-junit5-mockito</artifactId>
+        <artifactId>quarkus-junit-mockito</artifactId>
         <scope>test</scope>
     </dependency>
 
@@ -732,7 +732,7 @@ mvn jacoco:check
     <!-- Camel Testing -->
     <dependency>
         <groupId>org.apache.camel.quarkus</groupId>
-        <artifactId>camel-quarkus-junit5</artifactId>
+        <artifactId>camel-quarkus-junit</artifactId>
         <scope>test</scope>
     </dependency>
 </dependencies>

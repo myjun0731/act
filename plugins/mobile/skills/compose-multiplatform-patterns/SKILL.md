@@ -198,8 +198,15 @@ expect fun PlatformStatusBar(darkIcons: Boolean)
 // androidMain
 @Composable
 actual fun PlatformStatusBar(darkIcons: Boolean) {
-    val systemUiController = rememberSystemUiController()
-    SideEffect { systemUiController.setStatusBarColor(Color.Transparent, darkIcons) }
+    // Accompanist SystemUiController is deprecated. Call enableEdgeToEdge() in the
+    // Activity for a transparent status bar, then set icon colour via WindowCompat.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkIcons
+        }
+    }
 }
 
 // iosMain

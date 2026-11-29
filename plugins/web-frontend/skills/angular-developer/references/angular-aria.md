@@ -186,22 +186,36 @@ For actions, commands, and context menus (not for form selection).
 
 **Usage:** The Menubar is a high-level navigation pattern designed for building desktop-style application command bars (e.g., File, Edit, View) that stay persistent across an interface. It is best utilized for organizing complex commands into logical top-level categories with full horizontal keyboard support, but it should be avoided for simple standalone action lists or mobile-first layouts where horizontal space is constrained.
 
-**Imports:** `import {MenuBar, Menu, MenuContent, MenuItem} from '@angular/aria/menu';`
+**Imports:** `import {MenuBar, Menu, MenuContent, MenuItem} from '@angular/aria/menu';` (plus `OverlayModule` from `@angular/cdk/overlay` to render submenus)
 
-**Directives:** `ngMenuBar`, `ngMenu`, `ngMenuItem`, `ngMenuTrigger`.
+**Directives:** `ngMenuBar`, `ngMenu`, `ngMenuItem`, `ngMenuContent`. In a menubar, submenus attach through `[submenu]` on the `ngMenuItem`; `ngMenuTrigger` (import `MenuTrigger`) is only for the standalone menu-button pattern.
+
+```ts
+// Component: expose the submenu so the item can bind it
+fileMenu = viewChild<Menu<string>>('fileMenu');
+rendered = signal(false);
+```
 
 ```html
 <!-- Menubar Example -->
-<ul ngMenuBar class="menubar">
-  <li ngMenuItem value="file">
-    <button ngMenuTrigger [menu]="fileMenu">File</button>
-  </li>
-</ul>
+<div ngMenuBar class="menubar" (focusin)="rendered.set(true)">
+  <div ngMenuItem #fileEl value="file" [submenu]="fileMenu()">File</div>
 
-<ul ngMenu #fileMenu="ngMenu" class="menu">
-  <li ngMenuItem value="new">New</li>
-  <li ngMenuItem value="open">Open</li>
-</ul>
+  <!-- Submenu rendered in an overlay anchored to its item -->
+  <ng-template
+    [cdkConnectedOverlayOpen]="rendered()"
+    [cdkConnectedOverlay]="{origin: fileEl, usePopover: 'inline'}"
+    [cdkConnectedOverlayDisableClose]="true"
+    cdkAttachPopoverAsChild
+  >
+    <div ngMenu #fileMenu="ngMenu" class="menu">
+      <ng-template ngMenuContent>
+        <div ngMenuItem value="new">New</div>
+        <div ngMenuItem value="open">Open</div>
+      </ng-template>
+    </div>
+  </ng-template>
+</div>
 ```
 
 **Styling Strategy:**
@@ -328,16 +342,18 @@ Displays hierarchical data (file systems, nested nav).
 
 **Imports:** `import {Tree, TreeItem, TreeItemGroup} from '@angular/aria/tree';`
 
-**Directives:** `ngTree`, `ngTreeItem`, `ngTreeGroup`.
+**Directives:** `ngTree`, `ngTreeItem`, `ngTreeItemGroup`. Each item declares its `[parent]` (the tree or a group); a group is an `<ng-template ngTreeItemGroup>` inside `<ul role="group">`, linked to its item with `[ownedBy]`.
 
 ```html
-<ul ngTree class="tree">
-  <li ngTreeItem value="documents">
+<ul ngTree #tree="ngTree" class="tree">
+  <li ngTreeItem [parent]="tree" value="documents" #docs="ngTreeItem">
     <span class="tree-label">Documents</span>
-    <ul ngTreeGroup class="tree-group">
-      <li ngTreeItem value="resume">Resume.pdf</li>
-    </ul>
   </li>
+  <ul role="group" class="tree-group">
+    <ng-template ngTreeItemGroup [ownedBy]="docs" #docsGroup="ngTreeItemGroup">
+      <li ngTreeItem [parent]="docsGroup" value="resume">Resume.pdf</li>
+    </ng-template>
+  </ul>
 </ul>
 ```
 

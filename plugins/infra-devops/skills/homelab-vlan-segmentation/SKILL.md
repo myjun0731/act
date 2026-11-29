@@ -118,34 +118,37 @@ Settings → WiFi → Create New WiFi
   Guest Policy: Enable  ← isolates guests from each other too
 ```
 
-### UniFi Firewall Rules (Traffic Rules)
+### UniFi Firewall (Zone-Based Firewall, Network 9.x+)
+
+UniFi Network 9 replaced the legacy Traffic/Firewall Rules with the Zone-Based Firewall
+(enable it via Settings → Security → Upgrade; this cannot be reverted). Menu names vary
+slightly between 9.x releases.
 
 ```
-Settings → Traffic & Security → Traffic Rules
+Policy Engine → Zones tab → Create Zone
 
-# Block IoT from reaching Trusted VLAN
-  Action: Block
-  Category: Local Network
-  Source: IoT (192.168.20.0/24)
-  Destination: Trusted (192.168.10.0/24)
+# Create custom zones and assign networks to them
+  Zone "IoT"   → network IoT (VLAN 20)
+  Zone "Guest" → network Guest
+  # Traffic between a new custom zone and other zones is blocked by default
 
-# Allow IoT to reach internet only
-  Action: Allow
-  Source: IoT
-  Destination: Internet
-
-# Block Guest from all local networks
-  Action: Block
-  Source: Guest
-  Destination: Local Networks
+# Zone matrix → click a zone pair → Create Policy
+  IoT → External (internet):  Allow
+  IoT → Internal:             Allow DNS (TCP/UDP 53) to the Pi-hole only
+                              (all other IoT → Internal traffic stays blocked)
+  Guest → Internal:           keep blocked
+  Guest → External:           Allow
 ```
+
+> **UniFi Network < 9 (legacy firewall):** Settings → Traffic & Security → Traffic Rules —
+> block IoT → Trusted (Local Network), allow IoT → Internet, block Guest → Local Networks.
 
 ## pfSense / OPNsense Configuration
 
 ### Create VLANs
 
 ```
-Interfaces → Assignments → VLANs → Add
+Interfaces → Assignments → VLANs → Add   (OPNsense: Interfaces → Devices → VLAN)
 
   Parent Interface: em1  (your LAN NIC)
   VLAN Tag: 20
@@ -208,9 +211,9 @@ Services → DHCP Server → Select your VLAN interface
 ## MikroTik Configuration
 
 ```
-# Step 1: Create a bridge with VLAN filtering enabled
+# Step 1: Create the bridge with VLAN filtering OFF (enabled last, in Step 8)
 /interface bridge
-add name=bridge vlan-filtering=yes
+add name=bridge vlan-filtering=no
 
 # Step 2: Add physical ports to the bridge
 # Trunk port to router/uplink (tagged for all VLANs)
@@ -227,8 +230,9 @@ add bridge=bridge interface=ether3 pvid=20 frame-types=admit-only-untagged-and-p
 
 # Step 3: Define which VLANs are allowed on which ports
 /interface bridge vlan
-add bridge=bridge tagged=ether1 untagged=ether2 vlan-ids=10
-add bridge=bridge tagged=ether1 untagged=ether3 vlan-ids=20
+# The bridge (CPU port) must be tagged too, or vlan10/vlan20 below get no traffic
+add bridge=bridge tagged=bridge,ether1 untagged=ether2 vlan-ids=10
+add bridge=bridge tagged=bridge,ether1 untagged=ether3 vlan-ids=20
 
 # Step 4: Create VLAN interfaces on the bridge (gateway IPs)
 /interface vlan
@@ -257,6 +261,11 @@ add address=192.168.20.0/24 gateway=192.168.20.1
 /ip firewall filter
 add chain=forward src-address=192.168.20.0/24 dst-address=192.168.10.0/24 \
     action=drop comment="Block IoT to Trusted"
+
+# Step 8: Enable VLAN filtering last — from a serial console or a port outside
+# the bridge, since a mistake here can lock you out
+/interface bridge
+set bridge vlan-filtering=yes
 ```
 
 ## Switch Trunk vs Access Ports

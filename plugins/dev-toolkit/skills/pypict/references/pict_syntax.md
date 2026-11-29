@@ -54,7 +54,7 @@ IF [OS] = "MacOS" THEN [Browser] <> "IE";
 IF [Environment] = "Production" AND [LogLevel] = "Debug" THEN [Approved] = "False";
 
 # Set membership
-IF [UserRole] = "Guest" THEN [Permission] IN {Read, None};
+IF [UserRole] = "Guest" THEN [Permission] IN {"Read", "None"};
 ```
 
 ## Coming Soon

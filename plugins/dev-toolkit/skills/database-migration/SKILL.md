@@ -91,8 +91,10 @@ export class CreateUsers1701234567 implements MigrationInterface {
   }
 }
 
-// Run: npm run typeorm migration:run
-// Rollback: npm run typeorm migration:revert
+// Run: npx typeorm migration:run -d ./dist/data-source.js
+// Rollback: npx typeorm migration:revert -d ./dist/data-source.js
+// (TypeScript without compiling: npx typeorm-ts-node-commonjs migration:run -d ./src/data-source.ts,
+//  or typeorm-ts-node-esm for ESM projects)
 ```
 
 ### Prisma Migrations
@@ -133,15 +135,12 @@ module.exports = {
 ### Renaming Columns (Zero Downtime)
 
 ```javascript
-// Step 1: Add new column
+// Step 1: Add new column (old code keeps working)
 module.exports = {
   up: async (queryInterface, Sequelize) => {
     await queryInterface.addColumn("users", "full_name", {
       type: Sequelize.STRING,
     });
-
-    // Copy data from old column
-    await queryInterface.sequelize.query("UPDATE users SET full_name = name");
   },
 
   down: async (queryInterface) => {
@@ -149,9 +148,20 @@ module.exports = {
   },
 };
 
-// Step 2: Update application to use new column
+// Step 2: Deploy app code that writes BOTH name and full_name (still reads name)
 
-// Step 3: Remove old column
+// Step 3: Backfill rows written before Step 2 (batch it on large tables)
+module.exports = {
+  up: async (queryInterface) => {
+    await queryInterface.sequelize.query(
+      "UPDATE users SET full_name = name WHERE full_name IS DISTINCT FROM name",
+    );
+  },
+};
+
+// Step 4: Deploy app code that reads full_name (keep dual-writing until rollback window closes)
+
+// Step 5: Deploy code that stops using name, then remove old column
 module.exports = {
   up: async (queryInterface) => {
     await queryInterface.removeColumn("users", "name");
@@ -167,32 +177,44 @@ module.exports = {
 
 ### Changing Column Types
 
+For large tables, split the change into separate migrations shipped in separate deploys
+(expand -> backfill -> contract), the same sequence as renaming a column:
+
 ```javascript
+// Migration 1 (expand): add the new column
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    // For large tables, use multi-step approach
-
-    // 1. Add new column
-    await queryInterface.addColumn("users", "age_new", {
+    await queryInterface.addColumn("users", "age_int", {
       type: Sequelize.INTEGER,
     });
+  },
+  down: async (queryInterface) => {
+    await queryInterface.removeColumn("users", "age_int");
+  },
+};
 
-    // 2. Copy and transform data
+// Deploy: app writes both age and age_int (still reads age)
+
+// Migration 2 (backfill): copy and transform existing rows (batch it on large tables)
+module.exports = {
+  up: async (queryInterface) => {
     await queryInterface.sequelize.query(`
       UPDATE users
-      SET age_new = CAST(age AS INTEGER)
-      WHERE age IS NOT NULL
+      SET age_int = CAST(age AS INTEGER)
+      WHERE age IS NOT NULL AND age_int IS NULL
     `);
-
-    // 3. Drop old column
-    await queryInterface.removeColumn("users", "age");
-
-    // 4. Rename new column
-    await queryInterface.renameColumn("users", "age_new", "age");
   },
+};
 
+// Deploy: app reads age_int, then stops using age
+
+// Migration 3 (contract): drop the old column in its own later deploy
+module.exports = {
+  up: async (queryInterface) => {
+    await queryInterface.removeColumn("users", "age");
+  },
   down: async (queryInterface, Sequelize) => {
-    await queryInterface.changeColumn("users", "age", {
+    await queryInterface.addColumn("users", "age", {
       type: Sequelize.STRING,
     });
   },
@@ -291,43 +313,43 @@ module.exports = {
 
 ### Checkpoint-Based Rollback
 
+On PostgreSQL, DDL is transactional: run the change and its verification in one
+transaction, and any thrown error rolls everything back.
+
 ```javascript
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    // Create backup table
-    await queryInterface.sequelize.query(
-      "CREATE TABLE users_backup AS SELECT * FROM users",
-    );
-
-    try {
+    await queryInterface.sequelize.transaction(async (transaction) => {
       // Perform migration
-      await queryInterface.addColumn("users", "new_field", {
-        type: Sequelize.STRING,
-      });
-
-      // Verify migration
-      const [result] = await queryInterface.sequelize.query(
-        "SELECT COUNT(*) as count FROM users WHERE new_field IS NULL",
+      await queryInterface.addColumn(
+        "users",
+        "new_field",
+        { type: Sequelize.STRING, allowNull: false, defaultValue: "" },
+        { transaction },
       );
 
-      if (result[0].count > 0) {
-        throw new Error("Migration verification failed");
+      // Verify a condition that can actually hold (::int: pg returns COUNT as a string)
+      const [rows] = await queryInterface.sequelize.query(
+        "SELECT COUNT(*)::int AS count FROM users WHERE new_field IS NULL",
+        { transaction },
+      );
+
+      if (rows[0].count > 0) {
+        throw new Error("Migration verification failed"); // rolls back the whole transaction
       }
+    });
+  },
 
-      // Drop backup
-      await queryInterface.dropTable("users_backup");
-    } catch (error) {
-      // Restore from backup
-      await queryInterface.sequelize.query("DROP TABLE users");
-      await queryInterface.sequelize.query(
-        "CREATE TABLE users AS SELECT * FROM users_backup",
-      );
-      await queryInterface.dropTable("users_backup");
-      throw error;
-    }
+  down: async (queryInterface) => {
+    await queryInterface.removeColumn("users", "new_field");
   },
 };
 ```
+
+Never "restore" a production table with `DROP TABLE` + `CREATE TABLE ... AS SELECT`: CTAS copies
+data only (no primary key, indexes, defaults, constraints or foreign keys), and the DROP fails if
+other tables reference it. MySQL DDL is not transactional; there, rely on a tested `down` migration
+and a database backup.
 
 ## Additional patterns and templates
 

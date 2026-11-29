@@ -678,30 +678,35 @@ function handleApiError(error: unknown): string {
   return `Error: Unexpected error occurred: ${error instanceof Error ? error.message : String(error)}`;
 }
 
-// Create MCP server instance
-const server = new McpServer({
-  name: "example-mcp",
-  version: "1.0.0"
-});
+// Create MCP server instances with a factory: a v1 server can be connected to
+// only one transport at a time, so HTTP builds a fresh server per request
+function createServer(): McpServer {
+  const server = new McpServer({
+    name: "example-mcp",
+    version: "1.0.0"
+  });
 
-// Register tools
-server.registerTool(
-  "example_search_users",
-  {
-    title: "Search Example Users",
-    description: `[Full description as shown above]`,
-    inputSchema: UserSearchInputSchema,
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: true
+  // Register tools
+  server.registerTool(
+    "example_search_users",
+    {
+      title: "Search Example Users",
+      description: `[Full description as shown above]`,
+      inputSchema: UserSearchInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true
+      }
+    },
+    async (params: UserSearchInput) => {
+      // Implementation as shown above
     }
-  },
-  async (params: UserSearchInput) => {
-    // Implementation as shown above
-  }
-);
+  );
+
+  return server;
+}
 
 // Main function
 // For stdio (local):
@@ -712,7 +717,7 @@ async function runStdio() {
   }
 
   const transport = new StdioServerTransport();
-  await server.connect(transport);
+  await createServer().connect(transport);
   console.error("MCP server running via stdio");
 }
 
@@ -727,11 +732,16 @@ async function runHTTP() {
   app.use(express.json());
 
   app.post('/mcp', async (req, res) => {
+    // Stateless: a fresh server and transport for every request
+    const server = createServer();
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true
     });
-    res.on('close', () => transport.close());
+    res.on('close', () => {
+      transport.close();
+      server.close();
+    });
     await server.connect(transport);
     await transport.handleRequest(req, res, req.body);
   });
@@ -766,48 +776,43 @@ if (transport === 'http') {
 Expose data as resources for efficient, URI-based access:
 
 ```typescript
-import { ResourceTemplate } from "@modelcontextprotocol/sdk/types.js";
+import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-// Register a resource with URI template
+// Register a resource with a URI template; the template's `list` callback
+// enumerates the concrete resources for resources/list
 server.registerResource(
+  "document",
+  new ResourceTemplate("file://documents/{name}", {
+    list: async () => {
+      const documents = await getAvailableDocuments();
+      return {
+        resources: documents.map(doc => ({
+          uri: `file://documents/${doc.name}`,
+          name: doc.name,
+          mimeType: "text/plain",
+          description: doc.description
+        }))
+      };
+    }
+  }),
   {
-    uri: "file://documents/{name}",
-    name: "Document Resource",
+    title: "Document Resource",
     description: "Access documents by name",
     mimeType: "text/plain"
   },
-  async (uri: string) => {
-    // Extract parameter from URI
-    const match = uri.match(/^file:\/\/documents\/(.+)$/);
-    if (!match) {
-      throw new Error("Invalid URI format");
-    }
-
-    const documentName = match[1];
-    const content = await loadDocument(documentName);
+  async (uri, { name }) => {
+    // Template variables arrive already parsed
+    const content = await loadDocument(String(name));
 
     return {
       contents: [{
-        uri,
+        uri: uri.href,
         mimeType: "text/plain",
         text: content
       }]
     };
   }
 );
-
-// List available resources dynamically
-server.registerResourceList(async () => {
-  const documents = await getAvailableDocuments();
-  return {
-    resources: documents.map(doc => ({
-      uri: `file://documents/${doc.name}`,
-      name: doc.name,
-      mimeType: "text/plain",
-      description: doc.description
-    }))
-  };
-});
 ```
 
 **When to use Resources vs Tools:**
@@ -830,13 +835,18 @@ const app = express();
 app.use(express.json());
 
 app.post('/mcp', async (req, res) => {
-  // Create new transport for each request (stateless, prevents request ID collisions)
+  // Stateless: build a fresh server and transport for each request.
+  // A v1 server cannot connect to a second transport while still connected.
+  const server = createServer(); // factory that registers your tools
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true
   });
 
-  res.on('close', () => transport.close());
+  res.on('close', () => {
+    transport.close();
+    server.close();
+  });
 
   await server.connect(transport);
   await transport.handleRequest(req, res, req.body);
@@ -864,14 +874,10 @@ Notify clients when server state changes:
 
 ```typescript
 // Notify when tools list changes
-server.notification({
-  method: "notifications/tools/list_changed"
-});
+server.sendToolListChanged();
 
 // Notify when resources change
-server.notification({
-  method: "notifications/resources/list_changed"
-});
+server.sendResourceListChanged();
 ```
 
 Use notifications sparingly - only when server capabilities genuinely change.

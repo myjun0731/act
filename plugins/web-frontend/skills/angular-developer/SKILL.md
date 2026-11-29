@@ -136,11 +136,11 @@ When writing or updating tests, consult the following references based on the ta
 When working with Angular tooling, consult the following references:
 
 - **Angular CLI**: Creating applications, generating code (components, routes, services), serving, and building. Read [cli.md](references/cli.md)
-- **Angular MCP Server**: Available tools, configuration, and experimental features. Read [mcp.md](references/mcp.md)
+- **Angular MCP Server**: Available tools, configuration, and command options. Read [mcp.md](references/mcp.md)
 
 ## Anti-Patterns
 
-- Using `null` or `undefined` as initial signal form field values — use `''`, `0`, or `[]` instead
+- Using `undefined` as an initial signal form field value, or `null` for a text input — use `''` for text, `[]` for arrays, and `null` only for empty non-text fields
 - Accessing form field state flags without calling the field first: `form.field.valid()` — use `form.field().valid()`
 - Starting new forms with older form APIs when the target Angular version supports Signal Forms
 - Setting `min`, `max`, `value`, `disabled`, or `readonly` HTML attributes on `[formField]` inputs — define these as schema rules instead

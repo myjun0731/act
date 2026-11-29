@@ -13,7 +13,7 @@ This skill ensures that digital interfaces are Perceivable, Operable, Understand
 
 - Defining UI component specifications for Web, iOS, or Android.
 - Auditing existing code for accessibility barriers or compliance gaps.
-- Implementing new WCAG 2.2 standards like Target Size (Minimum) and Focus Appearance.
+- Implementing new WCAG 2.2 standards like Target Size (Minimum) and Focus Not Obscured (Focus Appearance, SC 2.4.13, is AAA and optional for an AA target).
 - Mapping high-level design requirements to technical attributes (ARIA roles, traits, hints).
 
 ## Core Concepts
@@ -39,7 +39,7 @@ Determine the functional purpose (e.g., Is this a button, a link, or a tab?). Us
 ### Step 3: Implement Operable Controls
 
 - Ensure a minimum **24x24 CSS pixel** target size (WCAG 2.2 SC 2.5.8).
-- Verify all interactive elements are reachable via keyboard and have a visible focus indicator (SC 2.4.11).
+- Verify all interactive elements are reachable via keyboard and have a visible focus indicator (SC 2.4.7) that is not obscured by sticky content (SC 2.4.11).
 - Provide single-pointer alternatives for dragging movements.
 
 ### Step 4: Ensure Understandable Logic
@@ -72,7 +72,7 @@ flowchart TD
 | Feature            | Web (HTML/ARIA)          | iOS (SwiftUI)                        | Android (Compose)                                           |
 | :----------------- | :----------------------- | :----------------------------------- | :---------------------------------------------------------- |
 | **Primary Label**  | `aria-label` / `<label>` | `.accessibilityLabel()`              | `contentDescription`                                        |
-| **Secondary Hint** | `aria-describedby`       | `.accessibilityHint()`               | `Modifier.semantics { stateDescription = ... }`             |
+| **Secondary Hint** | `aria-describedby`       | `.accessibilityHint()`               | Extended `contentDescription`, or `onClick(label = ...)` action label |
 | **Action Role**    | `role="button"`          | `.accessibilityAddTraits(.isButton)` | `Modifier.semantics { role = Role.Button }`                 |
 | **Live Updates**   | `aria-live="polite"`     | `AccessibilityNotification.Announcement(...).post()` (iOS 17+, `.low` priority) | `Modifier.semantics { liveRegion = LiveRegionMode.Polite }` |
 
@@ -149,7 +149,7 @@ Switch(
 ## References
 
 - [WCAG 2.2 Guidelines](https://www.w3.org/TR/WCAG22/)
-- [WAI-ARIA Authoring Practices](https://www.w3.org/TR/wai-aria-practices/)
+- [WAI-ARIA Authoring Practices Guide (APG)](https://www.w3.org/WAI/ARIA/apg/)
 - [iOS Accessibility Programming Guide](https://developer.apple.com/documentation/accessibility)
 - [iOS Human Interface Guidelines - Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
 - [Android Accessibility Developer Guide](https://developer.android.com/guide/topics/ui/accessibility)

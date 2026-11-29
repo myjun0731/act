@@ -89,7 +89,7 @@ Default to isolation. Joint only when there's a specific reason (e.g., explicit 
 4. **Surface trade-offs.** Multi-action vs single, isolation vs joint, online vs offline — never default silently.
 5. **The generated scaffold must run.** No pseudocode passing as code.
 6. **Filter order matters.** Cheap before expensive. Universal before user-specific.
-7. **Side effects never block.** Wrap in fire-and-forget patterns (goroutines / promises without await / asyncio tasks).
+7. **Side effects never block.** Use fire-and-forget with error handling: goroutines that recover panics, un-awaited promises with a `.catch()` (an unhandled rejection crashes Node by default), and `asyncio.create_task` whose task reference you keep (e.g. in a set with `add_done_callback(tasks.discard)`) so it is not garbage-collected mid-run.
 
 ## Anti-Patterns
 

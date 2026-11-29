@@ -51,7 +51,7 @@ rsync -av --exclude='.git' --exclude='node_modules' --exclude='__pycache__' \
 
 ### Step 3: Secret Detection and Stripping
 
-Scan ALL files for these patterns. Extract values to `.env.example` rather than deleting them:
+Scan ALL files for these patterns. Extract each secret into an environment variable and add the variable name with a placeholder value (never the real value) to `.env.example`, rather than deleting the setting:
 
 ```
 # API keys and tokens
@@ -68,7 +68,7 @@ AKIA[0-9A-Z]{16}
 eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+
 
 # Private keys
------BEGIN (RSA |EC |DSA )?PRIVATE KEY-----
+-----BEGIN ((RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----
 
 # GitHub tokens (personal, server, OAuth, user-to-server)
 gh[pousr]_[A-Za-z0-9_]{36,}
@@ -115,7 +115,7 @@ key-[A-Za-z0-9]{32}
 | Personal email addresses | `you@your-domain.com` |
 | Internal GitHub org names | `your-github-org` |
 
-Preserve functionality — every replacement gets a corresponding entry in `.env.example`.
+Preserve functionality — every replacement gets a corresponding placeholder entry (never the real value) in `.env.example`.
 
 ### Step 5: Generate .env.example
 

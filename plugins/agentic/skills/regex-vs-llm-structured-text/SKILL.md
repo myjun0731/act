@@ -59,26 +59,34 @@ class ParsedItem:
     text: str
     choices: tuple[str, ...]
     answer: str
+    raw: str = ""  # the block this item came from, for LLM review
     confidence: float = 1.0
 
+_BLOCK_START = re.compile(r"^(?=\d+\.)", re.MULTILINE)
+_HEADER = re.compile(r"(?P<id>\d+)\.\s*(?P<text>.+)")
+_CHOICE = re.compile(r"^[A-D]\.\s*(.+)$", re.MULTILINE)
+_ANSWER = re.compile(r"^Answer:\s*(?P<answer>[A-D])\s*$", re.MULTILINE)
+
 def parse_structured_text(content: str) -> list[ParsedItem]:
-    """Parse structured text using regex patterns."""
-    pattern = re.compile(
-        r"(?P<id>\d+)\.\s*(?P<text>.+?)\n"
-        r"(?P<choices>(?:[A-D]\..+?\n)+)"
-        r"Answer:\s*(?P<answer>[A-D])",
-        re.MULTILINE | re.DOTALL,
-    )
+    """Split into one block per question, then parse each block on its own.
+
+    Never use one DOTALL regex across the whole document: a question with no
+    `Answer:` line would swallow the next question. A malformed block comes back
+    with empty fields so confidence scoring flags it for the LLM validator.
+    """
     items = []
-    for match in pattern.finditer(content):
-        choices = tuple(
-            c.strip() for c in re.findall(r"[A-D]\.\s*(.+)", match.group("choices"))
-        )
+    for block in _BLOCK_START.split(content):
+        block = block.strip()
+        if not block:
+            continue
+        header = _HEADER.match(block)
+        answer = _ANSWER.search(block)
         items.append(ParsedItem(
-            id=match.group("id"),
-            text=match.group("text").strip(),
-            choices=choices,
-            answer=match.group("answer"),
+            id=header.group("id") if header else "",
+            text=header.group("text").strip() if header else "",
+            choices=tuple(c.strip() for c in _CHOICE.findall(block)),
+            answer=answer.group("answer") if answer else "",
+            raw=block,
         ))
     return items
 ```
@@ -136,7 +144,7 @@ def validate_with_llm(
 ) -> ParsedItem:
     """Use LLM to fix low-confidence extractions."""
     response = client.messages.create(
-        model="claude-haiku-4-5-20251001",  # Cheapest model for validation
+        model="claude-haiku-5-5",  # Cheapest current model for validation
         max_tokens=500,
         messages=[{
             "role": "user",
@@ -171,12 +179,11 @@ def process_document(
     if not low_confidence or llm_client is None:
         return items
 
-    # Step 3: LLM validation (only for flagged items)
-    low_conf_ids = {f.item_id for f in low_confidence}
+    # Step 3: LLM validation (only for flagged items, with just their own block)
     result = []
     for item in items:
-        if item.id in low_conf_ids:
-            result.append(validate_with_llm(item, content, llm_client))
+        if score_confidence(item).score < confidence_threshold:
+            result.append(validate_with_llm(item, item.raw, llm_client))
         else:
             result.append(item)
 

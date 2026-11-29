@@ -41,7 +41,7 @@ final class Failure<T> extends AsyncState<T> { final Object error; const Failure
 
 // GoRouter with reactive auth redirect
 final router = GoRouter(
-  refreshListenable: GoRouterRefreshStream(authCubit.stream),
+  refreshListenable: GoRouterRefreshStream(authCubit.stream), // app helper, see §7
   redirect: (context, state) {
     final authed = context.read<AuthCubit>().state is AuthAuthenticated;
     if (!authed && !state.matchedLocation.startsWith('/login')) return '/login';
@@ -53,8 +53,8 @@ final router = GoRouter(
 // Riverpod derived provider with safe firstWhereOrNull
 @riverpod
 double cartTotal(Ref ref) {
-  final cart = ref.watch(cartNotifierProvider);
-  final products = ref.watch(productsProvider).valueOrNull ?? [];
+  final cart = ref.watch(cartProvider);
+  final products = ref.watch(productsProvider).value ?? [];
   return cart.fold(0.0, (total, item) {
     final product = products.firstWhereOrNull((p) => p.id == item.productId);
     return total + (product?.price ?? 0) * item.quantity;
@@ -153,7 +153,7 @@ part 'user.freezed.dart';
 part 'user.g.dart';
 
 @freezed
-class User with _$User {
+abstract class User with _$User {   // Freezed 3+: abstract (or sealed for unions)
   const factory User({
     required String id,
     required String name,
@@ -371,7 +371,7 @@ Future<List<Product>> products(Ref ref) async {
 
 // Notifier with complex mutations
 @riverpod
-class CartNotifier extends _$CartNotifier {
+class CartNotifier extends _$CartNotifier {  // riverpod_generator 3+ strips "Notifier" → cartProvider
   @override
   List<CartItem> build() => [];
 
@@ -396,12 +396,12 @@ class CartNotifier extends _$CartNotifier {
 
 // Derived provider (selector pattern)
 @riverpod
-int cartCount(Ref ref) => ref.watch(cartNotifierProvider).length;
+int cartCount(Ref ref) => ref.watch(cartProvider).length;
 
 @riverpod
 double cartTotal(Ref ref) {
-  final cart = ref.watch(cartNotifierProvider);
-  final products = ref.watch(productsProvider).valueOrNull ?? [];
+  final cart = ref.watch(cartProvider);
+  final products = ref.watch(productsProvider).value ?? [];
   return cart.fold(0.0, (total, item) {
     // firstWhereOrNull (from collection package) avoids StateError when product is missing
     final product = products.firstWhereOrNull((p) => p.id == item.productId);
@@ -415,6 +415,21 @@ double cartTotal(Ref ref) {
 ## 7. Navigation with GoRouter
 
 ```dart
+// GoRouterRefreshStream is app code — go_router removed its own copy in 5.0.0.
+// (needs: import 'dart:async'; import 'package:flutter/foundation.dart';)
+class GoRouterRefreshStream extends ChangeNotifier {
+  GoRouterRefreshStream(Stream<dynamic> stream) {
+    _subscription = stream.asBroadcastStream().listen((_) => notifyListeners());
+  }
+  late final StreamSubscription<dynamic> _subscription;
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+}
+
 final router = GoRouter(
   initialLocation: '/',
   // refreshListenable re-evaluates redirect whenever auth state changes
@@ -542,7 +557,7 @@ blocTest<AuthCubit, AuthState>(
 testWidgets('CartBadge shows item count', (tester) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [cartNotifierProvider.overrideWith(() => FakeCartNotifier(count: 3))],
+      overrides: [cartProvider.overrideWith(() => FakeCartNotifier(count: 3))],
       child: const MaterialApp(home: CartBadge()),
     ),
   );

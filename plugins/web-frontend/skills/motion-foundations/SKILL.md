@@ -49,9 +49,9 @@ input delay is worse than no animation.
 These are non-negotiable. They apply to every component in the system.
 
 1. **Use `motion/react` only.** Never import from `framer-motion`. Never mix the two in the same tree.
-2. **`initial` must match server output.** If the server renders `opacity: 1`, the `initial` prop must also be `opacity: 1`. No exceptions.
+2. **`initial` is rendered into the server HTML.** `initial={{ opacity: 0 }}` is SSR-safe — server and client match. Use `initial={false}` when the server HTML must already show the `animate` state. Never derive `initial` from a mounted flag: `initial` is read only on mount.
 3. **Reduced motion overrides everything.** When `useReducedMotion()` returns `true` or `prefersReduced` is `true`, all transforms are disabled. Opacity-only fades at ≤ 0.2s are the only permitted fallback.
-4. **Never animate layout properties.** `width`, `height`, `top`, `left`, `margin`, `padding` are banned from `animate`. Use `transform` and `opacity` only.
+4. **Never animate layout properties.** `width`, `height`, `top`, `left`, `margin`, `padding` are banned from `animate`. Use `transform` and `opacity` only. Sole exception: collapsing a small, isolated panel to/from `height: "auto"` (see the accordion in `motion-patterns`).
 5. **All token values come from `motionTokens`.** Hardcoded durations and easings in component files are forbidden.
 6. **All spring configs come from the `springs` map.** Inline `stiffness`/`damping` values are forbidden.
 7. **`"use client"` is required** on every file that imports from `motion/react`.
@@ -119,6 +119,10 @@ export const motionTokens = {
     subtle: 0.98,
     press:  0.95,
     pop:    1.04,
+  },
+  stagger: {
+    interval: 0.08, // staggerChildren — keep within 0.05–0.10
+    delay:    0.1,  // delayChildren
   },
 }
 
@@ -205,32 +209,27 @@ export function useSafeMotion(fullY: number = 16) {
 
 ### SSR / hydration safety
 
-**Rule: `initial` must always match what the server renders.**
+**Rule: Motion writes `initial` into the server-rendered HTML, so server and client match.**
 
 ```tsx
-// WRONG — server renders opacity:1 but initial says 0 → hydration mismatch
+// CORRECT — SSR output has opacity:0, then the enter animation runs on the client
 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
 
-// CORRECT — use AnimatePresence or defer to client mount
-"use client"
-const [mounted, setMounted] = useState(false)
-useEffect(() => setMounted(true), [])
+// CORRECT — server HTML shows the final state; no enter animation (e.g. above-the-fold content)
+<motion.div initial={false} animate={{ opacity: 1 }} />
 
-<motion.div
-  initial={{ opacity: mounted ? 0 : 1 }}
-  animate={{ opacity: 1 }}
-/>
+// WRONG — initial is only read on mount, so when `mounted` flips no enter animation runs
+<motion.div initial={{ opacity: mounted ? 0 : 1 }} animate={{ opacity: 1 }} />
 ```
 
 ## Code Examples
 
-### End-to-end: tokens + springs + accessibility + SSR guard
+### End-to-end: tokens + springs + accessibility + SSR-safe initial
 
 ```tsx
 // components/fade-in-card.tsx
 "use client"
 
-import { useState, useEffect } from "react"
 import { motion } from "motion/react"
 import { motionTokens, springs } from "@/lib/motion-tokens"
 import { useSafeMotion } from "@/hooks/use-reduced-motion"
@@ -242,27 +241,23 @@ interface FadeInCardProps {
 }
 
 export function FadeInCard({ children, delay = 0 }: FadeInCardProps) {
-  // SSR guard — initial must match server output (opacity: 1)
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  // SSR — Motion renders `initial` into the server HTML, so no mount guard is needed
 
   // Accessibility — disables transform when reduced motion is preferred
   const safeMotion = useSafeMotion(motionTokens.distance.md)
 
-  // Device gate — skip animation on low-end hardware
-  if (!motionConfig.shouldAnimate() || !mounted) {
-    return <div>{children}</div>
-  }
+  // Device gate — reads browser APIs, so it must not swap the rendered element
+  // (server and client would differ). Only change `transition`, which isn't in the HTML.
+  const transition = motionConfig.shouldAnimate()
+    ? { ...springs.gentle, delay }
+    : { duration: motionTokens.duration.instant }
 
   return (
     <motion.div
       initial={safeMotion.initial}
       animate={safeMotion.animate}
       exit={safeMotion.exit}
-      transition={{
-        ...springs.gentle,
-        delay,
-      }}
+      transition={transition}
       whileHover={{ scale: motionTokens.scale.pop }}
       whileTap={{ scale: motionTokens.scale.press }}
     >
@@ -287,7 +282,7 @@ This skill does **not** cover:
 | Anti-pattern | Rule violated | Fix |
 | --------------------------------------- | ------- | ------------------------------- |
 | `import { motion } from "framer-motion"` | Rule 1 | Use `motion/react` |
-| `initial={{ opacity: 0 }}` on SSR component | Rule 2 | Add mount guard |
+| `initial={{ opacity: mounted ? 0 : 1 }}` mount guard | Rule 2 | Use plain `initial`, or `initial={false}` to show the final state |
 | Skipping `useReducedMotion` check | Rule 3 | Use `useSafeMotion` hook |
 | `animate={{ width: "100%" }}` | Rule 4 | Use `scaleX` transform instead |
 | `transition={{ duration: 0.4 }}` inline | Rule 5 | Use `motionTokens.duration.normal` |

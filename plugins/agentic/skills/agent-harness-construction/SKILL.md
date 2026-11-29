@@ -72,21 +72,18 @@ Define a narrow completion check before the worker starts. Keep queue selection,
 session hosting, action selection, and result validation separate so different
 tools and models can share the same contract.
 
-ECC's opt-in [verified work-item flow](https://github.com/affaan-m/ECC/blob/main/docs/architecture/verified-work-item-outcomes.md)
-registers a deterministic artifact check and records failed and successful
-attempts. Start with the `harness-adapter-documentation/v1` validator for adapter
-matrix documentation. Repair the artifact after a failed check, then verify it
-again. A manual `done` status is not evidence that a validator passed.
-
-From an ECC checkout, set `ECC_SESSION_ID` to an existing session ID in the same
-state database, then use a new work-item ID:
+Make completion evidence-based: register a deterministic artifact check per work
+item (a script, test or schema validator with a pass/fail exit code) and record
+every attempt, failed and successful. Repair the artifact after a failed check,
+then verify it again. A manual `done` status is not evidence that a validator passed.
 
 ```bash
-node scripts/work-items.js upsert adapter-docs --title 'Check adapter matrix' \
-  --repo-root "$PWD" --verify harness-adapter-documentation/v1 \
-  --artifact docs/architecture/harness-adapter-compliance.md
-node scripts/work-items.js claim adapter-docs --owner docs-worker --as agent --session-id "$ECC_SESSION_ID"
-node scripts/work-items.js verify adapter-docs --json
+# Example shape: the worker may only mark an item done after the check exits 0
+if ./checks/adapter-docs.sh docs/architecture/harness-adapter-compliance.md; then
+  echo "adapter-docs: verified" >> work-items.log
+else
+  echo "adapter-docs: failed check, repair and re-run" >> work-items.log
+fi
 ```
 
 Compact models can eventually choose or repair tool calls through these same

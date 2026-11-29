@@ -2,7 +2,7 @@
 
 Signal Forms are recommended for new forms when the target Angular version supports them. They provide a reactive, type-safe, and model-driven way to manage form state using Angular Signals.
 
-When using Signal Forms, do not use `null` as a value or type of any fields.
+When using Signal Forms, never use `undefined` as a field value (fields set to `undefined` are dropped from the field tree). Text controls (`<input type=text>`, `<textarea>`) don't accept `null`, so use `''` for empty text. `null` is fine for empty optional non-text fields such as numbers, dates or selects.
 
 ## Imports
 
@@ -46,9 +46,9 @@ import {form, FormField} from '@angular/forms/signals';
 export class Example {
   // 1. Define your model with initial values (avoid undefined)
   userModel = signal({
-    name: '', // CRITICAL: NEVER use null or undefined as initial values
+    name: '', // Text inputs: use '' for empty, never null or undefined
     email: '',
-    age: 0, // Use 0 for numbers, NOT null
+    age: null as number | null, // Empty optional number: null is allowed (undefined is not)
     address: {
       street: '',
       city: '',
@@ -58,8 +58,8 @@ export class Example {
 
   // WRONG - DO NOT DO THIS:
   // badModel = signal({
-  //   name: null,      // ERROR: use '' instead
-  //   age: null,       // ERROR: use 0 instead
+  //   name: null,      // ERROR: text inputs don't accept null, use '' instead
+  //   age: undefined,  // ERROR: undefined fields are dropped, use null instead
   //   items: null      // ERROR: use [] instead
   // });
 
@@ -473,11 +473,11 @@ form(
   data,
   (path) => {
     applyWhen(
-      name,
+      path.name,
       ({value}) => value() !== 'admin',
       (namePath) => {
         validate(namePath.last /* ... */);
-        disable(namePath.last /* ... */);
+        disabled(namePath.last /* ... */);
       },
     );
   },
@@ -493,10 +493,10 @@ form(
   data,
   (path) => {
     applyWhen(
-      cat,
+      path.cat,
       ({value}) => value().name !== 'admin',
       (catPath) => {
-        require(cat.catPath /* ... */);
+        required(catPath.name /* ... */);
       },
     );
   },
@@ -517,7 +517,7 @@ form(
 | **Calling Paths**      | `applyWhen(p.foo, () => p.foo() === 'x')`     | `applyWhen(p.foo, ({ valueOf }) => valueOf(p.foo) === 'x')` |
 | **applyWhen args**     | `applyWhen(condition, () => {...})`           | `applyWhen(path, condition, schemaFn)` - needs 3 args       |
 | **Array length**       | `form.items().length`                         | `form.items.length` (structural)                            |
-| **Multi-select array** | `<select [formField]="form.tags">` (string[]) | Use checkboxes for array fields                             |
+| **Multi-select array** | `<select [formField]="form.tags">` (string[]) | One boolean field per option, or a custom `FormValueControl<string[]>` |
 | **readonly attribute** | `<input readonly [formField]>`                | Use `readonly()` rule in schema                             |
 | **min/max attributes** | `<input min="1" max="10">`                    | Use `min()` and `max()` rules in schema                     |
 | **value binding**      | `<input [value]="val">`                       | Do NOT use `[value]` with `[formField]`                     |
@@ -529,7 +529,7 @@ form(
 | **applyEach args**     | `applyEach(s.items, (item, index) => ...)`    | `applyEach(s.items, (item) => ...)`                         |
 | **Nested @for**        | `$parent.$index`                              | Use `let outerIndex = $index`                               |
 | **FormState import**   | `import { FormState }`                        | `FormState` does not exist, use `FieldState`                |
-| **Null in model**      | `signal({ name: null })`                      | `signal({ name: '' })` or `signal({ age: 0 })`              |
+| **Null in model**      | `signal({ name: null })` (text input)         | `signal({ name: '' })`; `null` only for non-text fields     |
 | **Validate syntax**    | `validate(s.field, { value } => ...)`         | `validate(s.field, ({ value }) => ...)`                     |
 | **Checkbox Array**     | `[formField]="form.tags"` (string[])          | Checkboxes ONLY bind to `boolean`                           |
 
@@ -572,7 +572,7 @@ export class App {
     },
     package: {
       tier: 'economy',
-      extras: [] as string[],
+      extras: {wifi: false, gym: false},
     },
     companions: [] as Array<{name: string; relation: string}>,
   });
@@ -718,11 +718,9 @@ export class App {
     @if (!bookingForm.package.extras().hidden()) {
     <div>
       <h3>Extras</h3>
-      <!-- Multi-select for arrays must use select multiple -->
-      <select multiple [formField]="bookingForm.package.extras">
-        <option value="wifi">WiFi</option>
-        <option value="gym">Gym</option>
-      </select>
+      <!-- <select multiple> is not supported by [formField]: one boolean per option -->
+      <label><input type="checkbox" [formField]="bookingForm.package.extras.wifi" /> WiFi</label>
+      <label><input type="checkbox" [formField]="bookingForm.package.extras.gym" /> Gym</label>
     </div>
     }
   </section>
@@ -788,8 +786,7 @@ this.model.update((m) => ({...m, address: {...m.address, street: 'Main St'}}));
   ...
 </select>
 
-<!-- RIGHT - Use select multiple for array fields -->
-<select multiple [formField]="form.assignees">
-  <option value="us">US</option>
-</select>
+<!-- RIGHT - <select multiple> is not supported by [formField].
+     Model one boolean per option and bind checkboxes, or use a custom FormValueControl<string[]> -->
+<input type="checkbox" [formField]="form.assignees.us" /> US
 ```

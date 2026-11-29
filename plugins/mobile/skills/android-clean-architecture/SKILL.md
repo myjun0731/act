@@ -290,6 +290,7 @@ sealed interface AppError {
 }
 
 // In ViewModel — map to UI state
+// (here getItems returns Try<List<Item>>; for a kotlin.Result use case, use result.fold(...))
 viewModelScope.launch {
     when (val result = getItems(category)) {
         is Try.Success -> _state.update { it.copy(items = result.value, isLoading = false) }
@@ -310,7 +311,7 @@ plugins {
 
 kotlin {
     androidTarget()
-    iosX64(); iosArm64(); iosSimulatorArm64()
+    iosArm64(); iosSimulatorArm64()   // x86_64 Apple targets are deprecated
     sourceSets {
         commonMain.dependencies { /* shared deps */ }
         commonTest.dependencies { implementation(kotlin("test")) }

@@ -107,9 +107,9 @@ postgres.version = "16.2"         # Exact version
 valgrind.pkg-path = "valgrind"
 valgrind.systems = ["x86_64-linux", "aarch64-linux"]
 
-# macOS frameworks
-Security.pkg-path = "darwin.apple_sdk.frameworks.Security"
-Security.systems = ["x86_64-darwin", "aarch64-darwin"]
+# macOS frameworks (Security, CoreFoundation, ...) come from the default SDK
+# (`apple-sdk`) and need no entry; the old darwin.apple_sdk.frameworks.* packages
+# were removed from nixpkgs
 
 # GNU tools on macOS (where BSD defaults differ)
 coreutils.pkg-path = "coreutils"
@@ -432,7 +432,9 @@ Compose environments with `[include]`:
 
 ```toml
 [include]
-base.floxhub = "myorg/python-base"
+environments = [
+    { remote = "myorg/python-base" },   # FloxHub env; use { dir = "../path" } for a local one
+]
 
 [install]
 # Project-specific additions on top of base

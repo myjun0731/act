@@ -61,6 +61,11 @@ acquisition waits. A volatile default such as `clock_timestamp()` requires a
 table rewrite; the PostgreSQL 11+ fast path applies to non-volatile defaults.
 Adding a `NOT NULL` column without a default can succeed on an empty table.
 
+Locks accumulate: every lock a statement takes is held until its transaction
+ends. Put one lock-taking DDL statement in each migration/transaction, never
+follow it with an index build or a large `UPDATE` in the same transaction, and
+retry the migration when `lock_timeout` fires instead of raising the timeout.
+
 Run the self-checking [reproduction SQL](examples/postgres-add-column.sql) on
 PostgreSQL 11+:
 
@@ -85,6 +90,22 @@ CREATE INDEX CONCURRENTLY idx_users_email ON users (email);
 -- Note: CONCURRENTLY cannot run inside a transaction block
 -- Most migration tools need special handling for this
 ```
+
+- A file with several statements sent as one query runs as one implicit
+  transaction, so `CREATE INDEX CONCURRENTLY` must be the only statement in its
+  migration file (golang-migrate, Prisma, plain `psql -c`). Flyway wraps each
+  script in a transaction by default: give the script a `V<n>__name.sql.conf`
+  with `executeInTransaction=false`, and set `postgresql.transactional.lock=false`
+  if the build hangs on Flyway's advisory lock.
+- A concurrent build waits for existing transactions that touch the table, so a
+  long-running transaction stalls it.
+- A failed concurrent build leaves an `INVALID` index behind. Check
+  `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;`, then
+  `DROP INDEX CONCURRENTLY` it and rebuild (or `REINDEX INDEX CONCURRENTLY`).
+  Do not "retry" with `IF NOT EXISTS`: it only checks the name and silently
+  keeps the invalid index.
+- Drop indexes with `DROP INDEX CONCURRENTLY` too; a plain `DROP INDEX` takes
+  `ACCESS EXCLUSIVE` on the table.
 
 ### Renaming a Column (Zero-Downtime)
 
@@ -150,6 +171,35 @@ psql -X -v ON_ERROR_STOP=1 -f examples/postgres-column-rename.sql
 
 Reference: [PostgreSQL Read Committed behavior](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED).
 
+### Adding Constraints and NOT NULL on Large Tables
+
+A plain `ADD CONSTRAINT ... FOREIGN KEY` or `CHECK` scans every row while
+holding its lock; a foreign key also takes `SHARE ROW EXCLUSIVE` on the
+referenced table, blocking writes to both. `SET NOT NULL` likewise scans the
+table under `ACCESS EXCLUSIVE`. Add the constraint `NOT VALID` (brief lock, no
+scan, enforced for new rows), then validate it separately (`SHARE UPDATE
+EXCLUSIVE`: reads and writes continue):
+
+```sql
+-- Migration A: index the referencing column first (CONCURRENTLY, own file)
+CREATE INDEX CONCURRENTLY idx_orders_customer_id ON orders (customer_id);
+
+-- Migration B: add without scanning existing rows
+SET lock_timeout = '2s';
+ALTER TABLE orders ADD CONSTRAINT fk_orders_customer
+  FOREIGN KEY (customer_id) REFERENCES customers (id) NOT VALID;
+
+-- Migration C: validate (fix orphan rows first, or this fails)
+ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer;
+
+-- NOT NULL without a long ACCESS EXCLUSIVE scan (PostgreSQL 12+):
+ALTER TABLE orders ADD CONSTRAINT orders_total_nn
+  CHECK (total_amount IS NOT NULL) NOT VALID;
+ALTER TABLE orders VALIDATE CONSTRAINT orders_total_nn;
+ALTER TABLE orders ALTER COLUMN total_amount SET NOT NULL; -- scan skipped: valid CHECK proves no NULLs
+ALTER TABLE orders DROP CONSTRAINT orders_total_nn;
+```
+
 ### Removing a Column Safely
 
 ```sql
@@ -165,31 +215,30 @@ ALTER TABLE orders DROP COLUMN legacy_status;
 ### Large Data Migrations
 
 ```sql
--- BAD: Updates all rows in one transaction (locks table)
+-- BAD: one transaction row-locks every row until commit, plus bloat,
+-- a WAL spike and replica lag
 UPDATE users SET normalized_email = LOWER(email);
 
--- GOOD: Batch update with progress
-DO $$
-DECLARE
-  batch_size INT := 10000;
-  rows_updated INT;
-BEGIN
-  LOOP
-    UPDATE users
-    SET normalized_email = LOWER(email)
-    WHERE id IN (
-      SELECT id FROM users
-      WHERE normalized_email IS NULL
-      LIMIT batch_size
-      FOR UPDATE SKIP LOCKED
-    );
-    GET DIAGNOSTICS rows_updated = ROW_COUNT;
-    RAISE NOTICE 'Updated % rows', rows_updated;
-    EXIT WHEN rows_updated = 0;
-    COMMIT;
-  END LOOP;
-END $$;
+-- GOOD: bounded primary-key ranges, each committed separately.
+-- Run from a script or job (not a transaction-wrapping migration runner);
+-- advance :lo/:hi until past max(id).
+BEGIN;
+SET LOCAL lock_timeout = '2s';
+UPDATE users SET normalized_email = LOWER(email)
+WHERE id > :lo AND id <= :hi
+  AND normalized_email IS DISTINCT FROM LOWER(email);
+COMMIT;
 ```
+
+Do not use "`WHERE new_col IS NULL` ... `LIMIT`" as the progress marker: rows
+whose source is NULL stay NULL and are re-selected forever, and each batch
+re-scans the table. A `DO` block with `COMMIT` inside also fails when the runner
+wraps the migration in a transaction. Throttle batches by replica lag and let
+autovacuum keep up. For an in-place value transform (`SET status = lower(status)`),
+first deploy app code that writes only the new format, otherwise old instances
+re-introduce old values after the backfill; enforce it with a `CHECK ... NOT
+VALID` + `VALIDATE`, and mark the migration irreversible (or snapshot the old
+values) because the original data is lost.
 
 ## Prisma (TypeScript/Node.js)
 
@@ -237,8 +286,10 @@ npx prisma migrate dev --create-only --name add_email_index
 
 ```sql
 -- migrations/20240115_add_email_index/migration.sql
--- Prisma cannot generate CONCURRENTLY, so we write it manually
-CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_users_email ON users (email);
+-- Prisma cannot generate CONCURRENTLY, so we write it manually.
+-- Keep it the only statement in the file. No IF NOT EXISTS: it would skip
+-- an INVALID index left by a failed build.
+CREATE INDEX CONCURRENTLY idx_users_email ON users (email);
 ```
 
 ## Drizzle (TypeScript/Node.js)
@@ -448,12 +499,19 @@ migrate -path migrations -database "$DATABASE_URL" force VERSION
 ```sql
 -- migrations/000003_add_user_avatar.up.sql
 ALTER TABLE users ADD COLUMN avatar_url TEXT;
-CREATE INDEX CONCURRENTLY idx_users_avatar ON users (avatar_url) WHERE avatar_url IS NOT NULL;
 
 -- migrations/000003_add_user_avatar.down.sql
-DROP INDEX IF EXISTS idx_users_avatar;
 ALTER TABLE users DROP COLUMN IF EXISTS avatar_url;
+
+-- migrations/000004_index_user_avatar.up.sql  (only this statement)
+CREATE INDEX CONCURRENTLY idx_users_avatar ON users (avatar_url) WHERE avatar_url IS NOT NULL;
+
+-- migrations/000004_index_user_avatar.down.sql  (only this statement)
+DROP INDEX CONCURRENTLY IF EXISTS idx_users_avatar;
 ```
+
+The postgres driver runs a multi-statement file in one transaction, so
+`CONCURRENTLY` statements need a file of their own.
 
 ## Zero-Downtime Migration Strategy
 
@@ -496,7 +554,7 @@ Later: Separate migration drops status after all contract gates pass
 |-------------|-------------|-----------------|
 | Manual SQL in production | No audit trail, unrepeatable | Always use migration files |
 | Editing deployed migrations | Causes drift between environments | Create new migration instead |
-| Adding NOT NULL column without default to populated table | Fails because existing rows would contain NULL | Add nullable, backfill, then set NOT NULL |
+| Adding NOT NULL column without default to populated table | Fails because existing rows would contain NULL | Add nullable, backfill, then `CHECK (col IS NOT NULL) NOT VALID` + `VALIDATE`, then set NOT NULL |
 | Inline index on large table | Blocks writes during build | CREATE INDEX CONCURRENTLY |
 | Schema + data in one migration | Hard to rollback, long transactions | Separate migrations |
 | Dropping column before removing code | Application errors on missing column | Remove code first, drop column next deploy |

@@ -60,7 +60,7 @@ This skill produces:
 
 | Scenario | API |
 | ------------------------------ | -------------------------------- |
-| Drag with physics on release | `drag` + `dragTransition: springs.release` |
+| Drag with physics on release | `drag` + `dragTransition` (`bounceStiffness`/`bounceDamping`) |
 | Ordered drag-to-reorder list | `Reorder.Group` + `Reorder.Item` |
 | Dismiss on drag offset | `drag="y"` + `onDragEnd` offset check |
 | Swipe left/right | `drag="x"` + `onDragEnd` offset check |
@@ -128,7 +128,11 @@ import { springs, motionTokens } from "@/lib/motion-tokens"
     scale: motionTokens.scale.pop,
     boxShadow: "0 16px 40px rgba(0,0,0,0.2)",
   }}
-  dragTransition={springs.release}
+  // dragTransition tunes the post-drag inertia; its bounce uses bounceStiffness/bounceDamping
+  dragTransition={{
+    bounceStiffness: springs.release.stiffness,
+    bounceDamping: springs.release.damping,
+  }}
 />
 ```
 
@@ -203,7 +207,7 @@ const VELOCITY_THRESHOLD = 300
 import { useRef } from "react"
 
 export function useLongPress(callback: () => void, ms = 600) {
-  const timerRef = useRef<ReturnType<typeof setTimeout>>()
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   return {
     onPointerDown:  () => { timerRef.current = setTimeout(callback, ms) },
     onPointerUp:    () => clearTimeout(timerRef.current),
@@ -262,7 +266,7 @@ export function Counter({ to }: { to: number }) {
         if (nodeRef.current) nodeRef.current.textContent = Math.round(v).toString()
       },
     })
-    return controls.stop   // Rule 7: cleanup
+    return () => controls.stop()   // Rule 7: cleanup
   }, [to])
 
   return <span ref={nodeRef} />

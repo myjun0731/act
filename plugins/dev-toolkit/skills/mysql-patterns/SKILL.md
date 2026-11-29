@@ -314,11 +314,11 @@ permission checks, or idempotency-key reads to a replica immediately after a
 write.
 
 ```sql
--- MySQL legacy terminology, still common in existing fleets
-SHOW SLAVE STATUS\G;
-
--- Newer terminology where supported
+-- MySQL 8.0.22+ and current MariaDB
 SHOW REPLICA STATUS\G;
+
+-- Legacy: MySQL before 8.4 and MariaDB; removed in MySQL 8.4 (syntax error there)
+SHOW SLAVE STATUS\G;
 ```
 
 Check the engine/version before standardizing on one command. Monitor replica

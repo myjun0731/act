@@ -121,7 +121,7 @@ Coverage targets:
 ```bash
 # Dependency vulnerabilities
 pip-audit
-safety check --full-report
+safety scan  # Safety 3.x (replaces deprecated `safety check`); needs `safety auth login` or --key
 
 # Django security checks
 python manage.py check --deploy
@@ -175,7 +175,8 @@ django-admin debugsqlshell  # If django-debug-sqlshell installed
 python manage.py shell << EOF
 from django.db import connection
 with connection.cursor() as cursor:
-    cursor.execute("SELECT table_name, index_name FROM information_schema.statistics WHERE table_schema = 'public'")
+    # PostgreSQL: index metadata is in pg_indexes (information_schema.statistics is MySQL-only)
+    cursor.execute("SELECT tablename, indexname FROM pg_indexes WHERE schemaname = 'public'")
     print(cursor.fetchall())
 EOF
 ```
@@ -315,7 +316,7 @@ Phase 4: Tests + Coverage
 
 Phase 5: Security Scan
   ✗ pip-audit: 2 vulnerabilities found (fix required)
-  ✓ safety check: No issues
+  ✓ safety scan: No issues
   ✓ bandit: No security issues
   ✓ No secrets detected
   ✓ DEBUG = False
@@ -403,6 +404,8 @@ jobs:
         image: postgres:14
         env:
           POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -426,7 +429,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          pip install ruff black mypy pytest pytest-django pytest-cov bandit safety pip-audit
+          pip install ruff black isort mypy pytest pytest-django pytest-cov bandit safety pip-audit
 
       - name: Code quality checks
         run: |
@@ -438,7 +441,7 @@ jobs:
       - name: Security scan
         run: |
           bandit -r . -f json -o bandit-report.json
-          safety check --full-report
+          safety scan --key ${{ secrets.SAFETY_API_KEY }}
           pip-audit
 
       - name: Run tests

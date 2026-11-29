@@ -269,14 +269,17 @@ var (
 
 // Wrap errors with context — never lose the original
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*User, error) {
-    user, err := r.db.QueryRow(ctx, "SELECT * FROM users WHERE id = $1", id)
+    // r.db is *sql.DB; the error comes from Scan (with pgx, use pgx.ErrNoRows)
+    var user User
+    err := r.db.QueryRowContext(ctx, "SELECT id, email FROM users WHERE id = $1", id).
+        Scan(&user.ID, &user.Email)
     if errors.Is(err, sql.ErrNoRows) {
         return nil, fmt.Errorf("user %s: %w", id, ErrNotFound)
     }
     if err != nil {
         return nil, fmt.Errorf("querying user %s: %w", id, err)
     }
-    return user, nil
+    return &user, nil
 }
 
 // At the handler level, unwrap to determine response
@@ -337,8 +340,13 @@ async function withRetry<T>(
   throw lastError
 }
 
-// Usage: retry transient network errors, not 4xx
-const data = await withRetry(() => fetch('/api/data').then(r => r.json()), {
+// Usage: retry transient network errors and 5xx, not 4xx.
+// fetch() rejects only on network errors, so turn HTTP error statuses into AppError.
+const data = await withRetry(async () => {
+  const res = await fetch('/api/data')
+  if (!res.ok) throw new AppError(`HTTP ${res.status}`, 'HTTP_ERROR', res.status)
+  return res.json()
+}, {
   maxAttempts: 3,
   retryIf: (error) => !(error instanceof AppError && error.statusCode < 500),
 })

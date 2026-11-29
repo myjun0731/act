@@ -59,10 +59,10 @@ CREATE TABLE user_events (
     event_type String,
     timestamp DateTime,
     properties String
-) ENGINE = ReplacingMergeTree()
+) ENGINE = ReplacingMergeTree()  -- or ReplacingMergeTree(version_col) to keep the latest row
 PARTITION BY toYYYYMM(timestamp)
-ORDER BY (user_id, event_id, timestamp)
-PRIMARY KEY (user_id, event_id);
+-- Dedup keys on the full ORDER BY (and only within a partition), so keep timestamp out of it
+ORDER BY (user_id, event_id);
 ```
 
 ### AggregatingMergeTree (Pre-aggregation)
@@ -73,7 +73,7 @@ CREATE TABLE market_stats_hourly (
     hour DateTime,
     market_id String,
     total_volume AggregateFunction(sum, UInt64),
-    total_trades AggregateFunction(count, UInt32),
+    total_trades AggregateFunction(count),  -- must match countState() exactly
     unique_users AggregateFunction(uniq, String)
 ) ENGINE = AggregatingMergeTree()
 PARTITION BY toYYYYMM(hour)
@@ -167,7 +167,10 @@ import { createClient } from '@clickhouse/client'
 const clickhouse = createClient({
   url: process.env.CLICKHOUSE_URL ?? 'http://localhost:8123',
   username: process.env.CLICKHOUSE_USER,
-  password: process.env.CLICKHOUSE_PASSWORD
+  password: process.env.CLICKHOUSE_PASSWORD,
+  // Needed for ISO-8601 strings (toISOString()) and JS Date objects in DateTime columns;
+  // the default 'basic' parser rejects the "T...Z" form with milliseconds.
+  clickhouse_settings: { date_time_input_format: 'best_effort' }
 })
 
 // PASS: Batch insert (efficient)
@@ -228,7 +231,7 @@ TO market_stats_hourly
 AS SELECT
     toStartOfHour(timestamp) AS hour,
     market_id,
-    sumState(amount) AS total_volume,
+    sumState(toUInt64(amount)) AS total_volume,  -- state type must match AggregateFunction(sum, UInt64)
     countState() AS total_trades,
     uniqState(user_id) AS unique_users
 FROM trades
@@ -307,12 +310,20 @@ SELECT
     countIf(days_since_signup = 30) AS day_30
 FROM (
     SELECT
-        user_id,
-        min(toDate(timestamp)) AS signup_date,
-        toDate(timestamp) AS activity_date,
-        dateDiff('day', signup_date, activity_date) AS days_since_signup
-    FROM events
-    GROUP BY user_id, activity_date
+        a.user_id,
+        s.signup_date,
+        a.activity_date,
+        dateDiff('day', s.signup_date, a.activity_date) AS days_since_signup
+    FROM (
+        SELECT DISTINCT user_id, toDate(timestamp) AS activity_date
+        FROM events
+    ) AS a
+    INNER JOIN (
+        -- signup must be computed per user, not per (user, day)
+        SELECT user_id, min(toDate(timestamp)) AS signup_date
+        FROM events
+        GROUP BY user_id
+    ) AS s ON a.user_id = s.user_id
 )
 GROUP BY signup_date
 ORDER BY signup_date DESC;
@@ -393,7 +404,9 @@ import { Client } from 'pg'
 
 const pgClient = new Client({ connectionString: process.env.DATABASE_URL })
 
-pgClient.query('LISTEN market_updates')
+await pgClient.connect()
+await pgClient.query('LISTEN market_updates')
+// Note: NOTIFY is not durable -- events sent while disconnected are lost.
 
 pgClient.on('notification', async (msg) => {
   const update = JSON.parse(msg.payload)
@@ -422,7 +435,7 @@ pgClient.on('notification', async (msg) => {
 
 ### 2. Ordering Key
 - Put most frequently filtered columns first
-- Consider cardinality (high cardinality first)
+- Order key columns by ascending cardinality (low cardinality first), subject to which columns you filter on most
 - Order impacts compression
 
 ### 3. Data Types

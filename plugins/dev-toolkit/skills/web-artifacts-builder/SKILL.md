@@ -13,7 +13,7 @@ To build powerful frontend claude.ai artifacts, follow these steps:
 4. Display artifact to user
 5. (Optional) Test the artifact
 
-**Stack**: React 18 + TypeScript + Vite + Parcel (bundling) + Tailwind CSS + shadcn/ui
+**Stack**: React 19 (current create-vite react-ts template) + TypeScript + Vite + Parcel (bundling) + Tailwind CSS + shadcn/ui
 
 ## Design & Style Guidelines
 

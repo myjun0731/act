@@ -251,8 +251,10 @@ Every interactive element must be reachable and operable by keyboard alone.
 ```tsx
 export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (value: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0); // visually focused option
+  const [selectedIndex, setSelectedIndex] = useState(0); // committed selection
   const listId = useId();
+  const optionId = (index: number) => `${listId}-${index}`;
 
   if (!options.length) return null;
 
@@ -269,7 +271,10 @@ export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (
       case 'Enter':
       case ' ':
         e.preventDefault();
-        if (isOpen) onSelect(options[activeIndex]);
+        if (isOpen) {
+          setSelectedIndex(activeIndex);
+          onSelect(options[activeIndex]);
+        }
         setIsOpen(prev => !prev);
         break;
       case 'Escape':
@@ -284,19 +289,24 @@ export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (
       aria-expanded={isOpen}
       aria-haspopup="listbox"
       aria-controls={listId}
+      // DOM focus stays on the combobox; screen readers follow the active option
+      aria-activedescendant={isOpen ? optionId(activeIndex) : undefined}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onClick={() => setIsOpen(prev => !prev)}
     >
-      <span>{options[activeIndex]}</span>
+      <span>{options[selectedIndex]}</span>
       {isOpen && (
         <ul id={listId} role="listbox">
           {options.map((option, index) => (
             <li
               key={option}
+              id={optionId(index)}
               role="option"
-              aria-selected={index === activeIndex}
+              aria-selected={index === selectedIndex}
               onClick={() => {
+                setSelectedIndex(index);
+                setActiveIndex(index);
                 onSelect(option);
                 setIsOpen(false);
               }}

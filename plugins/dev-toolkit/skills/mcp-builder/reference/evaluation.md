@@ -428,35 +428,32 @@ The evaluation script (`scripts/evaluation.py`) supports three transport types:
 For locally-run MCP servers (script launches the server automatically):
 
 ```bash
-python scripts/evaluation.py \
+python scripts/evaluation.py evaluation.xml \
   -t stdio \
   -c python \
-  -a my_mcp_server.py \
-  evaluation.xml
+  -a my_mcp_server.py
 ```
 
 With environment variables:
 ```bash
-python scripts/evaluation.py \
+python scripts/evaluation.py evaluation.xml \
   -t stdio \
   -c python \
   -a my_mcp_server.py \
-  -e API_KEY=abc123 \
-  -e DEBUG=true \
-  evaluation.xml
+  -e API_KEY=abc123 DEBUG=true
 ```
+
+Put the eval file first (or after `--`): `-a`, `-e` and `-H` take one or more values, so a trailing file name is swallowed by them. Give several values as one list after a single flag; repeating the flag keeps only the last list.
 
 ### 2. Server-Sent Events (SSE)
 
 For SSE-based MCP servers (you must start the server first):
 
 ```bash
-python scripts/evaluation.py \
+python scripts/evaluation.py evaluation.xml \
   -t sse \
   -u https://example.com/mcp \
-  -H "Authorization: Bearer token123" \
-  -H "X-Custom-Header: value" \
-  evaluation.xml
+  -H "Authorization: Bearer token123" "X-Custom-Header: value"
 ```
 
 ### 3. HTTP (Streamable HTTP)
@@ -464,11 +461,10 @@ python scripts/evaluation.py \
 For HTTP-based MCP servers (you must start the server first):
 
 ```bash
-python scripts/evaluation.py \
+python scripts/evaluation.py evaluation.xml \
   -t http \
   -u https://example.com/mcp \
-  -H "Authorization: Bearer token123" \
-  evaluation.xml
+  -H "Authorization: Bearer token123"
 ```
 
 ## Command-Line Options
@@ -519,12 +515,11 @@ The evaluation script generates a detailed report including:
 ### Save Report to File
 
 ```bash
-python scripts/evaluation.py \
+python scripts/evaluation.py evaluation.xml \
   -t stdio \
   -c python \
   -a my_server.py \
-  -o evaluation_report.md \
-  evaluation.xml
+  -o evaluation_report.md
 ```
 
 ## Complete Example Workflow
@@ -560,13 +555,12 @@ export ANTHROPIC_API_KEY=your_api_key
 3. **Run evaluation**:
 
 ```bash
-python scripts/evaluation.py \
+python scripts/evaluation.py my_evaluation.xml \
   -t stdio \
   -c python \
   -a github_mcp_server.py \
   -e GITHUB_TOKEN=ghp_xxx \
-  -o github_eval_report.md \
-  my_evaluation.xml
+  -o github_eval_report.md
 ```
 
 4. **Review the report** in `github_eval_report.md` to:

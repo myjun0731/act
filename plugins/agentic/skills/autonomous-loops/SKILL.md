@@ -53,18 +53,25 @@ The `claude -p` flag runs Claude Code non-interactively with a prompt, exits whe
 
 set -e
 
+# In a Manual-mode `claude -p` run, any call that needs approval (Edit/Write,
+# most Bash) is denied, so a step without permission flags can only read.
+WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
+
 # Step 1: Implement the feature
-claude -p "Read the spec in docs/auth-spec.md. Implement OAuth2 login in src/auth/. Write tests first (TDD). Do NOT create any new documentation files."
+claude -p "Read the spec in docs/auth-spec.md. Implement OAuth2 login in src/auth/. Write tests first (TDD). Do NOT create any new documentation files." "${WRITE[@]}"
 
 # Step 2: De-sloppify (cleanup pass)
-claude -p "Review all files changed by the previous commit. Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup."
+claude -p "Review all files changed by the previous commit. Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup." "${WRITE[@]}"
 
 # Step 3: Verify
-claude -p "Run the full build, lint, type check, and test suite. Fix any failures. Do not add new features."
+claude -p "Run the full build, lint, type check, and test suite. Fix any failures. Do not add new features." "${WRITE[@]}"
 
 # Step 4: Commit
-claude -p "Create a conventional commit for all staged changes. Use 'feat: add OAuth2 login flow' as the message."
+claude -p "Create a conventional commit for all staged changes. Use 'feat: add OAuth2 login flow' as the message." \
+  --allowedTools "Bash(git status *),Bash(git diff *),Bash(git commit *)"
 ```
+
+Adjust the `Bash(...)` rules to your toolchain, or use `--permission-mode auto` to let the classifier review each action. A denied call does not fail the run, so `set -e` will not catch a step that was silently blocked.
 
 ### Key Design Principles
 
@@ -81,7 +88,7 @@ claude -p "Create a conventional commit for all staged changes. Use 'feat: add O
 claude -p --model opus "Analyze the codebase architecture and write a plan for adding caching..."
 
 # Implement with Sonnet (fast, capable)
-claude -p "Implement the caching layer according to the plan in docs/caching-plan.md..."
+claude -p --permission-mode acceptEdits "Implement the caching layer according to the plan in docs/caching-plan.md..."
 
 # Review with Opus (thorough)
 claude -p --model opus "Review all changes for security issues, race conditions, and edge cases..."
@@ -147,7 +154,7 @@ Parse the following arguments from $ARGUMENTS:
 PHASE 1: Read and deeply understand the specification.
 PHASE 2: List output_dir, find highest iteration number. Start at N+1.
 PHASE 3: Plan creative directions — each agent gets a DIFFERENT theme/approach.
-PHASE 4: Deploy sub-agents in parallel (Task tool). Each receives:
+PHASE 4: Deploy sub-agents in parallel (Agent tool). Each receives:
   - Full spec text
   - Current directory snapshot
   - Their assigned iteration number
@@ -157,8 +164,8 @@ PHASE 5 (infinite mode): Loop in waves of 3-5 until context is low.
 
 **Invoke:**
 ```bash
-/project:infinite specs/component-spec.md src/ 5
-/project:infinite specs/component-spec.md src/ infinite
+/infinite specs/component-spec.md src/ 5
+/infinite specs/component-spec.md src/ infinite
 ```
 
 ### Batching Strategy
@@ -305,8 +312,11 @@ Adding "don't test type systems" or "don't add unnecessary checks" to the Implem
 Instead of constraining the Implementer, let it be thorough. Then add a focused cleanup agent:
 
 ```bash
+# Writing steps need permission flags (see Section 1), or every edit is denied.
+WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
+
 # Step 1: Implement (let it be thorough)
-claude -p "Implement the feature with full TDD. Be thorough with tests."
+claude -p "Implement the feature with full TDD. Be thorough with tests." "${WRITE[@]}"
 
 # Step 2: De-sloppify (separate context, focused cleanup)
 claude -p "Review all changes in the working tree. Remove:
@@ -316,7 +326,7 @@ claude -p "Review all changes in the working tree. Remove:
 - Console.log statements
 - Commented-out code
 
-Keep all business logic tests. Run the test suite after cleanup to ensure nothing breaks."
+Keep all business logic tests. Run the test suite after cleanup to ensure nothing breaks." "${WRITE[@]}"
 ```
 
 ### In a Loop Context
@@ -324,16 +334,16 @@ Keep all business logic tests. Run the test suite after cleanup to ensure nothin
 ```bash
 for feature in "${features[@]}"; do
   # Implement
-  claude -p "Implement $feature with TDD."
+  claude -p "Implement $feature with TDD." "${WRITE[@]}"
 
   # De-sloppify
-  claude -p "Cleanup pass: review changes, remove test/code slop, run tests."
+  claude -p "Cleanup pass: review changes, remove test/code slop, run tests." "${WRITE[@]}"
 
   # Verify
-  claude -p "Run build + lint + tests. Fix any failures."
+  claude -p "Run build + lint + tests. Fix any failures." "${WRITE[@]}"
 
   # Commit
-  claude -p "Commit with message: feat: add $feature"
+  claude -p "Commit with message: feat: add $feature" --allowedTools "Bash(git add *),Bash(git commit *)"
 done
 ```
 

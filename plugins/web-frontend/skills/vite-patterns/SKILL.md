@@ -23,8 +23,8 @@ Build tool and dev server patterns for Vite 8+ projects. Covers configuration, e
 ## How It Works
 
 - **Dev mode** serves source files as native ESM — no bundling. Transforms happen on-demand per module request, which is why cold starts are fast and HMR is precise.
-- **Build mode** uses Rolldown (v7+) or Rollup (v5–v6) to bundle the app for production with tree-shaking, code-splitting, and Oxc-based minification.
-- **Dependency pre-bundling** converts CJS/UMD deps to ESM once via esbuild and caches the result under `node_modules/.vite`, so subsequent starts skip the work.
+- **Build mode** uses Rolldown (v8+) or Rollup (≤v7) to bundle the app for production with tree-shaking, code-splitting, and Oxc-based minification.
+- **Dependency pre-bundling** converts CJS/UMD deps to ESM once via Rolldown (v8+; esbuild in ≤v7) and caches the result under `node_modules/.vite`, so subsequent starts skip the work.
 - **Plugins** share a unified interface across dev and build — the same plugin object works for both the dev server's on-demand transforms and the production pipeline.
 - **Environment variables** are statically inlined at build time. `VITE_`-prefixed vars become public constants in the bundle; everything unprefixed is invisible to client code.
 
@@ -234,15 +234,18 @@ For WebSocket proxying, add `ws: true` to the route config.
 
 #### Manual Chunks
 
+Vite 8 no longer supports the object form of `output.manualChunks`, and the function form is deprecated. Use Rolldown's `codeSplitting` groups:
+
 ```typescript
 // vite.config.ts — build.rolldownOptions
 build: {
   rolldownOptions: {
     output: {
-      // Object form: group specific packages
-      manualChunks: {
-        'react-vendor': ['react', 'react-dom'],
-        'ui-vendor': ['@radix-ui/react-dialog', '@radix-ui/react-popover'],
+      codeSplitting: {
+        groups: [
+          { name: 'react-vendor', test: /node_modules[\\/](react|react-dom)[\\/]/ },
+          { name: 'ui-vendor', test: /node_modules[\\/]@radix-ui[\\/]/ },
+        ],
       },
     },
   },
@@ -250,7 +253,7 @@ build: {
 ```
 
 ```typescript
-// Function form: split by heuristic
+// Deprecated function form (still accepted in Vite 8, emits a warning) — migrate to codeSplitting
 manualChunks(id) {
   if (id.includes('node_modules/react')) return 'react-vendor'
   if (id.includes('node_modules')) return 'vendor'
@@ -439,7 +442,7 @@ import.meta.hot.data.count = 0                 // CORRECT
 | `server.host: true` | Docker, containers, remote access |
 | `server.warmup.clientFiles` | Pre-transform hot-path routes |
 | `build.lib` + `external` | Publishing npm packages |
-| `manualChunks` (object) | Vendor bundle splitting |
+| `output.codeSplitting.groups` | Vendor bundle splitting |
 | `vite --profile` | Debug slow dev server |
 | `vite build && vite preview` | Smoke-test prod bundle locally (NOT a prod server) |
 

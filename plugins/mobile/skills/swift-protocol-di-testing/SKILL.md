@@ -73,6 +73,13 @@ public struct DefaultFileAccessor: FileAccessorProviding {
 ### 3. Create Mock Implementations for Testing
 
 ```swift
+public struct MockFileSystemProvider: FileSystemProviding {
+    public let containerURL: URL?
+    public init(containerURL: URL?) { self.containerURL = containerURL }
+
+    public func containerURL(for purpose: Purpose) -> URL? { containerURL }
+}
+
 public final class MockFileAccessor: FileAccessorProviding, @unchecked Sendable {
     public var files: [URL: Data] = [:]
     public var readError: Error?
@@ -116,13 +123,17 @@ public actor SyncManager {
         self.fileAccessor = fileAccessor
     }
 
-    public func sync() async throws {
+    public func loadData() throws -> Data {
         guard let containerURL = fileSystem.containerURL(for: .sync) else {
             throw SyncError.containerNotAvailable
         }
-        let data = try fileAccessor.read(
+        return try fileAccessor.read(
             from: containerURL.appendingPathComponent("data.json")
         )
+    }
+
+    public func sync() async throws {
+        let data = try loadData()
         // Process data...
     }
 }
@@ -145,13 +156,18 @@ func testMissingContainer() async {
 
 @Test("Sync manager reads data correctly")
 func testReadData() async throws {
+    let containerURL = URL(fileURLWithPath: "/tmp/container")
+    let testData = Data("{}".utf8)
     let mockFileAccessor = MockFileAccessor()
-    mockFileAccessor.files[testURL] = testData
+    mockFileAccessor.files[containerURL.appendingPathComponent("data.json")] = testData
 
-    let manager = SyncManager(fileAccessor: mockFileAccessor)
+    let manager = SyncManager(
+        fileSystem: MockFileSystemProvider(containerURL: containerURL),
+        fileAccessor: mockFileAccessor
+    )
     let result = try await manager.loadData()
 
-    #expect(result == expectedData)
+    #expect(result == testData)
 }
 
 @Test("Sync manager handles read errors gracefully")
@@ -159,9 +175,13 @@ func testReadError() async {
     let mockFileAccessor = MockFileAccessor()
     mockFileAccessor.readError = CocoaError(.fileReadCorruptFile)
 
-    let manager = SyncManager(fileAccessor: mockFileAccessor)
+    let manager = SyncManager(
+        fileSystem: MockFileSystemProvider(containerURL: URL(fileURLWithPath: "/tmp/container")),
+        fileAccessor: mockFileAccessor
+    )
 
-    await #expect(throws: SyncError.self) {
+    // sync() does not map read errors, so the CocoaError propagates unchanged
+    await #expect(throws: CocoaError.self) {
         try await manager.sync()
     }
 }

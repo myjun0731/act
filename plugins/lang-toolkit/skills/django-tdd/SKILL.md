@@ -216,6 +216,7 @@ class ProductFactory(factory.django.DjangoModelFactory):
 import pytest
 from tests.factories import ProductFactory, UserFactory
 
+@pytest.mark.django_db
 def test_product_creation():
     """Test product creation using factory."""
     product = ProductFactory(price=100.00, stock=50)
@@ -223,12 +224,14 @@ def test_product_creation():
     assert product.stock == 50
     assert product.is_active is True
 
+@pytest.mark.django_db
 def test_product_with_tags():
     """Test product with tags."""
     tags = [TagFactory(name='electronics'), TagFactory(name='new')]
     product = ProductFactory(tags=tags)
     assert product.tags.count() == 2
 
+@pytest.mark.django_db
 def test_multiple_products():
     """Test creating multiple products."""
     products = ProductFactory.create_batch(10)
@@ -503,9 +506,9 @@ class TestProductAPI:
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data['name'] == 'Test Product'
 
-    def test_update_product(self, authenticated_api_client, db):
+    def test_update_product(self, authenticated_api_client, user, db):
         """Test updating a product."""
-        product = ProductFactory(created_by=authenticated_api_client.user)
+        product = ProductFactory(created_by=user)
 
         url = reverse('api:product-detail', kwargs={'pk': product.id})
         data = {'name': 'Updated Product'}
@@ -515,9 +518,9 @@ class TestProductAPI:
         assert response.status_code == status.HTTP_200_OK
         assert response.data['name'] == 'Updated Product'
 
-    def test_delete_product(self, authenticated_api_client, db):
+    def test_delete_product(self, authenticated_api_client, user, db):
         """Test deleting a product."""
-        product = ProductFactory(created_by=authenticated_api_client.user)
+        product = ProductFactory(created_by=user)
 
         url = reverse('api:product-detail', kwargs={'pk': product.id})
         response = authenticated_api_client.delete(url)

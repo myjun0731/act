@@ -55,7 +55,9 @@ import { keccak256, toBytes } from 'viem';
 const hash = keccak256(toBytes('hello'));
 ```
 
-### web3.js
+### web3.js (legacy)
+
+ChainSafe sunset and archived web3.js in March 2025. Keep this only for existing code; use ethers v6 or viem for new code.
 
 ```javascript
 const hash = web3.utils.keccak256('hello');
@@ -68,7 +70,7 @@ const packed = web3.utils.soliditySha3(
 ### Common patterns
 
 ```typescript
-import { id, keccak256, AbiCoder } from 'ethers';
+import { id, keccak256, toUtf8Bytes, AbiCoder } from 'ethers';
 
 const selector = id('transfer(address,uint256)').slice(0, 10);
 const typeHash = keccak256(toUtf8Bytes('Transfer(address from,address to,uint256 value)'));
@@ -100,4 +102,4 @@ grep -rn "keccak256" --include="*.ts" --include="*.js" . | grep -v node_modules
 
 ## Rule
 
-For Ethereum contexts, never use `crypto.createHash('sha3-256')`. Use Keccak-aware helpers from `ethers`, `viem`, `web3`, or another explicit Keccak implementation.
+For Ethereum contexts, never use `crypto.createHash('sha3-256')`. Use Keccak-aware helpers from `ethers`, `viem`, legacy `web3`, or another explicit Keccak implementation.

@@ -415,7 +415,7 @@ public:
     void record(double value) { reading_ = value; }
 
 private:
-    const std::string id_;  // Con.4: never changes after construction
+    std::string id_;  // never changes after construction; not `const` (C.12) - immutability via const accessor
     double reading_{0.0};
 };
 

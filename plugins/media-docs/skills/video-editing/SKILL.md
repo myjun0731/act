@@ -98,7 +98,8 @@ ffmpeg -i raw.mp4 -ss 00:12:30 -to 00:15:45 -c copy segment_01.mp4
 #!/bin/bash
 # cuts.txt: start,end,label
 while IFS=, read -r start end label; do
-  ffmpeg -i raw.mp4 -ss "$start" -to "$end" -c copy "segments/${label}.mp4"
+  # -nostdin: otherwise ffmpeg reads stdin and swallows the rest of cuts.txt
+  ffmpeg -nostdin -i raw.mp4 -ss "$start" -to "$end" -c copy "segments/${label}.mp4"
 done < cuts.txt
 ```
 
@@ -143,7 +144,8 @@ Remotion turns editing problems into composable code. Use it for things that tra
 ### Basic Remotion composition
 
 ```tsx
-import { AbsoluteFill, Sequence, Video, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Sequence, staticFile, useCurrentFrame } from "remotion";
+import { Video } from "@remotion/media";
 
 export const VlogComposition: React.FC = () => {
   const frame = useCurrentFrame();
@@ -152,7 +154,7 @@ export const VlogComposition: React.FC = () => {
     <AbsoluteFill>
       {/* Main footage */}
       <Sequence from={0} durationInFrames={300}>
-        <Video src="/segments/intro.mp4" />
+        <Video src={staticFile("segments/intro.mp4")} />
       </Sequence>
 
       {/* Title overlay */}
@@ -173,7 +175,7 @@ export const VlogComposition: React.FC = () => {
 
       {/* Next segment */}
       <Sequence from={300} durationInFrames={450}>
-        <Video src="/segments/demo.mp4" />
+        <Video src={staticFile("segments/demo.mp4")} />
       </Sequence>
     </AbsoluteFill>
   );
@@ -206,7 +208,7 @@ resp = requests.post(
     },
     json={
         "text": "Your narration text here",
-        "model_id": "eleven_turbo_v2_5",
+        "model_id": "eleven_flash_v2_5",
         "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
     }
 )
@@ -227,7 +229,7 @@ Use for insert shots, thumbnails, or b-roll that doesn't exist:
 ```
 generate(app_id: "fal-ai/nano-banana-pro", input_data: {
   "prompt": "professional thumbnail for tech vlog, dark background, code on screen",
-  "image_size": "landscape_16_9"
+  "aspect_ratio": "16:9"
 })
 ```
 
@@ -235,7 +237,7 @@ generate(app_id: "fal-ai/nano-banana-pro", input_data: {
 
 If VideoDB is configured:
 ```python
-voiceover = coll.generate_voice(text="Narration here", voice="alloy")
+voiceover = coll.generate_voice(text="Narration here", voice_name="Default")
 music = coll.generate_music(prompt="lo-fi background for coding vlog", duration=120)
 sfx = coll.generate_sound_effect(prompt="subtle whoosh transition")
 ```

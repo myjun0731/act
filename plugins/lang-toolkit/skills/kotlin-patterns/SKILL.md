@@ -362,7 +362,7 @@ fun searchUsers(query: Flow<String>): Flow<List<User>> =
 // Good: Respect cancellation
 suspend fun processItems(items: List<Item>) {
     items.forEach { item ->
-        ensureActive() // Check cancellation before expensive work
+        currentCoroutineContext().ensureActive() // Check cancellation before expensive work
         processItem(item)
     }
 }
@@ -538,6 +538,8 @@ plugins {
     kotlin("plugin.serialization") version "2.3.10"
     id("io.ktor.plugin") version "3.4.0"
     id("org.jetbrains.kotlinx.kover") version "0.9.7"
+    // detekt 1.23.8 (latest stable) is built for Kotlin 2.0.21; for Kotlin 2.2+/2.3 use the 2.x line
+    // (plugin id "dev.detekt", alpha at time of writing) - see https://detekt.dev/docs/introduction/compatibility
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
 }
 
@@ -603,7 +605,7 @@ suspend fun createUser(request: CreateUserRequest): Result<User> = runCatching {
     )
     userRepository.save(user)
     user
-}
+}.onFailure { if (it is CancellationException) throw it } // runCatching also catches cancellation
 
 // Good: Chain results
 val displayName = createUser(request)

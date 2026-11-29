@@ -55,12 +55,15 @@ services:
       - "80:80/tcp"          # Web admin
     environment:
       TZ: "America/New_York"
-      WEBPASSWORD: "${PIHOLE_WEBPASSWORD}"   # set via .env file or secret
-      PIHOLE_DNS_: "1.1.1.1;1.0.0.1"
-      DNSMASQ_LISTENING: "all"
+      # Pi-hole v6 is configured with FTLCONF_* variables (v5 names such as
+      # WEBPASSWORD / PIHOLE_DNS_ / DNSMASQ_LISTENING are not used)
+      FTLCONF_webserver_api_password: "${PIHOLE_WEBPASSWORD}"   # set via .env file or secret
+      FTLCONF_dns_upstreams: "1.1.1.1;1.0.0.1"
+      FTLCONF_dns_listeningMode: "ALL"
     volumes:
       - "./etc-pihole:/etc/pihole"
-      - "./etc-dnsmasq.d:/etc/dnsmasq.d"
+      # ./etc-dnsmasq.d:/etc/dnsmasq.d is only needed for custom dnsmasq files
+      # or the first start after a v5 -> v6 migration
     restart: unless-stopped
     cap_add:
       - NET_ADMIN              # only needed if Pi-hole will serve DHCP
@@ -80,13 +83,11 @@ Access web admin at: `http://<pi-ip>/admin`
 Pi-hole requires a static IP before installing.
 
 ```bash
-# Step 1: Assign a static IP (edit /etc/dhcpcd.conf on Pi OS)
-sudo nano /etc/dhcpcd.conf
-# Add at the bottom:
-interface eth0
-static ip_address=192.168.3.2/24
-static routers=192.168.3.1
-static domain_name_servers=192.168.3.1
+# Step 1: Assign a static IP (or use a DHCP reservation on the router).
+# Raspberry Pi OS Bookworm and later use NetworkManager, not /etc/dhcpcd.conf.
+nmcli con show --active          # find the connection name, e.g. "Wired connection 1"
+sudo nmcli con mod "Wired connection 1" ipv4.method manual   ipv4.addresses 192.168.3.2/24 ipv4.gateway 192.168.3.1 ipv4.dns 192.168.3.1
+sudo nmcli con up "Wired connection 1"   # run from a console: SSH drops if the IP changes
 
 # Step 2: Download and inspect the installer before running it.
 # Prefer the package or installer path documented by Pi-hole for your OS/version.
@@ -131,7 +132,7 @@ bash pi-hole-install.sh
 ## Blocklist Management
 
 ```
-# Pi-hole admin → Adlists → Add new adlist
+# Pi-hole admin → Lists → Add a new subscribed list
 
 # Recommended blocklists:
   https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
@@ -147,7 +148,7 @@ bash pi-hole-install.sh
   Tools → Update Gravity  (downloads and compiles all blocklists)
 
 # If a site is blocked that should not be (false positive):
-  Pi-hole admin → Whitelist → Add domain
+  Pi-hole admin → Domains → add as Allow (or: pihole allow <domain>)
   Example: api.my-legitimate-service.com
 
 # Check what is being blocked in real time:
@@ -158,35 +159,34 @@ bash pi-hole-install.sh
 
 DNS-over-HTTPS encrypts your DNS queries so your ISP cannot see what sites you resolve.
 
+> **cloudflared note:** older guides use `cloudflared proxy-dns`. Cloudflare removed
+> `proxy-dns` from cloudflared releases from February 2, 2026, so use dnscrypt-proxy
+> (below) for new installs.
+
 ```bash
-# Install cloudflared (Cloudflare's DoH proxy).
-# Prefer Cloudflare's package repository for automatic signed package verification.
-# If you download a binary directly, pin a release version and verify its checksum.
-CLOUDFLARED_VERSION="<pinned-version>"
-curl -LO "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-arm64"
-# Verify the checksum/signature from Cloudflare's release notes before installing.
-sudo mv cloudflared-linux-arm64 /usr/local/bin/cloudflared
-sudo chmod +x /usr/local/bin/cloudflared
+# Install dnscrypt-proxy (packaged on Debian 13 / Ubuntu 25+; otherwise see its wiki)
+sudo apt update
+sudo apt install dnscrypt-proxy
 
-# Create cloudflared config
-sudo mkdir -p /etc/cloudflared
-sudo tee /etc/cloudflared/config.yml << EOF
-proxy-dns: true
-proxy-dns-port: 5053
-proxy-dns-upstream:
-  - https://1.1.1.1/dns-query
-  - https://1.0.0.1/dns-query
-EOF
+# Listen on 127.0.0.1:5053 (systemd socket override)
+sudo systemctl edit dnscrypt-proxy.socket
+# In the override file:
+#   [Socket]
+#   ListenStream=
+#   ListenDatagram=
+#   ListenStream=127.0.0.1:5053
+#   ListenDatagram=127.0.0.1:5053
 
-# Create systemd service
-sudo cloudflared service install
-sudo systemctl start cloudflared
-sudo systemctl enable cloudflared
+# In /etc/dnscrypt-proxy/dnscrypt-proxy.toml set:
+#   listen_addresses = []
+#   server_names = ['cloudflare']   # pick resolvers from dnscrypt.info's public list
 
-# Now point Pi-hole at the local DoH proxy:
-# Pi-hole admin → Settings → DNS → Custom upstream DNS
-# Set to: 127.0.0.1#5053
-# Uncheck all other upstream resolvers
+# Point Pi-hole at the local DoH proxy
+sudo pihole-FTL --config dns.upstreams '["127.0.0.1#5053"]'
+# (or Pi-hole admin → Settings → DNS → Custom upstream: 127.0.0.1#5053,
+#  and uncheck all other upstream resolvers)
+
+sudo systemctl restart dnscrypt-proxy.socket dnscrypt-proxy.service pihole-FTL.service
 ```
 
 ## Local DNS Records
@@ -221,17 +221,17 @@ Make your services reachable by name (e.g. `nas.home.lan`, `grafana.home.lan`).
 ```bash
 # Pi-hole blocking something it should not
 pihole -q example.com          # Check if domain is blocked and which list
-pihole -w example.com          # Whitelist immediately
+pihole allow example.com       # Allowlist immediately (v6; v5 used -w)
 
 # DNS not resolving at all
 pihole status                  # Check if pihole-FTL is running
 dig @192.168.3.2 google.com   # Test DNS directly against Pi-hole
 
 # Restart Pi-hole DNS
-pihole restartdns
+pihole reloaddns               # flush and reload the FTL DNS cache
 
 # Check query logs for a specific device
-pihole -t                      # Live tail of all queries
+pihole tail                    # Live tail of all queries (v6; v5 used -t)
 # Or filter by client in the web admin Query Log
 
 # Pi-hole gravity update (refresh blocklists)
@@ -264,8 +264,9 @@ pihole -g
 - Give the Pi a static IP or DHCP reservation before installing Pi-hole
 - Use Pi-hole as primary DNS; for redundancy, add a second Pi-hole instead of a
   public resolver if you need strict blocking
-- Enable DoH (DNS-over-HTTPS) with cloudflared for encrypted upstream queries
-- Set `home.lan` as your local domain and create DNS records for all your services
+- Enable DoH (DNS-over-HTTPS) with dnscrypt-proxy for encrypted upstream queries
+- Set `home.arpa` (RFC 8375) as your local domain — `home.lan` is a common non-standard
+  alternative — and create DNS records for all your services
 - Review the Query Log occasionally — blocked queries show you what devices are doing
 
 ## Related Skills

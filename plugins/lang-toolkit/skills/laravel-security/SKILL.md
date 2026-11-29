@@ -50,8 +50,10 @@ if (empty(config('app.key'))) {
 DB_PASSWORD=
 APP_KEY=
 SANCTUM_TOKEN_PREFIX=
+```
 
-# Validate required variables at boot
+```php
+// Validate required variables at boot
 // In AppServiceProvider::boot()
 $requiredKeys = ['app.key', 'database.connections.mysql.database', 'database.connections.mysql.username'];
 foreach ($requiredKeys as $key) {
@@ -70,10 +72,10 @@ if (app()->environment('production')) {
     request()->server->set('HTTPS', 'on');
 }
 
-// config/app.php for trusted proxies (load balancers)
+// bootstrap/app.php — trusted proxies (load balancers), inside ->withMiddleware()
 // Use specific IP ranges — * trusts all, allowing X-Forwarded-* spoofing
 // AWS: '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'
-'trusted_proxies' => ['10.0.0.0/8', '172.16.0.0/12'],
+$middleware->trustProxies(at: ['10.0.0.0/8', '172.16.0.0/12']);
 
 // Force HTTPS in production via middleware
 // app/Http/Middleware/ForceHttps.php
@@ -103,6 +105,12 @@ public function handle($request, Closure $next)
 
 // Issuing tokens with abilities
 $token = $user->createToken('api-token', ['read', 'write'])->plainTextToken;
+
+// Register Sanctum's ability middleware first (bootstrap/app.php, ->withMiddleware()):
+// $middleware->alias([
+//     'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
+//     'ability' => \Laravel\Sanctum\Http\Middleware\CheckForAnyAbility::class,
+// ]);
 
 // Validate abilities on routes
 Route::middleware('auth:sanctum')->group(function () {
@@ -152,15 +160,12 @@ public function rules(): array
     ];
 }
 
-// Rate limit login attempts
-// App\Http\Controllers\Auth\AuthenticatedSessionController
-protected function authenticated(Request $request, $user)
-{
-    if ($user->wasRecentlyLockedOut()) {
-        // Notify user of suspicious login
-        $user->notify(new SuspiciousLoginNotification($request->ip()));
-    }
-}
+// Rate limit login attempts: Breeze's LoginRequest checks RateLimiter::tooManyAttempts()
+// and fires Illuminate\Auth\Events\Lockout when the limit is hit. Listen for it
+// (AppServiceProvider::boot()):
+Event::listen(function (Lockout $event) {
+    Log::warning('Login lockout', ['ip' => $event->request->ip()]);
+});
 ```
 
 ### Session Management
@@ -178,7 +183,7 @@ public function store(LoginRequest $request): RedirectResponse
 {
     $request->authenticate();
     $request->session()->regenerate(); // CRITICAL: prevents session fixation
-    return redirect()->intended(RouteServiceProvider::HOME);
+    return redirect()->intended(route('dashboard', absolute: false));
 }
 
 // Invalidate session on logout
@@ -196,7 +201,7 @@ public function destroy(Request $request): RedirectResponse
 ### Gates
 
 ```php
-// App\Providers\AuthServiceProvider
+// App\Providers\AppServiceProvider (Laravel 11+ has no AuthServiceProvider)
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
@@ -224,7 +229,7 @@ public function boot(): void
 public function update(Request $request, Post $post): RedirectResponse
 {
     Gate::authorize('update-post', $post);
-    // Or: $this->authorize('update-post', $post);
+    // Or: $this->authorize('update-post', $post); // needs the AuthorizesRequests trait in Laravel 11+
     // Or: abort_unless(Auth::user()->can('update-post', $post), 403);
     // ...
 }
@@ -274,15 +279,14 @@ class PostPolicy
     }
 }
 
-// Register in AuthServiceProvider
-protected $policies = [
-    Post::class => PostPolicy::class,
-];
+// Registration: auto-discovered for App\Models\Post -> App\Policies\PostPolicy.
+// To register manually (AppServiceProvider::boot()):
+Gate::policy(Post::class, PostPolicy::class);
 
 // Controller usage
 public function show(Post $post): View
 {
-    $this->authorize('view', $post);
+    Gate::authorize('view', $post);
     return view('posts.show', compact('post'));
 }
 
@@ -319,10 +323,10 @@ class CheckRole
     }
 }
 
-// Register in Kernel
-protected $routeMiddleware = [
+// Register the alias in bootstrap/app.php, inside ->withMiddleware()
+$middleware->alias([
     'role' => \App\Http\Middleware\CheckRole::class,
-];
+]);
 
 // Route usage
 Route::middleware(['auth', 'role:admin'])->group(function () {
@@ -399,7 +403,7 @@ final class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'is_admin' => 'boolean', // Cast to boolean prevents string injection
         'settings' => 'array', // Automatically json_encode/json_decode
-        'metadata' => 'encrypted:array', // Laravel 11+ encrypted casting
+        'metadata' => 'encrypted:array', // Encrypted at rest (Laravel 8+)
         'password' => 'hashed', // Laravel 10+ auto-hashes on set
     ];
 }
@@ -439,8 +443,8 @@ final class Post extends Model
 ### Default Protection
 
 ```php
-// Laravel CSRF is enabled by default via VerifyCsrfToken middleware
-// app/Http/Kernel.php (protected $middlewareGroups['web'])
+// Laravel CSRF is enabled by default for the `web` middleware group
+// (ValidateCsrfToken middleware, configured in bootstrap/app.php)
 
 // All POST/PUT/PATCH/DELETE forms must include @csrf
 <form method="POST" action="/posts">
@@ -453,16 +457,13 @@ final class Post extends Model
 ### Excluding Routes (Carefully)
 
 ```php
-// app/Http/Middleware/VerifyCsrfToken.php
-class VerifyCsrfToken extends Middleware
-{
-    // Only exclude routes that have external CSRF protection (webhooks, etc.)
-    protected $except = [
-        'stripe/*', // Stripe webhooks use their own signature verification
-        // Avoid blanket 'api/*' — stateful Sanctum routes need CSRF.
-        // Exclude only specific stateless webhook/endpoint routes.
-    ];
-}
+// bootstrap/app.php, inside ->withMiddleware()
+// Only exclude routes that have external CSRF protection (webhooks, etc.)
+$middleware->validateCsrfTokens(except: [
+    'stripe/*', // Stripe webhooks use their own signature verification
+    // Avoid blanket 'api/*' — stateful Sanctum routes need CSRF.
+    // Exclude only specific stateless webhook/endpoint routes.
+]);
 ```
 
 ### CSRF with JavaScript
@@ -556,7 +557,7 @@ class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
-        $response->headers->set('X-XSS-Protection', '1; mode=block');
+        $response->headers->set('X-XSS-Protection', '0'); // legacy filter off; rely on CSP
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set(
             'Content-Security-Policy',
@@ -567,10 +568,8 @@ class SecurityHeaders
     }
 }
 
-// Register in kernel
-protected $middleware = [
-    \App\Http\Middleware\SecurityHeaders::class,
-];
+// Register globally in bootstrap/app.php, inside ->withMiddleware()
+$middleware->append(\App\Http\Middleware\SecurityHeaders::class);
 ```
 
 ## Input Validation
@@ -622,34 +621,31 @@ final class StorePostRequest extends FormRequest
 ### Custom Validation Rules
 
 ```php
-// app/Rules/StrongPassword.php
-class StrongPassword implements Rule
-{
-    public function passes($attribute, $value): bool
-    {
-        return preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_\-+=])[A-Za-z\d@$!%*?&#^()_\-+=]{12,}$/', $value);
-    }
+// app/Rules/StrongPassword.php (php artisan make:rule StrongPassword)
+use Closure;
+use Illuminate\Contracts\Validation\ValidationRule;
 
-    public function message(): string
+class StrongPassword implements ValidationRule
+{
+    public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        return 'The :attribute must be at least 12 characters with uppercase, lowercase, number, and symbol.';
+        if (!preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_\-+=])[A-Za-z\d@$!%*?&#^()_\-+=]{12,}$/', $value)) {
+            $fail('The :attribute must be at least 12 characters with uppercase, lowercase, number, and symbol.');
+        }
     }
 }
 
 // app/Rules/NotBlacklistedDomain.php
-class NotBlacklistedDomain implements Rule
+class NotBlacklistedDomain implements ValidationRule
 {
     private array $blacklisted = ['mailinator.com', 'guerrillamail.com'];
 
-    public function passes($attribute, $value): bool
+    public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         $domain = substr(strrchr($value, '@'), 1);
-        return !in_array(strtolower($domain), $this->blacklisted);
-    }
-
-    public function message(): string
-    {
-        return 'Email from disposable domains is not allowed.';
+        if (in_array(strtolower($domain), $this->blacklisted)) {
+            $fail('Email from disposable domains is not allowed.');
+        }
     }
 }
 ```
@@ -659,8 +655,8 @@ class NotBlacklistedDomain implements Rule
 ### Rate Limiting
 
 ```php
-// App/Providers/RouteServiceProvider
-protected function configureRateLimiting(): void
+// App/Providers/AppServiceProvider (Laravel 11+ has no RouteServiceProvider)
+public function boot(): void
 {
     RateLimiter::for('api', function (Request $request) {
         return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
@@ -708,7 +704,7 @@ $token = $user->createToken('client-name', [
     'posts:write',
 ])->plainTextToken;
 
-// Middleware scoping
+// Middleware scoping (requires the 'abilities' alias registered in bootstrap/app.php, see Sanctum above)
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/posts', [PostController::class, 'index'])
         ->middleware('abilities:posts:read');
@@ -820,8 +816,8 @@ composer audit
 "laravel/framework": "^11.0",
 "spatie/laravel-permission": "^6.0"
 
-# Check for abandoned packages
-composer why-not
+# Check for abandoned packages (use =fail in CI)
+composer audit --abandoned=report
 
 # Keep lock file in version control (it pins exact versions)
 # Run `composer update` deliberately, never in CI/CD
@@ -838,10 +834,13 @@ DB_PASSWORD=secure_password
 STRIPE_KEY=sk_live_...
 SANCTUM_TOKEN_PREFIX=myapp_
 
-# For production: Use a secret manager
-# Deploy with: env $(aws secretsmanager get-secret-value --secret-id prod/db | jq ...) php artisan serve
+# For production: use a secret manager and inject the values as environment variables of the real
+# application process (PHP-FPM pool, Octane/RoadRunner worker, container env) at deploy time.
+# Do not run `php artisan serve` in production — it is the built-in development server.
+```
 
-# Validate secrets at boot (AppServiceProvider::boot)
+```php
+// Validate secrets at boot (AppServiceProvider::boot)
 $secrets = ['services.stripe.key', 'services.stripe.webhook_secret'];
 foreach ($secrets as $key) {
     if (empty(config($key))) {

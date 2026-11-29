@@ -33,7 +33,8 @@ Redis is an in-memory data structure store that supports strings, hashes, lists,
 | Activity feed | List | `feed:user:456` |
 | Event stream | Stream | `events:orders` |
 | Counters / rate limits | String (INCR) | `ratelimit:user:123` |
-| Bloom filter / HLL | HyperLogLog | `hll:pageviews` |
+| Approx. unique count | HyperLogLog (PFADD/PFCOUNT) | `hll:pageviews` |
+| Approx. membership test | Bloom filter (BF.ADD/BF.EXISTS, Redis 8 / Redis Stack) | `bf:seen-urls` |
 
 ## Core Patterns
 
@@ -196,7 +197,7 @@ if token:
         release_lock("order:payment:123", token)
 ```
 
-> For multi-node setups use the `redlock-py` library which implements the full Redlock algorithm.
+> For multi-node setups use a maintained Redlock implementation (for example `pottery`'s `Redlock`); `redlock-py` has had no release since 2016.
 
 ## Pub/Sub & Streams
 
@@ -221,21 +222,33 @@ def subscribe_events(channel: str):
 ```python
 # Producer
 def emit(stream: str, event: dict):
-    r.xadd(stream, event, maxlen=10000)  # Cap stream length
+    # Cap stream length; size it above worst-case consumer lag, or trimming
+    # can drop entries that were never acknowledged.
+    r.xadd(stream, event, maxlen=10000)
 
-# Consumer group — guarantees at-least-once delivery
+# Consumer group: at-least-once only if pending entries are recovered too
 try:
     r.xgroup_create('events:orders', 'processor', id='0', mkstream=True)
-except Exception:
-    pass  # Group already exists
+except redis.ResponseError as e:
+    if 'BUSYGROUP' not in str(e):
+        raise  # only "group already exists" is safe to ignore
+
+def handle_entries(stream, group, entries):
+    for msg_id, data in entries:
+        process(data)
+        r.xack(stream, group, msg_id)
 
 def consume(stream: str, group: str, consumer: str):
+    # 1) Re-read this consumer's own pending (delivered, un-acked) entries after a restart
+    for _, entries in (r.xreadgroup(group, consumer, {stream: '0'}, count=100) or []):
+        handle_entries(stream, group, entries)
     while True:
-        messages = r.xreadgroup(group, consumer, {stream: '>'}, count=10, block=2000)
-        for _, entries in (messages or []):
-            for msg_id, data in entries:
-                process(data)
-                r.xack(stream, group, msg_id)
+        # 2) Claim entries stuck with crashed consumers for over 60s (Redis 6.2+)
+        _, claimed, *_ = r.xautoclaim(stream, group, consumer, min_idle_time=60000, count=10)
+        handle_entries(stream, group, claimed)
+        # 3) Read new entries
+        for _, entries in (r.xreadgroup(group, consumer, {stream: '>'}, count=10, block=2000) or []):
+            handle_entries(stream, group, entries)
 ```
 
 > Prefer **Streams** over Pub/Sub when you need delivery guarantees, consumer groups, or replay.
@@ -294,12 +307,12 @@ r = Redis(connection_pool=pool)
 ### Cluster Mode
 
 ```python
-from redis.cluster import RedisCluster
+from redis.cluster import RedisCluster, ClusterNode
 
 r = RedisCluster(
-    startup_nodes=[{"host": "redis-1", "port": 6379}],
+    startup_nodes=[ClusterNode("redis-1", 6379)],  # ClusterNode objects, not dicts
     decode_responses=True,
-    skip_full_coverage_check=True,
+    # require_full_coverage=False,  # redis-py's option (skip_full_coverage_check was redis-py-cluster)
 )
 ```
 

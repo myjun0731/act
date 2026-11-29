@@ -208,7 +208,7 @@ Store results in the skill directory (`results.json`):
 ### End-to-end run
 
 ```
-$ /rules-distill
+$ /agentic:rules-distill
 
 Rules Distillation — Phase 1: Inventory
 ────────────────────────────────────────

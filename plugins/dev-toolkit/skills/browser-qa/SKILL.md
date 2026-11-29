@@ -99,7 +99,7 @@ credentials/tokens/PII before saving any screenshot.
 
 Works with any browser MCP:
 - `mcp__claude-in-chrome__*` tools (preferred — uses your actual Chrome)
-- Playwright via `mcp__browserbase__*`
+- Playwright via the Playwright MCP (`@playwright/mcp`, tools `mcp__playwright__*`; the prefix follows your server name)
 - Direct Puppeteer scripts
 
 Pair with `/canary-watch` for post-deploy monitoring.

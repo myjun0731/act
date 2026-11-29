@@ -147,17 +147,19 @@ class Post(models.Model):
         return self.author == user or user.has_perm('app.can_edit_others')
 
 # views.py
-from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.views.generic import UpdateView
 
-class PostUpdateView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
+class PostUpdateView(LoginRequiredMixin, UpdateView):
     model = Post
-    permission_required = 'app.can_edit_others'
-    raise_exception = True  # Return 403 instead of redirect
 
-    def get_queryset(self):
-        """Only allow users to edit their own posts."""
-        return Post.objects.filter(author=self.request.user)
+    def get_object(self, queryset=None):
+        """Authors edit their own posts; can_edit_others holders edit any post."""
+        obj = super().get_object(queryset)
+        if not obj.user_can_edit(self.request.user):
+            raise PermissionDenied  # 403
+        return obj
 ```
 
 ### Custom Permissions
@@ -278,9 +280,15 @@ User.objects.raw(
 {{ user_input|escape }}  {# Same as default #}
 {{ user_input|striptags }}  {# Remove all HTML tags #}
 
-{# JavaScript escaping #}
+{# Passing data to JavaScript: prefer json_script #}
+{{ username|json_script:"username-data" }}
 <script>
-    var username = {{ username|escapejs }};
+    const username = JSON.parse(document.getElementById('username-data').textContent);
+</script>
+
+{# escapejs is only safe inside a quoted JS string literal #}
+<script>
+    var username2 = "{{ username|escapejs }}";
 </script>
 ```
 
@@ -323,7 +331,7 @@ class SecurityHeaderMiddleware:
         response = self.get_response(request)
         response['X-Content-Type-Options'] = 'nosniff'
         response['X-Frame-Options'] = 'DENY'
-        response['X-XSS-Protection'] = '1; mode=block'
+        response['X-XSS-Protection'] = '0'  # legacy filter disabled; rely on CSP (Django 6.0+: SECURE_CSP)
         response['Content-Security-Policy'] = "default-src 'self'"
         return response
 ```
@@ -580,10 +588,12 @@ environ.Env.read_env()
 SECRET_KEY = env('DJANGO_SECRET_KEY')
 DATABASE_URL = env('DATABASE_URL')
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
+```
 
+```bash
 # .env file (never commit this)
 DEBUG=False
-SECRET_KEY=your-secret-key-here
+DJANGO_SECRET_KEY=your-secret-key-here
 DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 ALLOWED_HOSTS=example.com,www.example.com
 ```

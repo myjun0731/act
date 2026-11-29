@@ -62,7 +62,10 @@ A workflow for answering focused reverse engineering questions with local CLI to
 
 - **ASCII / UTF-16 String Scanning:**
   ```powershell
+  # ASCII runs
   rg -a -o '[A-Za-z0-9_\-\.]{5,}' target.exe | rg -i "config|api|secret|license" | Select-Object -First 50
+  # UTF-16LE runs (PE wide strings have no BOM, so force the encoding)
+  rg -a -E utf-16le -o '[A-Za-z0-9_\-\.]{5,}' target.exe | rg -i "config|api|secret|license" | Select-Object -First 50
   ```
 
 - **PE Header & Section Inspection (via `uv` & `pefile`):**

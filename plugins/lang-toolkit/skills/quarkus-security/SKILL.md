@@ -296,7 +296,7 @@ public class UserService {
 
 ```properties
 # application.properties
-quarkus.http.cors=true
+quarkus.http.cors.enabled=true
 quarkus.http.cors.origins=https://app.example.com,https://admin.example.com
 quarkus.http.cors.methods=GET,POST,PUT,DELETE
 quarkus.http.cors.headers=accept,authorization,content-type,x-requested-with
@@ -338,16 +338,16 @@ public class SecretService {
 ## Rate Limiting
 
 **Security Note**: Never use `X-Forwarded-For` directly — clients can spoof it.
-Use the actual remote address from the servlet request, or an authenticated
+Use the actual remote address from the Vert.x request, or an authenticated
 identity (API key, JWT subject) when available.
 
 ```java
-@ApplicationScoped
+@Provider
 public class RateLimitFilter implements ContainerRequestFilter {
   private final Map<String, RateLimiter> limiters = new ConcurrentHashMap<>();
 
-  @Inject
-  HttpServletRequest servletRequest;
+  @Context
+  io.vertx.core.http.HttpServerRequest request; // Quarkus REST runs on Vert.x, no servlet API
 
   @Override
   public void filter(ContainerRequestContext requestContext) {
@@ -367,8 +367,8 @@ public class RateLimitFilter implements ContainerRequestFilter {
   private String getClientIdentifier() {
     // Use the container-provided remote address (not X-Forwarded-For).
     // If behind a trusted proxy, configure quarkus.http.proxy.proxy-address-forwarding=true
-    // so getRemoteAddr() returns the real client IP.
-    return servletRequest.getRemoteAddr();
+    // so remoteAddress() returns the real client IP.
+    return request.remoteAddress().host();
   }
 }
 ```
@@ -388,7 +388,7 @@ public class SecurityHeadersFilter implements ContainerResponseFilter {
 
     // XSS protection
     headers.putSingle("X-Content-Type-Options", "nosniff");
-    headers.putSingle("X-XSS-Protection", "1; mode=block");
+    headers.putSingle("X-XSS-Protection", "0"); // legacy filter off; rely on CSP below
 
     // HSTS
     headers.putSingle("Strict-Transport-Security", "max-age=31536000; includeSubDomains");

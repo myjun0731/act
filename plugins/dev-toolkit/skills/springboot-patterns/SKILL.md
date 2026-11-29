@@ -282,7 +282,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     Bucket bucket = buckets.computeIfAbsent(clientIp,
         k -> Bucket.builder()
-            .addLimit(Bandwidth.classic(100, Refill.greedy(100, Duration.ofMinutes(1))))
+            .addLimit(limit -> limit.capacity(100).refillGreedy(100, Duration.ofMinutes(1)))
             .build());
 
     if (bucket.tryConsume(1)) {

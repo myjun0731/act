@@ -293,7 +293,9 @@ def pytest_runtest_makereport(item, call):
 ```python
 import os
 APP_PATH          = os.environ.get("APP_PATH", "")           # set via env — no default path
-MAIN_WINDOW_TITLE = os.environ.get("APP_TITLE", "")
+APP_ARGS          = os.environ.get("APP_ARGS", "")           # extra command-line args
+APP_TITLE         = os.environ.get("APP_TITLE", "")
+MAIN_WINDOW_TITLE = APP_TITLE
 LAUNCH_TIMEOUT    = int(os.environ.get("LAUNCH_TIMEOUT", "15"))
 ACTION_TIMEOUT    = int(os.environ.get("ACTION_TIMEOUT", "10"))
 ARTIFACT_DIR      = os.path.join(os.path.dirname(__file__), "artifacts")
@@ -446,7 +448,7 @@ Common causes and fixes:
 | Window not focused | Add `win.set_focus()` before interactions |
 | Animation in progress | `wait_until(lambda: not loading_indicator.exists())` |
 | Dialog timing | `wait_window(title, timeout=15)` |
-| CI display not ready | Set `DISPLAY` or use virtual desktop in CI |
+| CI desktop not available | Ensure an interactive desktop session (GitHub-hosted Windows runners have one; self-hosted runners must run as an interactive user, not a service) |
 | `set_edit_text` raises NotImplementedError | UIA ValuePattern missing (common on Qt 5.x) — `BasePage.type_text` already falls back to `keyboard.send_keys` |
 | Control exists but `wait_visible` times out | Window minimised or off-screen — call `win.restore()` + `win.set_focus()` before waiting |
 
@@ -460,7 +462,7 @@ Each test gets its own `APPDATA` / `LOCALAPPDATA` / `TEMP` via `subprocess.Popen
 
 ```python
 # conftest.py — replace the basic `app` fixture with this
-import os, subprocess, pytest
+import os, shlex, subprocess, pytest
 from pywinauto import Application
 from config import APP_PATH, APP_ARGS, APP_TITLE, LAUNCH_TIMEOUT, ACTION_TIMEOUT, ARTIFACT_DIR
 
@@ -599,13 +601,14 @@ Create `e2e-sandbox.wsb` in your project root:
   </MappedFolders>
   <LogonCommand>
     <!--
-      Windows Sandbox starts with no Python. Install it silently first,
-      then install deps and run tests. Artifacts are written back to the
-      host via the MappedFolder above.
+      Windows Sandbox starts with no Python and no WinGet. Put the python.org
+      installer (python-3.11.x-amd64.exe) in the mapped e2e_test folder and
+      install it silently, then install deps and run tests. Artifacts are
+      written back to the host via the MappedFolder above.
     -->
     <Command>powershell -Command "
-      winget install --id Python.Python.3.11 --silent --accept-package-agreements;
-      $env:PATH += ';' + $env:LOCALAPPDATA + '\Programs\Python\Python311\Scripts';
+      Start-Process -Wait C:\e2e_test\python-3.11.9-amd64.exe -ArgumentList '/quiet InstallAllUsers=1 PrependPath=1';
+      $env:PATH = 'C:\Program Files\Python311;C:\Program Files\Python311\Scripts;' + $env:PATH;
       cd C:\e2e_test;
       pip install -r requirements.txt;
       pytest tests\ -v

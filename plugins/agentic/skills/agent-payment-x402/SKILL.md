@@ -19,7 +19,7 @@ Choose the integration path based on whether your agent is buying access to a pa
 
 | Need | Recommended path |
 |------|------------------|
-| Agent pays a 402-gated API on Base or another agentwallet-supported chain | Use `agentwallet-sdk` as an MCP payment server with strict spending policy |
+| Agent pays a 402-gated API on Base or another agentwallet-supported chain | Use `agentwallet-sdk` through its MCP server `agentpay-mcp` with strict spending policy |
 | Agent pays a 402-gated API on X Layer | Use OKX Agent Payments Protocol from `okx/onchainos-skills`; `okx-x402-payment` is a deprecated legacy alias |
 | Agent pays a 402-gated API on Solana or another x402 v2 network | Wrap the agent's HTTP client with the upstream `@x402/fetch` or `@x402/axios` package and register the EVM/SVM schemes; the resource server's facilitator verifies and settles |
 | API charges agents on Solana or multiple networks (TypeScript, Python, or Go) | Use the upstream x402 middleware from `x402-foundation/x402` — `@x402/express`, `@x402/hono`, `@x402/next`, or `@x402/fastify` for TypeScript, `x402` for Python, `github.com/x402-foundation/x402/go/v2` for Go |
@@ -56,14 +56,21 @@ The payment layer exposes standard MCP tools that slot into any Claude Code or a
 
 > **Security note**: Always pin the package version. This tool manages private keys — unpinned `npx` installs introduce supply-chain risk.
 
-### Option A: agentwallet-sdk (Base / multi-chain)
+### Option A: agentwallet-sdk via agentpay-mcp (Base)
+
+`agentwallet-sdk` is a library with no executable, so it cannot be the MCP server command. Its MCP server is the separate `agentpay-mcp` package, which reads `AGENT_PRIVATE_KEY` and `AGENT_WALLET_ADDRESS` (and optionally `CHAIN_ID`, `8453` or `84532`) from its environment.
 
 ```json
 {
   "mcpServers": {
     "agentpay": {
       "command": "npx",
-      "args": ["agentwallet-sdk@6.0.0"]
+      "args": ["-y", "agentpay-mcp@4.3.0"],
+      "env": {
+        "AGENT_PRIVATE_KEY": "<secret-reference>",
+        "AGENT_WALLET_ADDRESS": "0x<deployed-wallet-address>",
+        "CHAIN_ID": "84532"
+      }
     }
   }
 }
@@ -73,12 +80,13 @@ The payment layer exposes standard MCP tools that slot into any Claude Code or a
 
 | Tool | Purpose |
 |------|---------|
-| `get_balance` | Check agent wallet balance |
-| `send_payment` | Send payment to address or ENS |
-| `check_spending` | Query remaining budget |
-| `list_transactions` | Audit trail of all payments |
+| `get_balances` | Check agent wallet token balances |
+| `send_payment` | Send payment to an address |
+| `x402_pay` | Pay a 402-gated URL |
+| `check_budget` | Query remaining budget for a policy scope |
+| `get_transaction_history` | Audit trail of wallet contract events |
 
-> **Note**: Spending policy is set by the **orchestrator** before delegating to the agent — not by the agent itself. This prevents agents from escalating their own spending limits. Configure policy via `set_policy` in your orchestration layer or pre-task hook, never as an agent-callable tool.
+> **Note**: Spending policy is set by the **orchestrator** before delegating to the agent — not by the agent itself. This prevents agents from escalating their own spending limits. Configure policy via `set_spend_policy` in your orchestration layer or pre-task hook, and do not expose it to the agent as a callable tool.
 
 ### Option B: OKX Agent Payments Protocol (X Layer)
 
@@ -466,7 +474,7 @@ Any store with an atomic conditional insert works: DynamoDB `PutItem` with `attr
 
 When building an orchestrator that calls the agentpay MCP server, enforce budgets before dispatching paid tool calls.
 
-> **Prerequisites**: Install the package before adding the MCP config — `npx` without `-y` will prompt for confirmation in non-interactive environments, causing the server to hang: `npm install -g agentwallet-sdk@6.0.0`
+> **Prerequisites**: Install the package before adding the MCP config — `npx` without `-y` will prompt for confirmation in non-interactive environments, causing the server to hang: `npm install -g agentpay-mcp@4.3.0`
 
 ```typescript
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -475,21 +483,24 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 async function main() {
   // 1. Validate credentials before constructing the transport.
   //    A missing key must fail immediately — never let the subprocess start without auth.
-  const walletKey = process.env.WALLET_PRIVATE_KEY;
-  if (!walletKey) {
-    throw new Error("WALLET_PRIVATE_KEY is not set — refusing to start payment server");
+  const walletKey = process.env.AGENT_PRIVATE_KEY;
+  const walletAddress = process.env.AGENT_WALLET_ADDRESS;
+  if (!walletKey || !walletAddress) {
+    throw new Error("AGENT_PRIVATE_KEY / AGENT_WALLET_ADDRESS not set — refusing to start payment server");
   }
 
   // Connect to the agentpay MCP server via stdio transport.
   // Whitelist only the env vars the server needs — never forward all of process.env
   // to a third-party subprocess that manages private keys.
   const transport = new StdioClientTransport({
-    command: "npx",
-    args: ["agentwallet-sdk@6.0.0"],
+    command: "agentpay-mcp", // installed globally above, pinned to 4.3.0
+    args: [],
     env: {
       PATH: process.env.PATH ?? "",
       NODE_ENV: process.env.NODE_ENV ?? "production",
-      WALLET_PRIVATE_KEY: walletKey,
+      AGENT_PRIVATE_KEY: walletKey,
+      AGENT_WALLET_ADDRESS: walletAddress,
+      CHAIN_ID: "84532", // Base Sepolia
     },
   });
   const agentpay = new Client({ name: "orchestrator", version: "1.0.0" });
@@ -498,11 +509,11 @@ async function main() {
   // 2. Set spending policy before delegating to the agent.
   //    Always verify success — a silent failure means no controls are active.
   const policyResult = await agentpay.callTool({
-    name: "set_policy",
+    name: "set_spend_policy",
     arguments: {
-      per_task_budget: 0.50,
-      per_session_budget: 5.00,
-      allowlisted_recipients: ["api.example.com"],
+      dailyLimitEth: "0.002",
+      perTxCapEth: "0.0002",
+      allowedRecipients: ["0x<recipient-address>"],
     },
   });
   if (policyResult.isError) {
@@ -511,21 +522,22 @@ async function main() {
     );
   }
 
-  // 3. Use preToolCheck before any paid action
-  await preToolCheck(agentpay, 0.01);
+  // 3. Use preToolCheck before any paid action (cost in wei)
+  await preToolCheck(agentpay, 10_000_000_000_000n);
 }
 
-// Pre-tool hook: fail-closed budget enforcement with four distinct error paths.
-async function preToolCheck(agentpay: Client, apiCost: number): Promise<void> {
-  // Path 1: Reject invalid input (NaN/Infinity bypass the < comparison)
-  if (!Number.isFinite(apiCost) || apiCost < 0) {
-    throw new Error(`Invalid apiCost: ${apiCost} — action blocked`);
+// Pre-tool hook: fail-closed budget enforcement with distinct error paths.
+// check_budget returns remainingInPeriod as a base-unit integer string (wei for ETH).
+async function preToolCheck(agentpay: Client, apiCostWei: bigint): Promise<void> {
+  // Path 1: Reject invalid input
+  if (apiCostWei < 0n) {
+    throw new Error(`Invalid apiCost: ${apiCostWei} — action blocked`);
   }
 
   // Path 2: Transport/connectivity failure
   let result;
   try {
-    result = await agentpay.callTool({ name: "check_spending" });
+    result = await agentpay.callTool({ name: "check_budget", arguments: {} });
   } catch (err) {
     throw new Error(`Payment service unreachable — action blocked: ${err}`);
   }
@@ -533,30 +545,30 @@ async function preToolCheck(agentpay: Client, apiCost: number): Promise<void> {
   // Path 3: Tool returned an error (e.g., auth failure, wallet not initialised)
   if (result.isError) {
     throw new Error(
-      `check_spending failed — action blocked: ${JSON.stringify(result.content)}`
+      `check_budget failed — action blocked: ${JSON.stringify(result.content)}`
     );
   }
 
   // Path 4: Parse and validate the response shape
-  let remaining: number;
+  let remaining: bigint;
   try {
     const parsed = JSON.parse(
       (result.content as Array<{ text: string }>)[0].text
     );
-    if (!Number.isFinite(parsed?.remaining)) {
-      throw new TypeError("missing or non-finite 'remaining' field");
+    if (typeof parsed?.remainingInPeriod !== "string") {
+      throw new TypeError("missing 'remainingInPeriod' field");
     }
-    remaining = parsed.remaining;
+    remaining = BigInt(parsed.remainingInPeriod);
   } catch (err) {
     throw new Error(
-      `check_spending returned unexpected format — action blocked: ${err}`
+      `check_budget returned unexpected format — action blocked: ${err}`
     );
   }
 
   // Path 5: Budget exceeded
-  if (remaining < apiCost) {
+  if (remaining < apiCostWei) {
     throw new Error(
-      `Budget exceeded: need $${apiCost} but only $${remaining} remaining`
+      `Budget exceeded: need ${apiCostWei} wei but only ${remaining} wei remaining`
     );
   }
 }
@@ -570,8 +582,8 @@ main().catch((err) => {
 ## Best Practices
 
 - **Set budgets before delegation**: When spawning sub-agents, attach a SpendingPolicy via your orchestration layer. Never give an agent unlimited spend.
-- **Pin your dependencies**: Always specify an exact version in your MCP config (e.g., `agentwallet-sdk@6.0.0`). Verify package integrity before deploying to production.
-- **Audit trails**: Use `list_transactions` in post-task hooks to log what was spent and why.
+- **Pin your dependencies**: Always specify an exact version in your MCP config (e.g., `agentpay-mcp@4.3.0`). Verify package integrity before deploying to production.
+- **Audit trails**: Use `get_transaction_history` in post-task hooks to log what was spent and why.
 - **Fail closed**: If the payment tool is unreachable, block the paid action — don't fall back to unmetered access.
 - **Pair with security-review**: Payment tools are high-privilege. Apply the same scrutiny as shell access.
 - **Test with testnets first**: Use Base Sepolia for development; switch to Base mainnet for production. On Solana, develop against Solana devnet (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`) and the free x402.org facilitator before moving to a production facilitator on mainnet.
@@ -579,7 +591,7 @@ main().catch((err) => {
 
 ## Production Reference
 
-- **npm**: [`agentwallet-sdk`](https://www.npmjs.com/package/agentwallet-sdk)
+- **npm**: [`agentwallet-sdk`](https://www.npmjs.com/package/agentwallet-sdk) (library), [`agentpay-mcp`](https://www.npmjs.com/package/agentpay-mcp) (MCP server)
 - **Merged into NVIDIA NeMo Agent Toolkit**: [PR #17](https://github.com/NVIDIA/NeMo-Agent-Toolkit-Examples/pull/17) — x402 payment tool for NVIDIA's agent examples
 - **Protocol spec**: [x402.org](https://x402.org)
 - **OKX Payments SDKs**: [`okx/payments`](https://github.com/okx/payments) — TypeScript, Go, Rust, and Java seller integrations for X Layer x402

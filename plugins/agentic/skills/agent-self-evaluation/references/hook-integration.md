@@ -1,6 +1,6 @@
 # Hook Integration for Session-Stop Self-Evaluation
 
-Add this hook to your Claude Code settings (for example `.claude/settings.json`) to remind the agent to self-evaluate at the end of every session (the hook echoes a reminder; it does not run the evaluator automatically):
+Add this hook to your Claude Code settings (for example `.claude/settings.json`) to remind the agent to self-evaluate before it finishes (the hook injects a reminder; it does not run the evaluator automatically). Plain `echo` output from a `Stop` hook never reaches Claude, so the hook prints JSON with `hookSpecificOutput.additionalContext`, and skips itself when `stop_hook_active` is `true` so it fires only once per stop:
 
 ```json
 {
@@ -10,17 +10,16 @@ Add this hook to your Claude Code settings (for example `.claude/settings.json`)
         "hooks": [
           {
             "type": "command",
-            "command": "echo '[Self-Eval] Session complete. Consider running agent-self-evaluation to rate your output.'"
+            "command": "python3 -c \"import json,sys; d=json.load(sys.stdin); d.get('stop_hook_active') or print(json.dumps({'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': '[Self-Eval] Before finishing, consider running agent-self-evaluation to rate your output.'}}))\""
           }
-        ],
-        "description": "Remind agent to self-evaluate at session end"
+        ]
       }
     ]
   }
 }
 ```
 
-`Stop` events do not require a `matcher` field (it is optional for `Stop`, `Notification`, `UserPromptSubmit`, and `SubagentStop`). If omitted, the hook object only needs `hooks` and metadata such as `description`.
+`Stop` events do not require a `matcher` field. A settings.json matcher group takes only `matcher` (optional here) and `hooks`; there is no per-group `description` field (a top-level `description` exists only in a plugin's `hooks/hooks.json`).
 
 ## Integration with the Python Evaluator
 
@@ -45,17 +44,17 @@ To integrate it into hooks, capture the last agent output to a file first, then 
         "hooks": [
           {
             "type": "command",
-            "command": "echo '[Self-Eval] If this command completed verification for a non-trivial task, consider running agent-self-evaluation.'"
+            "if": "Bash(npm test *)",
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"[Self-Eval] If this command completed verification for a non-trivial task, consider running agent-self-evaluation.\"}}'"
           }
-        ],
-        "description": "Remind agent to self-evaluate after shell verification"
+        ]
       }
     ]
   }
 }
 ```
 
-This avoids documenting unsupported command-expression matcher syntax. If your harness supports command-level matcher expressions, prefer a word-boundary regex such as `\b(pytest|npm test|go test)\b` rather than a broad `test` substring.
+Plain stdout from a `PostToolUse` hook is not shown to Claude, so the reminder goes in `hookSpecificOutput.additionalContext`. The optional `if` field takes one permission rule (here `Bash(npm test *)`) so the hook runs only after test commands; add one handler per command pattern (`pytest *`, `go test *`) you want to cover.
 
 These hooks are opt-in. Add them to your local Claude Code settings if you want automated evaluation prompts.
 

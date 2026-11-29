@@ -55,9 +55,8 @@ src/
 ## Bootstrap and Global Validation
 
 ```ts
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
-
+// Shared by main.ts and e2e tests so both run the same pipes/interceptors/filters
+export function configureApp(app: INestApplication) {
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -69,7 +68,11 @@ async function bootstrap() {
 
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
   app.useGlobalFilters(new HttpExceptionFilter());
+}
 
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  configureApp(app);
   await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap();
@@ -212,7 +215,7 @@ describe('UsersController', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    configureApp(app); // same global setup as production
     await app.init();
   });
 });

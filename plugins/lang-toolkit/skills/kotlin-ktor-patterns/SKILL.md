@@ -533,6 +533,10 @@ class UserRoutesTest : FunSpec({
                 configureRouting()
             }
 
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
+            }
+
             val response = client.get("/users")
 
             response.status shouldBe HttpStatusCode.OK
@@ -594,6 +598,10 @@ class AuthenticatedRoutesTest : FunSpec({
                 configureSerialization()
                 configureAuthentication()
                 configureRouting()
+            }
+
+            val client = createClient {
+                install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) { json() }
             }
 
             val response = client.post("/users") {

@@ -12,7 +12,7 @@ The `RouterTestingHarness` is the primary tool for testing routing scenarios. Yo
 
 ```ts
 import {TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
+import {provideRouter, Router} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
 import {Dashboard} from './dashboard.component';
 import {HeroDetail} from './hero-detail.component';
@@ -62,13 +62,13 @@ it('should navigate to a hero detail when a hero is selected', async () => {
   await harness.fixture.whenStable();
 
   // 2. Assert on the URL
-  expect(harness.router.url).toEqual('/heroes/42');
+  expect(TestBed.inject(Router).url).toEqual('/heroes/42');
 
   // 3. Get the activated component after navigation
-  const heroDetail = await harness.getHarness(HeroDetail);
+  const heroDetail = harness.routeDebugElement!.componentInstance as HeroDetail;
 
   // 4. Assert on the state of the new component
-  expect(await heroDetail.componentInstance.hero.name).toBe('Test Hero');
+  expect(heroDetail.hero.name).toBe('Test Hero');
 });
 
 it('should get the activated component directly', async () => {
@@ -82,6 +82,6 @@ it('should get the activated component directly', async () => {
 ### Best Practices
 
 - **Navigate with the Harness:** Always use `harness.navigateByUrl()` to simulate navigation. This method returns a promise that resolves with the instance of the activated component.
-- **Access the Router State:** Use `harness.router` to access the live router instance and assert on its state (e.g., `harness.router.url`).
-- **Get Activated Components:** Use `harness.getHarness(ComponentType)` to get an instance of a component harness for the currently activated routed component, or `harness.routeDebugElement` to get the `DebugElement`.
+- **Access the Router State:** The harness has no `router` property. Use `TestBed.inject(Router)` to assert on router state (e.g., `TestBed.inject(Router).url`).
+- **Get Activated Components:** Use the instance returned by `harness.navigateByUrl(url, ComponentType)`, or `harness.routeDebugElement` (the routed component's `DebugElement`, e.g. `.componentInstance`).
 - **Wait for Stability:** After performing an action that causes navigation, always `await harness.fixture.whenStable()` to ensure the routing is complete before making assertions.

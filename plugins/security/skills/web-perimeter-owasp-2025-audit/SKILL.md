@@ -192,7 +192,7 @@ npx @stealthmark/cli@0.1.6 audit https://example.com
 
 ## Remediation Reference (Next.js Headers + Path Denial Middleware)
 
-`next.config.ts` `headers()` attaches response headers only—it does **not** block access to sensitive paths. Pair `next.config.ts` with edge `middleware.ts` (or upstream Nginx/Cloudflare rules) to deny access to hidden repository metadata and lockfiles while preserving intentional public discovery endpoints:
+`next.config.ts` `headers()` attaches response headers only—it does **not** block access to sensitive paths. Pair `next.config.ts` with `proxy.ts` (Next.js 16+; named `middleware.ts` with `export function middleware` on 15.x and earlier, migrate with `npx @next/codemod@canary middleware-to-proxy .`), or with upstream Nginx/Cloudflare rules, to deny access to hidden repository metadata and lockfiles while preserving intentional public discovery endpoints:
 
 ```typescript
 // 1) next.config.ts — baseline perimeter response headers & source map hardening
@@ -228,7 +228,7 @@ export default nextConfig;
 ```
 
 ```typescript
-// 2) middleware.ts — deny dotfiles, git metadata, registry configs, and lockfiles while preserving public /.well-known endpoints
+// 2) proxy.ts (middleware.ts on Next.js <=15) — deny dotfiles, git metadata, registry configs, and lockfiles while preserving public /.well-known endpoints
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_WELL_KNOWN_PATHS = new Set([
@@ -246,7 +246,7 @@ const BLOCKED_PATH_PREFIXES = [
   "/yarn.lock",
 ];
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     (pathname.startsWith("/.") && !PUBLIC_WELL_KNOWN_PATHS.has(pathname)) ||

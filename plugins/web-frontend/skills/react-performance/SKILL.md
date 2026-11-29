@@ -157,6 +157,7 @@ const mod = name === "home" ? await import("./pages/home") : await import("./pag
 ### Dynamic imports for heavy components
 
 ```tsx
+"use client"; // `ssr: false` only works inside Client Components (errors in Server Components)
 import dynamic from "next/dynamic";
 
 const HeavyChart = dynamic(() => import("./HeavyChart"), {
@@ -545,7 +546,7 @@ function useLatest<T>(value: T) {
 Many of these rules are now automated:
 
 - **Next.js 13.5+ Optimize Package Imports** — barrel import optimization
-- **React Compiler** (RFC, in canary) — auto-memoization
+- **React Compiler 1.0** (stable; `reactCompiler: true` in Next.js 16, `babel-plugin-react-compiler`) — auto-memoization
 - **Turbopack** — faster builds, better tree-shaking
 - **Bundle Analyzer** (`@next/bundle-analyzer`) — visualize first-load JS
 

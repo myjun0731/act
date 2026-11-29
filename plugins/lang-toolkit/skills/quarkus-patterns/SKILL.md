@@ -35,6 +35,7 @@ public class OrderProcessingService {
     private final OrderRepository orderRepository;
     private final FulfillmentPublisher fulfillmentPublisher;
     private final AuditPublisher auditPublisher;
+    private final Event<OrderReceipt> orderAccepted; // jakarta.enterprise.event.Event
 
     @Transactional
     public OrderReceipt process(CreateOrderCommand command) {
@@ -48,12 +49,16 @@ public class OrderProcessingService {
         orderRepository.persist(order);
 
         OrderReceipt receipt = OrderReceipt.from(order);
-        fulfillmentPublisher.publishAsync(receipt);
+        orderAccepted.fire(receipt); // async publish runs only after commit (see observer below)
         auditPublisher.publish("ORDER_ACCEPTED", receipt);
         eventService.createSuccessEvent(receipt, "ORDER_ACCEPTED");
 
         log.info("Processed order {}", order.id);
         return receipt;
+    }
+
+    void onOrderCommitted(@Observes(during = TransactionPhase.AFTER_SUCCESS) OrderReceipt receipt) {
+        fulfillmentPublisher.publishAsync(receipt);
     }
 }
 ```
@@ -193,14 +198,22 @@ public class BusinessRulesRoute extends RouteBuilder {
     @ConfigProperty(name = "rabbitmq.port")
     Integer rabbitPort;
 
+    // spring-rabbitmq has no host/port URI options: the broker address comes from a
+    // ConnectionFactory bean, which the component auto-detects.
+    @Produces
+    @ApplicationScoped
+    ConnectionFactory rabbitConnectionFactory() {
+        return new CachingConnectionFactory(rabbitHost, rabbitPort); // also set username/password
+    }
+
     @Override
     public void configure() {
+        // URI path is the exchange name; "default" + routingKey=<queue> delivers to that queue
         from("direct:business-rules-publisher")
             .routeId("business-rules-publisher")
             .log("Publishing message to RabbitMQ: ${body}")
             .marshal().json(JsonLibrary.Jackson)
-            .toF("spring-rabbitmq:%s?hostname=%s&portNumber=%d",
-                businessRulesQueue, rabbitHost, rabbitPort);
+            .to("spring-rabbitmq:default?routingKey=" + businessRulesQueue);
     }
 }
 ```
@@ -597,7 +610,7 @@ public class CamelHealthCheck implements HealthCheck {
 
 ```xml
 <properties>
-    <quarkus.platform.version>3.27.0</quarkus.platform.version>
+    <quarkus.platform.version>3.40.1</quarkus.platform.version> <!-- current LTS; check quarkus.io/releases -->
     <lombok.version>1.18.42</lombok.version>
     <assertj-core.version>3.24.2</assertj-core.version>
     <jacoco-maven-plugin.version>0.8.13</jacoco-maven-plugin.version>
@@ -711,7 +724,7 @@ public class CamelHealthCheck implements HealthCheck {
 - Avoid calling async operations within transactions
 
 ### Testing
-- Use `camel-quarkus-junit5` for route testing
+- Use `camel-quarkus-junit` for route testing (`camel-quarkus-junit5` before Camel Quarkus 3.31)
 - Use AssertJ for assertions
 - Mock all external dependencies
 - Test conditional flow logic thoroughly

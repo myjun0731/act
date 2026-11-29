@@ -21,7 +21,7 @@ Comprehensive testing patterns for .NET applications using xUnit, FluentAssertio
 | Tool | Purpose |
 |---|---|
 | **xUnit** | Test framework (preferred for .NET) |
-| **FluentAssertions** | Readable assertion syntax |
+| **FluentAssertions** | Readable assertion syntax (v8+ needs a paid Xceed license for commercial use; pin 7.x or use AwesomeAssertions / Shouldly) |
 | **NSubstitute** or **Moq** | Mocking dependencies |
 | **Testcontainers** | Real infrastructure in integration tests |
 | **WebApplicationFactory** | ASP.NET Core integration tests |
@@ -165,6 +165,8 @@ public sealed class OrderApiTests : IClassFixture<WebApplicationFactory<Program>
             {
                 // Replace real DB with in-memory for tests
                 services.RemoveAll<DbContextOptions<AppDbContext>>();
+                // EF Core 9+: the provider lives in IDbContextOptionsConfiguration<T>; remove it too
+                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
                 services.AddDbContext<AppDbContext>(options =>
                     options.UseInMemoryDatabase("TestDb"));
             });
@@ -207,7 +209,8 @@ public sealed class PostgresOrderRepositoryTests : IAsyncLifetime
 
     private AppDbContext _db = null!;
 
-    public async Task InitializeAsync()
+    // xUnit v3: IAsyncLifetime methods return ValueTask (v2 used Task)
+    public async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -217,7 +220,7 @@ public sealed class PostgresOrderRepositoryTests : IAsyncLifetime
         await _db.Database.MigrateAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _db.DisposeAsync();
         await _postgres.DisposeAsync();

@@ -47,7 +47,7 @@ IF [FeatureA] = "Enabled" THEN [FeatureB] = "Enabled";
 IF [PaymentMethod] = "Cash" THEN [InstallmentPlan] = "None";
 
 # Platform limitations
-IF [OS] = "iOS" THEN [Browser] IN {Safari, Chrome};
+IF [OS] = "iOS" THEN [Browser] IN {"Safari", "Chrome"};
 
 # Environment restrictions
 IF [Environment] = "Production" THEN [LogLevel] <> "Debug";

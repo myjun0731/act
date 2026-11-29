@@ -210,34 +210,44 @@ to files with mode 600 and never log or print it.
 Most home internet connections have a dynamic IP. Use DDNS so your VPN endpoint
 stays reachable after an IP change.
 
-```bash
-# Option 1: Cloudflare DDNS — store credentials in a secrets file, not inline
-# docker-compose entry using an env file:
+**Option 1: Cloudflare DDNS** — store credentials in a secrets file, not inline.
+Compose service using an env file:
+
+```yaml
+services:
   ddns-updater:
     image: qmcgaw/ddns-updater
     env_file: ./ddns.env   # store zone_id and token here, not in compose
     restart: unless-stopped
+```
 
-# ddns.env (chmod 600, not committed to git):
-# SETTINGS_CLOUDFLARE_ZONE_ID=your_zone_id
-# SETTINGS_CLOUDFLARE_TOKEN=your_api_token
+`ddns.env` (chmod 600, not committed to git). ddns-updater reads provider settings
+from a one-line JSON `CONFIG` variable (or `/updater/data/config.json`), not per-field vars:
 
-# Option 2: DuckDNS (free, simple)
-  Sign up at duckdns.org → get a token and subdomain (myhome.duckdns.org)
-  Store token in /etc/ddns.env (mode 600), then use a small root-owned script:
+```bash
+CONFIG={"settings":[{"provider":"cloudflare","zone_identifier":"your_zone_id","domain":"vpn.example.com","ttl":600,"token":"your_api_token","ip_version":"ipv4"}]}
+```
 
-  # /usr/local/bin/update-duckdns
-  #!/bin/sh
-  set -eu
-  . /etc/ddns.env
-  curl --fail --silent --show-error --max-time 10 \
-    --get "https://www.duckdns.org/update" \
-    --data-urlencode "domains=myhome" \
-    --data-urlencode "token=${DUCKDNS_TOKEN}" \
-    --data-urlencode "ip="
+**Option 2: DuckDNS** (free, simple). Sign up at duckdns.org, get a token and a
+subdomain (`myhome.duckdns.org`), store the token in `/etc/ddns.env` (mode 600),
+then use a small root-owned script:
 
-  # Cron job:
-  */5 * * * * /usr/local/bin/update-duckdns >/dev/null 2>&1
+```sh
+#!/bin/sh
+# /usr/local/bin/update-duckdns
+set -eu
+. /etc/ddns.env
+curl --fail --silent --show-error --max-time 10 \
+  --get "https://www.duckdns.org/update" \
+  --data-urlencode "domains=myhome" \
+  --data-urlencode "token=${DUCKDNS_TOKEN}" \
+  --data-urlencode "ip="
+```
+
+Cron job:
+
+```bash
+*/5 * * * * /usr/local/bin/update-duckdns >/dev/null 2>&1
 ```
 
 ## Troubleshooting
