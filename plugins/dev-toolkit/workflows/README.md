@@ -42,7 +42,7 @@ review-changes·sql-db-audit·migration-verify·impact-analysis에만 있고, co
 
 - `review-changes`: 분류 1개 → 파일별 리뷰 → 지적별 반박 검증 → 요약 1개.
   라우팅: java→`java-reviewer`, sql_mapper→`sql-pro`(+5방언·이관함정 프롬프트), react/vue/ts→각 리뷰어,
-  migration·schema→`database-architect`. config·other는 생략.
+  migration·schema→`database-architect`. config·other는 생략하고, other로 분류된 파일(.swift 등)은 보고서 끝 "Not reviewed" 줄에 개수와 경로(최대 20개)를 적는다.
 - `sql-db-audit`: 수집 1개 → 파일별 4차원 병렬(correctness=`sql-pro`, dialect·pg_trap=기본 워커+스킬,
   optimize=`database-optimizer` 또는 ddl이면 schema=`database-architect`) → 지적별 검증 → 리포트 1개.
 - `migration-verify`: 수집 1개 → 단위별 5차원 병렬(approach_risk=`legacy-modernizer`, equivalence=`sql-pro`,

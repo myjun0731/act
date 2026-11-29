@@ -27,7 +27,7 @@ let writeFailed = false  // full mode: the plan had units but no test writer pro
 let partialWrite = false  // full mode: some units were written and some were not (their ACs are untested; see writeErrors)
 const writeErrors = []
 // agent() throws "agent type '<name>' not found" when the requested agentType is not installed (older wording: "unknown agent type")
-const isMissingAgent = (e) => /not found|unknown agent type/i.test(String((e && e.message) || e))
+const isMissingAgent = (e) => /agent type '[^']*' not found|unknown agent type/i.test(String((e && e.message) || e))
 if (mode === 'full') {
   phase('Plan')
   const PLAN_SCHEMA = {

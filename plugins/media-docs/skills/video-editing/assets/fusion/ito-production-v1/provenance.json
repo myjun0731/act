@@ -4,8 +4,13 @@
   "files": {
     "ITO_PROD_HighlightBloom.setting": "859f20d4c3e29a91367cc0c1e4472be5f85919d7953957549a0afde5bac74ba1",
     "ITO_PROD_RGBFringe.setting": "81aa1cde3412782d6ec4e0ca815ba52f1eaca1065df96d813a0885f72a9add9b",
-    "ITO_PROD_LumaHalo.setting": "fa767774ef6a20d52422f8dfea7f1577a1308261212d730cdba39a4df2169186",
-    "install_ito_production_v1.lua": "fcde297435ac97ae7b9f01b65615ed7b0cd6622774a9952b1a041d642808d2b8"
+    "ITO_PROD_LumaHalo.setting": "fa767774ef6a20d52422f8dfea7f1577a1308261212d730cdba39a4df2169186"
+  },
+  "removed_files": {
+    "install_ito_production_v1.lua": {
+      "sha256": "fcde297435ac97ae7b9f01b65615ed7b0cd6622774a9952b1a041d642808d2b8",
+      "reason": "macOS-only installer (hard-coded ~/Library path) removed from this repo on 2026-11-29; install the .setting files manually as described in README.md. The native_verification install results below were recorded with this installer."
+    }
   },
   "native_verification": {
     "interpreter": "DaVinci Resolve bundled fuscript -l lua",

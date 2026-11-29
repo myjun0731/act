@@ -23,7 +23,7 @@ Spring Boot·Java 백엔드와 DB 작업에 쓰는 범용 스킬·에이전트 �
 `workflows/`에 멀티에이전트 오케스트레이션 스크립트 11종. 설치하면 슬래시 커맨드가 된다. 구조·전제·규모 가이드는 `workflows/README.md` 참조(오케스트레이터는 규모 `large` 권장).
 
 - **리프 8**: `/dev-toolkit:review-changes` · `sql-db-audit` · `migration-verify` · `impact-analysis` · `codebase-map` · `test-coverage-boost` · `design-approaches` · `db-diff`
-- `review-changes`는 lang-toolkit·mobile이 설치돼 있으면 Python·Go·Rust·Kotlin·C++·C#·F#·PHP·Ruby·GDScript·Dart·Swift 변경을 언어별 리뷰어로 보낸다(없으면 제네릭 리뷰).
+- `review-changes`는 lang-toolkit·mobile이 설치돼 있으면 Python·Go·Rust·Kotlin·C++·C#·F#·PHP·Ruby·GDScript·Dart 변경을 언어별 리뷰어로 보낸다(없으면 제네릭 리뷰).
 - **연계(오케스트레이터) 3**: `/dev-toolkit:pre-merge-gate` · `migration-readiness` · `onboard-pack` (리프를 `workflow()`로 엮음, 중첩 1단)
 
 ## 설치

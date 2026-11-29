@@ -62,6 +62,11 @@ python scripts/release.py --stage ga --push            # main 에서 (정식)
 `--tag` 로 만든 뒤 같은 명령을 `--push` 로 다시 실행하면 버전을 다시 올리지 않고 그 로컬 커밋·태그를 push 하고 Release 를 만든다
 (push 가 중간에 실패한 경우도 같다). GitHub Release 생성이 실패하면(또는 `gh` 가 없으면) 종료 코드 1 과 함께 그대로 다시 실행할
 `gh release create …` 명령을 출력한다 — 이때 `release.py` 를 다시 돌리면 다음 시드로 넘어가므로 출력된 명령을 쓴다.
+`--tag` 와 `--push` 사이에는 커밋하지 않는다 — 커밋했다면 `release.py` 가 멈추고 지금 상태에서 쓸 수 있는 정리 방법을 출력한다:
+`git tag -d v<버전>` 후 브랜치를 push 하고 다시 실행하거나(`ga` 는 함께 만든 플러그인 태그도 지운다 — `git tag -d v<버전> <플러그인>--v<버전> …`),
+`git reset --hard v<버전>` 으로 태그한 커밋으로 되돌려 다시 실행한다(추가한 커밋을 아직 push 하지 않았을 때만 — 이미 push 했다면 앞의 방법만 출력한다).
+`--tag` 를 취소하려면 커밋을 되돌리기 전에 로컬 태그부터 지운다(`git tag -d v<버전>`, `ga` 는 플러그인 태그도) — 태그를 남긴 채 `git reset` 하면 다음 실행이 그 번호를 건너뛴다.
+origin 태그 목록을 못 읽으면(`git ls-remote` 실패) 버전을 계산하지 않고 그 오류 하나만 출력하고 멈춘다.
 
 검증 게이트(모든 단계): `claude plugin validate`(`claude` CLI 가 없으면 rc/ga 는 차단, dev/beta 는 경고만), `scripts/check_refs.py`(워크플로 참조 — WARN 은 rc/ga 에서 차단),
 `scripts/check_skills.py`(스킬 프론트매터·SKILL.md 본문의 ECC 전용 참조 — `skillcheck_baseline.json` 밖 ERROR 차단).

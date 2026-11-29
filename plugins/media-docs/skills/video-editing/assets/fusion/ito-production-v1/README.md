@@ -1,6 +1,6 @@
 # ITO Production v1 native Fusion presets
 
-These restrained presets are separate from the preserved ITO_V28 compatibility examples. The parent review approved their two-source still previews. Exact installed imports, parameter/connection readbacks, save/reopen and six 30-frame renders passed verification. The Lua installer also passed actual installation and an idempotent rerun, with original presets unchanged. They do not change the finished V28 film.
+These restrained presets are separate from the preserved ITO_V28 compatibility examples. The parent review approved their two-source still previews. Exact installed imports, parameter/connection readbacks, save/reopen and six 30-frame renders passed verification. A former macOS-only Lua installer also passed actual installation and an idempotent rerun, with original presets unchanged; it has been removed from this repo (its hash stays in provenance.json). They do not change the finished V28 film.
 
 ## Presets
 
@@ -14,13 +14,15 @@ The halo follows image edges through its per-frame mask. It performs no object d
 
 ## Install
 
-Keep the three .setting files beside install_ito_production_v1.lua. The installer supports macOS only. On Windows/Linux copy the three .setting files manually into Resolve's user `Fusion/Macros/ITO_Production_v1` folder. On macOS run the saved installer from its absolute path:
+Copy the three .setting files into an `ITO_Production_v1` subfolder of your user Fusion Macros folder (create the subfolder if needed). DaVinci Resolve's manual lists these user Macros folders:
 
-```sh
-"/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript" -l lua "/absolute/path/to/reusable/install_ito_production_v1.lua"
-```
+| OS | User Macros folder |
+|---|---|
+| Windows | `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Macros` |
+| Linux | `~/.local/share/DaVinciResolve/Fusion/Macros` |
+| macOS | `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Macros` |
 
-It installs into your user Fusion/Macros/ITO_Production_v1 directory. It preflights every source, refuses conflicting installed bytes and verifies readback. Identical reruns are allowed. Existing ITO_V22 and ITO_V28 files remain untouched.
+Fusion resolves the same folder through its `Macros:` path map (Fusion page → Fusion → Fusion Settings → Path Map), so check there if your installation uses a different location. Restart Resolve (or reopen the Fusion page) so the macros appear under Effects → Tools → Macros. Before copying, compare each file's SHA-256 with [provenance.json](provenance.json), and do not overwrite a different existing file of the same name. No installer script ships with this bundle. Existing ITO_V22 and ITO_V28 files are unaffected.
 
 ## Import and connect
 

@@ -121,16 +121,15 @@ const LANG_REVIEWERS = Object.assign(Object.create(null), {
   ruby: { agentType: 'lang-toolkit:ruby-reviewer', ask: 'Do an in-depth review of idiomatic Ruby, Active Record query safety, Rails security defaults, and test quality' },
   gdscript: { agentType: 'lang-toolkit:gdscript-reviewer', ask: 'Do an in-depth review of static typing, scene/node design, signals, lifecycle safety, and performance' },
   dart: { agentType: 'mobile:flutter-reviewer', ask: 'Do an in-depth review of widget best practices, state management, Dart idioms, performance, accessibility, and security' },
-  swift: { agentType: 'mobile:swift-reviewer', ask: 'Do an in-depth review of protocol-oriented design, value semantics, ARC, Swift Concurrency, and idiomatic patterns' },
 })
-const CLS_SCHEMA = { type: 'object', required: ['files'], properties: { files: { type: 'array', items: { type: 'object', required: ['path', 'type'], properties: { path: { type: 'string' }, type: { type: 'string', enum: ['java', 'sql_mapper', 'frontend_react', 'frontend_vue', 'frontend_ts', 'migration', 'schema', 'python', 'python_django', 'python_fastapi', 'go', 'rust', 'kotlin', 'cpp', 'csharp', 'fsharp', 'php', 'ruby', 'gdscript', 'dart', 'swift', 'config', 'other'] } } } } } }
+const CLS_SCHEMA = { type: 'object', required: ['files'], properties: { files: { type: 'array', items: { type: 'object', required: ['path', 'type'], properties: { path: { type: 'string' }, type: { type: 'string', enum: ['java', 'sql_mapper', 'frontend_react', 'frontend_vue', 'frontend_ts', 'migration', 'schema', 'python', 'python_django', 'python_fastapi', 'go', 'rust', 'kotlin', 'cpp', 'csharp', 'fsharp', 'php', 'ruby', 'gdscript', 'dart', 'config', 'other'] } } } } } }
 let typed = []
 try {
   const cls = await agent(
     `Classify the following changed files by type and return them (paths unchanged): ${files.join(', ')}\n` +
       'Types: java(.java)·sql_mapper(MyBatis mapper XML·.sql)·frontend_react(.tsx/.jsx)·frontend_vue(.vue)·frontend_ts(.ts/.js)·migration(migrations·DDL)·schema(schema/entities)·' +
       'python_django(.py in a Django project)·python_fastapi(.py in a FastAPI app)·python(other .py)·go(.go)·rust(.rs)·kotlin(.kt/.kts)·cpp(.c/.cc/.cpp/.h/.hpp)·' +
-      'csharp(.cs)·fsharp(.fs/.fsx)·php(.php)·ruby(.rb)·gdscript(.gd)·dart(.dart)·swift(.swift)·config·other.',
+      'csharp(.cs)·fsharp(.fs/.fsx)·php(.php)·ruby(.rb)·gdscript(.gd)·dart(.dart)·config·other.',
     { schema: CLS_SCHEMA, model: 'haiku', effort: 'low', phase: 'Review', label: 'type classification' },
   )
   if (!cls || !Array.isArray(cls.files)) log('No type-classification result (null) — skipping specialist (layer-2) review, continuing with the generic 4 dimensions')
@@ -166,7 +165,7 @@ try {
   if (!sec) log('⚠ security-reviewer returned no result (stopped or failed) — not re-run on the generic agent')
 } catch (e) {
   const msg = String((e && e.message) || e).slice(0, 160)
-  secMissing = /not found|unknown agent type/i.test(msg)
+  secMissing = /agent type '[^']*' not found|unknown agent type/i.test(msg)
   log(secMissing ? `security-reviewer unavailable (${msg}) — running the security lane on the generic agent` : `⚠ security-reviewer failed (${msg}) — not re-run on the generic agent`)
 }
 if (!sec && secMissing) {

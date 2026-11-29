@@ -133,10 +133,17 @@ def main():
         print("[promote] 머지 충돌(-X theirs 로 풀리지 않는 삭제/이름변경 충돌 등):" if conflicted else "[promote] 머지 실패.")
         for f in conflicted:
             print(f"  - {f}")
-        if aborted and back:
-            sys.exit(f"[promote] 머지를 취소했습니다(git merge --abort). {orig} 브랜치로 돌아왔고 아무것도 커밋·push 하지 않았습니다.\n"
+        if not aborted:
+            sys.exit(f"[promote] 머지 취소에 실패했습니다. {tgt} 브랜치에서 git merge --abort 를 실행한 뒤 git checkout {orig} 하세요.")
+        where = (f"{orig} 브랜치로 돌아왔고" if back
+                 else f"{orig} 브랜치로 돌아가지 못했고(지금 {tgt} — git checkout {orig} 하세요)")
+        if in_merge:
+            sys.exit(f"[promote] 머지를 취소했습니다(git merge --abort). {where} 아무것도 커밋·push 하지 않았습니다.\n"
                      f"충돌을 직접 해결해 {tgt} 에 머지·push 한 뒤 다시 실행하세요.")
-        sys.exit(f"[promote] 머지 취소에 실패했습니다. {tgt} 브랜치에서 git merge --abort 를 실행한 뒤 git checkout {orig} 하세요.")
+        # git refused before starting (e.g. an untracked file the merge would overwrite, unrelated histories):
+        # there was no merge to abort and the working tree was not touched.
+        sys.exit(f"[promote] git merge 가 머지를 시작하지 않아 취소할 머지가 없습니다(원인은 위 git 메시지). {where} "
+                 f"아무것도 커밋·push 하지 않았습니다.\n위 원인을 정리한 뒤 다시 실행하세요.")
     if read_mkt_version() != newv:
         set_mkt_version(newv)
         git("add", ".claude-plugin/marketplace.json")

@@ -140,7 +140,7 @@ terraform {
 ```
 
 Terraform older than 1.10 has only DynamoDB locking, which 1.11 deprecated.
-On those versions, also lower `required_version` in versions.tf (for example `">= 1.5.0, < 1.11.0"`), and replace `use_lockfile = true` with:
+On those versions, also lower `required_version` in versions.tf (for example `">= 1.7.0, < 1.11.0"`), and replace `use_lockfile = true` with:
 
 ```hcl
 dynamodb_table = "example-org-tfstate-lock"

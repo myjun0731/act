@@ -325,7 +325,7 @@ kotlin {
         compileSdk = 36
         minSdk = 24
     }
-    iosArm64(); iosSimulatorArm64()   // iosX64 (Intel simulator) is Tier 3; add it only if you still need Intel Macs
+    iosArm64(); iosSimulatorArm64()   // iOS targets build only on a macOS host (iOS builds are out of scope for this repo); iosX64 (Intel simulator) is Tier 3
     sourceSets {
         commonMain.dependencies { /* shared deps */ }
         commonTest.dependencies { implementation(kotlin("test")) }

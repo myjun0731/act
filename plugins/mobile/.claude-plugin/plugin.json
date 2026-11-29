@@ -1,7 +1,7 @@
 {
   "name": "mobile",
-  "version": "0.2.3",
-  "description": "모바일 스킬: Android/KMP·Compose·Flutter/Dart·SwiftUI·Swift 동시성·iOS 온디바이스 모델. ECC(MIT) 내재화.",
+  "version": "0.3.0",
+  "description": "모바일 스킬: Android/KMP·Compose·Flutter/Dart. ECC(MIT) 내재화.",
   "author": {
     "name": "Kim Myoung-jun"
   },
@@ -13,9 +13,6 @@
     "compose",
     "flutter",
     "dart",
-    "swift",
-    "swiftui",
-    "ios",
     "ecc",
     "reviewer",
     "build-resolver"

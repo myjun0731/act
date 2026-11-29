@@ -91,9 +91,9 @@ the next call with the gate rules below. At each step update `stage`·`history` 
 | implement: `failed` empty and `buildOk` | test `{ dir, mode:"full", testCmd }` |
 | implement: `failed` present (first time) | implement `{ dir, only: failed }` retry |
 | implement: still `!buildOk` after the retry | end with report `{ outcome:{status:"blocked", blocker} }` |
-| test: `passed` | review `{ dir, baseRef, testCmd }` |
 | test: failed, `stopReason:"env"` | report (blocked) — state the environment problem in the report (and the writer errors if `writeFailed`) |
-| test: `planFailed` or `writeFailed` (no new tests written) | run review, then re-cycle with test `{ mode:"full" }` (never `verify`) until a full run writes tests; after 2 cycles, report `partial` and name the writer errors |
+| test: `planFailed` or `writeFailed` (no new tests written), even when `passed` | run review, then re-cycle with test `{ mode:"full" }` (never `verify`) until a full run writes tests; after 2 cycles, report `partial` and name the cause (the writer errors from `writeErrors` for `writeFailed`, "test planning failed" for `planFailed`) |
+| test: `passed` (and `planFailed`, `writeFailed` both false) | review `{ dir, baseRef, testCmd }` |
 | test: failed (cycle < 2) | run review first, then re-cycle with test `{ mode:"verify" }` |
 | review: `unresolvedHigh == 0` and tests pass | report |
 | review: `unresolvedHigh > 0` or `testsPass == false` (cycle < 2) | test `{ mode:"verify" }` → review re-cycle |

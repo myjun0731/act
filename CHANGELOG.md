@@ -4,9 +4,25 @@
 
 ## [2.1.0] - 2026-11-29
 
-**전수 고정밀 검증 루프 + 저장소 전체 확장 검증 + 최종 전체 재리뷰 (dev.12).** 결함이 0이 될 때까지 "기계 검사 → 독립 의미 리뷰 → 수정 → 재검증"을 반복했다. 라운드별 확정 결함: 1차 169 → 2차 11 → 3차 9 → 4차 5 → 5차 4 → 6차 3 → 7차 2, 저장소 전체 확장 검증(11개 그룹, 337개 파일) 147건, 8차 31건, 9차 17건, 최종 전체 재리뷰(12개 그룹, 582개 파일·약 12.7만 줄) 138건 — 높음 0건, 모두 수정했다.
+**Apple 플랫폼(iOS·macOS) 개발용 항목 제거 + dev.12 이후 수렴 검증 (dev.13).**
+- 제거(사용자 결정, Apple 플랫폼(iOS·macOS) 개발용 항목):
+  - mobile: 스킬 `ios-icon-gen`·`swiftui-patterns`·`liquid-glass-design`·`foundation-models-on-device`·`swift-concurrency-6-2`·`swift-actor-persistence`·`swift-protocol-di-testing`, 에이전트 `swift-reviewer`·`swift-build-resolver`. mobile 은 Android·Compose·KMP·Flutter·Dart 스킬 5개 + 에이전트 2개(flutter-reviewer·dart-build-resolver)가 남는다. dart-build-resolver 의 iOS 빌드 단계(`flutter build ipa`·`pod install`)도 뺐다.
+  - media-docs video-editing: macOS 전용 Fusion 설치 스크립트 2개(`install_ito_production_v1.lua`·`install_ito_v28.lua`). Fusion 매크로(.setting)는 그대로 두고, Windows·Linux·macOS 의 Fusion Macros 폴더에 직접 복사하는 방법과 SHA-256 확인 절차를 안내한다.
+  - dev-toolkit `review-changes`·sdlc `review` 에서 Swift 리뷰어 연결을 뺐다. review-changes 는 유형이 `other`(목록에 없는 언어 등)로 분류돼 리뷰하지 않은 파일을 보고서 끝에 "Not reviewed" 로 개수·경로를 보여 준다.
+  - ATTRIBUTION·DECISIONS·tier-map 에 제거 사실을 기록했다. 이미 설치한 PC 에서는 mobile 을 업데이트하면 제거된 스킬·에이전트가 사라진다.
+- 릴리스 도구:
+  - `release.py`: `--tag` 뒤 `--push` 전에 커밋을 더 하면 발행 안 된 시드 태그를 알아보고, 상황별로 되는 정리 방법을 정확히 안내하며 멈춘다(ga 는 플러그인 태그 삭제까지). origin 태그 목록(`git ls-remote`)을 못 읽으면 다음 시드를 만들지 않고 오류로 멈춘다(전에는 네트워크가 끊기면 발행 안 된 시드 위에 다음 시드를 조용히 만들었다). `git fetch` 실패는 `--tag`/`--push` 에서 오류, 미리보기에서 경고.
+  - `promote.py`: 병합이 시작되지도 않은 경우(추적 안 된 파일·무관한 히스토리)의 안내를 바로잡았다.
+- `/core:setup`: `retiredAllow` 규칙은 처음 한 번만 지우고 `applied.json` 에 기록한다. 그 뒤 사용자가 같은 규칙을 다시 넣으면 남는다(dev.12 는 실행할 때마다 지웠다).
+- sdlc: 에이전트 미설치 판별을 실제 오류 문구(`agent type '…' not found`)에 맞춰 좁혔다(파일·명령 "not found" 오류로 일반 에이전트를 다시 돌리지 않음). pipeline 의 테스트 판정 순서(환경 → 계획/작성 실패 → 통과)를 deliver 와 같게 정리했다. 보안 리뷰어를 권한 규칙으로 막으면 보안 단계가 실패로 집계되어 deliver 가 partial 로 끝남을 README 에 적었다.
+- terraform-patterns: DynamoDB 잠금으로 돌아갈 때의 버전 범위 예시를 `">= 1.7.0, < 1.11.0"` 으로 고쳤다(같은 스킬의 `removed` 블록이 1.7 이상 필요).
+- 검증: dev.12 이후 변경 전체를 독립 리뷰 4건(T1·T2·U1·V1)으로 봤다. 확정 지적 낮음 15건·중간 2건(모두 수정, 중간은 버전 미증가와 media-docs ATTRIBUTION), 높음 0건. 기계 검사 29종 전부 통과.
+- 이 PC 에서 확인하지 못한 것: DaVinci Resolve 실행(Fusion glow 키·Macros 경로는 18.6 매뉴얼 기준), 실제 세션에서 훅 `systemMessage` 표시와 `/loop` 자동 취소, Godot·Playwright·Devel::Cover 실행.
+- 버전: core 0.5.7, dev-toolkit 0.12.6, infra-devops 0.1.3, media-docs 0.1.5, mobile 0.3.0, sdlc 0.6.4, web-frontend 0.2.4.
+
+**전수 고정밀 검증 루프 + 저장소 전체 확장 검증 + 최종 전체 재리뷰 (dev.12).** 결함이 0이 될 때까지 "기계 검사 → 독립 의미 리뷰 → 수정 → 재검증"을 반복했다. 라운드별 확정 결함: 1차 171 → 2차 12 → 3차 9 → 4차 5 → 5차 4 → 6차 3 → 7차 2, 저장소 전체 확장 검증(11개 그룹, 337개 파일) 152건, 8차 31건, 9차 17건, 최종 전체 재리뷰(12개 그룹, 582개 파일·약 12.7만 줄) 138건, 그 수정분 재검증 27건(중간 2·낮음 25). 높음은 1차 5건·확장 검증 1건이었고 이후 라운드는 0건이며, 모두 수정했다(건수는 각 리뷰의 확정 지적 수).
 - 검증 방식:
-  - 기계 검사 31종을 매 라운드 저장소 전체에 돌렸다. 참조 무결성(인벤토리·개수·버전·슬래시 명령·앵커·스킬/에이전트 이름·다른 플러그인 참조), 언어 정책(한국어·외국어·스크립트 주석), 스크립트 컴파일과 JSON/YAML/TOML 파싱, 16개 언어 코드 블록 문법, 스킬 로더 치환 위험, 멱등성·상태 오염, 기계 고유 경로 하드코딩, 회귀 테스트 전체를 포함한다.
+  - 기계 검사를 매 라운드 저장소 전체에 돌렸다(18종에서 시작해 새 결함 유형이 나올 때마다 검사를 더해 마지막 라운드는 29종). 참조 무결성(인벤토리·개수·버전·슬래시 명령·앵커·스킬/에이전트 이름·다른 플러그인 참조), 언어 정책(한국어·외국어·스크립트 주석), 스크립트 컴파일과 JSON/YAML/TOML 파싱, 16개 언어 코드 블록 문법, 스킬 로더 치환 위험, 멱등성·상태 오염, 기계 고유 경로 하드코딩, 회귀 테스트 전체를 포함한다.
   - 의미 리뷰는 파일 전체를 읽고, 공식 문서·업스트림 소스·실행으로 사실을 확인했다. 실제 컴파일러·PostgreSQL 19·Go·Node·Perl 등으로 예시를 돌렸다. 유료 API와 실제 `claude -p`는 호출하지 않고 대역(stub·mock)으로 확인했다.
   - 요구 범위 초과, 회귀, 경계값·예외 처리, 멱등성, 상태 오염·롤백, 환경 하드코딩을 리뷰 기준에 넣었다.
 - 스킬 로더 치환: Claude Code(2.1.332)는 스킬·명령 본문의 `$N`(예: `$0.10` 같은 가격)과 `$ARGUMENTS`를 인자 값으로 바꾼다. 백슬래시 이스케이프는 호출 경로에 따라 백슬래시가 남아 믿을 수 없다. 그래서 스킬 본문에서 이 표기를 모두 없앴다(가격은 표 머리글에 USD, awk `$(3)`, Perl `${1}`, Swift 이름 있는 인자, SQL은 드라이버의 이름 있는 매개변수, 그대로 써야 하는 예시는 `references/` 로 옮김).
@@ -19,7 +35,7 @@
   - sdlc 워크플로: 테스트 작성이 전부 실패해도 통과로 보고하던 문제, dev-toolkit 이 없을 때 빌드 수정·보안 리뷰가 막히던 문제(일반 에이전트로 대체)를 고쳤다. 산출물은 사용자 언어로 쓰고, 다른 단계가 찾는 번호 붙은 제목은 영어로 고정한다.
   - 스크립트: skill-comply 의 Windows `rmtree` 권한 오류(그동안 "Windows 전용 예상 실패" 3건으로 보던 것 — 이제 0 failed), 한 시나리오 실패가 다른 결과를 날리던 문제, rules-distill·skill-stocktake 의 홈=프로젝트 이중 스캔·CRLF·`~` 표시, config-health 의 규칙 경로·카운터·`--pretool` 경고 전달(`systemMessage`), setup.py 원자적 쓰기·심볼릭 링크 보존, find-polluter 전후 비교 방식, export-pdf·Inno Setup·FFmpeg(`-fps_mode`) 등.
 - `/core:setup` 이 더 이상 `Bash(git branch:*)`·`Bash(git remote:*)` 허용 규칙을 추가하지 않는다. 예전에 setup 이 넣은 이 두 규칙은 `base.json` 의 `retiredAllow` 목록에 올라, setup 을 다시 실행하면(`--apply`) 있을 때만 지운다(미리보기에 표시, 여러 번 실행해도 같은 결과).
-- 이 PC 에서 확인하지 못한 것: Swift 코드(아이콘 생성 스크립트, swift-actor-persistence 예제), macOS `sips` 의 SVG 변환, DaVinci Resolve Fusion 설정은 Mac·실기기에서 확인이 필요하다. Godot·Gradle·FFmpeg·clang 커버리지·Playwright 실행은 공식 문서·소스로 확인했다.
+- 이 PC 에서 확인하지 못한 것: DaVinci Resolve Fusion 설정은 Resolve 가 있는 PC 에서 확인이 필요하다(Swift 코드·macOS `sips` 를 쓰던 항목은 dev.13 에서 제거). Godot·Gradle·FFmpeg·clang 커버리지·Playwright 실행은 공식 문서·소스로 확인했다.
 - 버전: allinone 0.5.4, core 0.5.6, design-eng 0.2.2, ml 0.2.2, mobile 0.2.3, overkill 0.1.3, recursive-research 2.2.1, web3 0.1.2 (나머지 바뀐 플러그인은 dev.11 이후 이미 올림).
 
 **Claude 전용 전환 — 다른 코딩 에이전트용 안내를 Claude Code 기능으로 바꾸거나 재설계.** 저장소에 다른 도구용 설정 파일(AGENTS.md·.codex·.cursor·.gemini 등)은 원래 없었고, 스킬 문서에 남은 Codex·Cursor·Gemini CLI·OpenCode·Aider 대상 안내를 삭제하지 않고 Claude Code 로 옮겼다. 사실관계는 code.claude.com·platform.claude.com 공식 문서와 로컬 `claude --help`(2.1.332)로 확인했다.

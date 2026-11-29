@@ -41,7 +41,7 @@
       "Bash(which:*)"
     ]
   },
-  "_retired_comment": "retiredAllow: 예전 core:setup이 permissions.allow에 넣었지만 이제 배포하지 않는 규칙. --apply가 settings.json에 이 문자열과 똑같은 항목이 있을 때만 지운다(백업 후, 다시 실행해도 안전). 직접 넣은 다른 규칙은 건드리지 않는다.",
+  "_retired_comment": "retiredAllow: 예전 core:setup이 permissions.allow에 넣었지만 이제 배포하지 않는 규칙. --apply가 settings.json에 이 문자열과 똑같은 항목이 있을 때만 지운다(백업 후, 다시 실행해도 안전). 규칙마다 한 번만 지우고 managed/core/applied.json의 retired에 기록하므로, 다시 넣은 규칙은 이후 실행에서 남는다. 직접 넣은 다른 규칙은 건드리지 않는다.",
   "retiredAllow": [
     "Bash(git branch:*)",
     "Bash(git remote:*)"

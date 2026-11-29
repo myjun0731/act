@@ -7,7 +7,8 @@ The default is a preview (nothing is written). Pass --apply to actually write.
 What it does
   1. Merges env and permissions.allow from settings/base.json into <config folder>/settings.json (no overwrite)
   2. Removes the exact rules listed in base.json retiredAllow (rules an earlier setup added and base.json no
-     longer ships) from permissions.allow, only when present; a rule base.json or a payload still ships is kept
+     longer ships) from permissions.allow, only when present; a rule base.json or a payload still ships is kept.
+     Each removal happens once: it is recorded in managed/core/applied.json ("retired"), so a rule re-added later stays
   3. Copies the status line script to a fixed path (<config folder>/managed/core/) and points statusLine there
      - Leaves statusLine alone when the user already uses another one (--force-statusline replaces it)
   4. Copies rules-payload/ of plugins installed from the same marketplace to <config folder>/rules/<plugin>/
@@ -304,8 +305,13 @@ def main():
 
     # 7) retiredAllow: rules an earlier setup added to permissions.allow and base.json no longer ships.
     # Remove only those exact entries and only when present, so a rerun reports nothing (idempotent).
+    # One-shot: a rule removed once is recorded in managed/core/applied.json "retired" and never removed again,
+    # so a rule the user re-adds afterwards stays.
     # A rule base.json or a trusted settings-payload still ships is kept. Runs after 6) so a payload cannot re-add it every run.
-    retired = [x for x in (base.get("retiredAllow") or []) if isinstance(x, str) and x not in want and x not in payload_allow]
+    applied = load_json(managed / "applied.json", {})
+    done = [x for x in (applied.get("retired") or []) if isinstance(x, str)] if isinstance(applied.get("retired"), list) else []
+    retired = [x for x in (base.get("retiredAllow") or [])
+               if isinstance(x, str) and x not in want and x not in payload_allow and x not in done]
     allow = child(child(new, "permissions", dict, "settings.json"), "allow", list, "settings.json.permissions")
     gone = [x for x in retired if x in allow]
     if gone:
@@ -314,7 +320,7 @@ def main():
 
     sl_src = PLUGIN_ROOT / "scripts" / "statusline.py"
     sl_stale = not sl_target.exists() or sl_target.read_bytes() != sl_src.read_bytes()
-    applied_stale = load_json(managed / "applied.json", {}).get("version") != version
+    applied_stale = applied.get("version") != version
 
     settings_changed = new != cur
     if not log and not sl_stale and not applied_stale:
@@ -359,7 +365,10 @@ def main():
                 print(f"\n백업: {bak}")
             settings_p.parent.mkdir(parents=True, exist_ok=True)
             write_atomic(settings_p, json.dumps(new, ensure_ascii=False, indent=2) + "\n")
-        write_atomic(managed / "applied.json", json.dumps({"version": version}) + "\n")
+        record = {"version": version}
+        if done or gone:
+            record["retired"] = done + [x for x in gone if x not in done]
+        write_atomic(managed / "applied.json", json.dumps(record, ensure_ascii=False) + "\n")
     except OSError as e:
         print(f"\n[core:setup] 적용 중 실패: {e}", file=sys.stderr)
         print("  settings.json 은 통째로 바꿔 끼우는 방식이라 반쯤 쓰인 채로 남지 않습니다(바뀌었거나, 그대로이거나).", file=sys.stderr)

@@ -2,17 +2,19 @@
 
 These are preserved technical compatibility examples, **not recommended production defaults**. Native import and render checks establish that the graphs execute; visual review found blown highlights in Bloom, a strong green channel remap in RGB, and a translated full-frame border in Halo. Tune and visually review any derived look before production use.
 
-This versioned bundle preserves the original ITO_V22 installation. It contains three serialized Fusion tool graphs and a Lua installer. A sanitized summary and hashes of the separately retained native evidence are recorded in [provenance.json](provenance.json); installation alone is not import/render proof.
+This versioned bundle preserves the original ITO_V22 installation. It contains three serialized Fusion tool graphs. The macOS-only Lua installer that originally shipped with them has been removed from this repo (its hash stays in provenance.json). A sanitized summary and hashes of the separately retained native evidence are recorded in [provenance.json](provenance.json); installation alone is not import/render proof.
 
-## Install on macOS
+## Install
 
-Keep the three .setting files beside install_ito_v28.lua. Run the installer from its absolute path with Resolve's bundled interpreter:
+Copy the three .setting files into an `ITO_V28` subfolder of your user Fusion Macros folder (create the subfolder if needed). DaVinci Resolve's manual lists these user Macros folders:
 
-```sh
-"/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript" -l lua "/absolute/path/to/reusable/install_ito_v28.lua"
-```
+| OS | User Macros folder |
+|---|---|
+| Windows | `%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Macros` |
+| Linux | `~/.local/share/DaVinciResolve/Fusion/Macros` |
+| macOS | `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Macros` |
 
-The installer writes to your user Fusion/Macros/ITO_V28 folder, verifies exact bytes and is safe to rerun when those bytes match. It refuses a conflicting existing file and never replaces ITO_V22. The prior native verification run passed both the initial execution and an idempotent second execution using the bundled Lua runtime. See [provenance.json](provenance.json).
+Fusion resolves the same folder through its `Macros:` path map (Fusion page → Fusion → Fusion Settings → Path Map), so check there if your installation uses a different location. Restart Resolve (or reopen the Fusion page) so the macros appear under Effects → Tools → Macros. Before copying, compare each file's SHA-256 with [provenance.json](provenance.json), and do not overwrite a different existing file of the same name. No installer script ships with this bundle. Keep ITO_V22 in its own folder; do not replace it. The prior native verification run (initial and idempotent second execution with the bundled Lua runtime) used the removed installer; see [provenance.json](provenance.json).
 
 ## Import and wire
 

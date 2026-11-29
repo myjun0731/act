@@ -158,5 +158,3 @@ Switch(
 
 - `frontend-patterns`
 - `design-system`
-- (if the mobile plugin is installed) `mobile:liquid-glass-design`
-- (if the mobile plugin is installed) `mobile:swiftui-patterns`

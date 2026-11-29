@@ -4,8 +4,13 @@
   "files": {
     "ITO_V28_FlashEtherealBloom.setting": "6bc178e29cc1a39458f58d53d397357eb8ecb4510780d5993fb25cef30b26d47",
     "ITO_V28_RGBDisplacement.setting": "66598d0c60e8551e1704932ef014691fc8cd684d50f1bf0646b39e3d2f4ccf36",
-    "ITO_V28_SubjectHalo.setting": "ac70fca7f622da29ad34963a737f668c73b526a7852c2504f66b719d2c14b638",
-    "install_ito_v28.lua": "b111d9ed0773e29682a8e426fa9f65099022cfac3de4330db187e9303d4a0dd4"
+    "ITO_V28_SubjectHalo.setting": "ac70fca7f622da29ad34963a737f668c73b526a7852c2504f66b719d2c14b638"
+  },
+  "removed_files": {
+    "install_ito_v28.lua": {
+      "sha256": "b111d9ed0773e29682a8e426fa9f65099022cfac3de4330db187e9303d4a0dd4",
+      "reason": "macOS-only installer (hard-coded ~/Library path) removed from this repo on 2026-11-29; install the .setting files manually as described in README.md. The native_verification install results below were recorded with this installer."
+    }
   },
   "native_verification": {
     "reported_at_utc": "2026-09-07T11:45:06.454774+00:00",

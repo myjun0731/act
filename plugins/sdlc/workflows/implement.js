@@ -146,7 +146,7 @@ try {
   if (!build) log('⚠ build-error-resolver returned no result (stopped or failed) — not re-run on the generic agent')
 } catch (e) {
   const msg = String((e && e.message) || e).slice(0, 160)
-  buildMissing = /not found|unknown agent type/i.test(msg)
+  buildMissing = /agent type '[^']*' not found|unknown agent type/i.test(msg)
   log(buildMissing ? `build-error-resolver unavailable (${msg}) — falling back to generic` : `⚠ build-error-resolver failed (${msg}) — not re-run on the generic agent`)
 }
 if (!build && buildMissing) build = await agent(BUILD_PROMPT, { schema: BUILD_SCHEMA, phase: 'Build', label: 'build verification (generic)' })

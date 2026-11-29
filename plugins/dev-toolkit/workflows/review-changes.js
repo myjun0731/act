@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review-changes',
   description: 'Classifies changed code by type, fans the review out to specialist reviewer agents, adversarially verifies each finding, then merges everything into a single report ordered by severity',
-  whenToUse: 'When reviewing the changes of a PR, branch or working tree in one pass across the Java, SQL/mapper, frontend and migration/schema dimensions (+ Python, Go, Rust, Kotlin, C++, C#, F#, PHP, Ruby, GDScript, Dart, Swift when lang-toolkit/mobile are installed). Pass a PR number, branch or path as input (args) to limit the scope; with none, the current working tree.',
+  whenToUse: 'When reviewing the changes of a PR, branch or working tree in one pass across the Java, SQL/mapper, frontend and migration/schema dimensions (+ Python, Go, Rust, Kotlin, C++, C#, F#, PHP, Ruby, GDScript, Dart when lang-toolkit/mobile are installed). Pass a PR number, branch or path as input (args) to limit the scope; with none, the current working tree.',
   phases: [
     { title: 'Classify', detail: 'List changed files with git and classify them by type' },
     { title: 'Review', detail: 'Fan out to specialist reviewer agents per type' },
@@ -13,7 +13,7 @@ export const meta = {
 // This workflow dispatches, via agentType, the reviewer agents installed alongside dev-toolkit.
 // (java-reviewer, sql-pro, react/vue/typescript-reviewer, database-architect)
 // Checks that a dedicated agent cannot fully cover, such as SQL/migration, are reinforced by naming skills in the prompt.
-// Other languages (Python, Go, Rust, Kotlin, C++, C#, F#, PHP, Ruby, GDScript, Dart/Flutter, Swift) go to the reviewers of the opt-in plugins
+// Other languages (Python, Go, Rust, Kotlin, C++, C#, F#, PHP, Ruby, GDScript, Dart/Flutter) go to the reviewers of the opt-in plugins
 // lang-toolkit and mobile (optional). If they are not installed or fail, a generic agent reviews with the same instructions instead.
 
 const CLASSIFY_SCHEMA = {
@@ -31,7 +31,7 @@ const CLASSIFY_SCHEMA = {
             type: 'string',
             enum: ['java', 'sql_mapper', 'frontend_react', 'frontend_vue', 'frontend_ts', 'migration', 'schema',
               'python', 'python_django', 'python_fastapi', 'go', 'rust', 'kotlin', 'cpp', 'csharp', 'fsharp', 'php', 'ruby',
-              'gdscript', 'dart', 'swift', 'config', 'other'],
+              'gdscript', 'dart', 'config', 'other'],
           },
         },
       },
@@ -88,13 +88,26 @@ const classified = await agent(
     'frontend_vue (.vue), frontend_ts (.ts/.js), migration (migration/DDL change scripts), ' +
     'schema (schema/entity definitions), python_django (.py in a Django project), python_fastapi (.py in a FastAPI app), python (other .py), ' +
     'go (.go), rust (.rs), kotlin (.kt/.kts), cpp (.c/.cc/.cpp/.h/.hpp), csharp (.cs), fsharp (.fs/.fsx), php (.php), ' +
-    'ruby (.rb), gdscript (.gd), dart (.dart), swift (.swift), config (configuration), other. ' +
+    'ruby (.rb), gdscript (.gd), dart (.dart), config (configuration), other. ' +
     'Classify deleted files, binaries, generated artifacts and lock files as other, or exclude them.',
   { schema: CLASSIFY_SCHEMA, model: 'haiku', effort: 'low', label: 'Classify changes' },
 )
 const files = (classified && Array.isArray(classified.files)) ? classified.files : []
 log(`Classified ${files.length} changed files`)
 if (!files.length) return { findings: [], note: 'There are no changed files to review.' }
+
+// Files typed `other` (unlisted languages such as .swift, binaries, lock files) get no review at all — list them in the report so the skip is visible
+const NOT_REVIEWED_CAP = 20
+const notReviewed = files.filter((f) => f && f.type === 'other').map((f) => String(f.path || '?').replace(/`/g, "'"))
+let notReviewedNote = ''
+if (notReviewed.length) {
+  const shown = notReviewed.slice(0, NOT_REVIEWED_CAP)
+  const more = notReviewed.length - shown.length
+  notReviewedNote =
+    `\n\n---\n**Not reviewed (type \`other\`, no reviewer): ${notReviewed.length} file(s)** — ` +
+    shown.map((p) => '`' + p + '`').join(', ') + (more ? `, … and ${more} more` : '')
+  log(`Not reviewed (type other): ${notReviewed.length} file(s) — ${shown.join(', ')}${more ? `, … and ${more} more` : ''}`)
+}
 
 // Type → reviewer routing
 function reviewerFor(type) {
@@ -145,7 +158,6 @@ const LANG_REVIEWERS = Object.assign(Object.create(null), {
   ruby: { agentType: 'lang-toolkit:ruby-reviewer', ask: 'review idiomatic Ruby, Active Record query safety, Rails security defaults and test quality' },
   gdscript: { agentType: 'lang-toolkit:gdscript-reviewer', ask: 'review static typing, scene/node design, signals, lifecycle safety and performance' },
   dart: { agentType: 'mobile:flutter-reviewer', ask: 'review widget best practices, state management, Dart idioms, performance, accessibility and security' },
-  swift: { agentType: 'mobile:swift-reviewer', ask: 'review protocol-oriented design, value semantics, ARC, Swift Concurrency and idiomatic patterns' },
 })
 
 // 2) Review → 3) Verify (pipeline: no barrier between stages) ----------------
@@ -213,4 +225,5 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(report)
+const body = cleanReport(report)
+return typeof body === 'string' ? body + notReviewedNote : body

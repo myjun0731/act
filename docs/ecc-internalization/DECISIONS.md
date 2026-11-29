@@ -19,15 +19,16 @@ The IT/SW skills from ECC (`affaan-m/ECC`, MIT) that act does not have are adapt
 | 8 | Frontmatter normalization standard | **act's own lint**, `scripts/check_skills.py`. skill-host-compat is treated as an ordinary B skill |
 | 9 | remotion-video-creation | **Exclusion final** (tier `D`). The original repository remotion-dev/skills has no license, so there is no basis for redistribution |
 | 10 | roundhouse-x402 | **Exclusion final** (tier `D`). A vendor-written skill that guides real USDC payments on Base mainnet through an external service |
+| 11 | Apple-platform (iOS/macOS) items (2026-11-29) | **Removed after porting** (tier `D`). The 7 mobile skills `swiftui-patterns`, `swift-actor-persistence`, `swift-concurrency-6-2`, `swift-protocol-di-testing`, `liquid-glass-design`, `foundation-models-on-device`, `ios-icon-gen` and the agents `swift-reviewer`, `swift-build-resolver` are Apple-platform (iOS/macOS) development items — removed by the owner's decision (most assume Xcode or Apple frameworks; not every one strictly needs macOS). The macOS-only Fusion installer scripts of media-docs `video-editing` (hard-coded `~/Library` path) are removed too (the .setting assets stay), and the iOS build steps of the `dart-build-resolver` agent are dropped: iOS builds are out of scope for act |
 
 ## Counts
 
 | Tier | Meaning | Count |
 |---|---|---|
-| A | Ported almost as is | 115 |
+| A | Ported almost as is | 108 |
 | B | Ported after fixing ECC agent, command and MCP references | 64 |
 | C | Depends on the ECC runtime: excluded | 43 |
-| D | Excluded by decision | 7 |
+| D | Excluded by decision | 14 |
 | X / EQ | Not IT / act already has an equivalent skill | 43 / 3 |
 
 EQ: `tdd-workflow`→test-driven-development, `verification-loop`→verification-before-completion, `mcp-server-patterns`→mcp-builder. References to these names inside ported skills are changed to the act names.
@@ -66,3 +67,4 @@ The first `check_skills.py` run found 55 ERRORs in 73 existing act skills (42 af
 - **W4 — plan-canvas and ui-canvas reclassified as C**: both skills only work by running `scripts/plan-canvas.js` / `ui-canvas.js` (a local browser canvas server) from the ECC repository root. That is ECC runtime outside the skill directory, so they cannot work on their own.
 - **W4 — opensource-pipeline bundles its protocols**: act has no ECC opensource-* agents, so each stage runs as a general-purpose subagent. To keep the pre-release cleanup quality, the bodies of the three agents were brought in as `references/*-protocol.md` (ECC MIT).
 - **W4 — roundhouse-x402 exclusion final** (decision 10): a vendor-written skill that guides real USDC payments on Base mainnet through an external service, so it is not added.
+- **2.1.0 — Apple-platform (iOS/macOS) items removed** (decision 11): the 7 Swift/iOS mobile skills that came in with W3 (mobile 12 → 5) and the 2 Swift agents (mobile agents 4 → 2) were deleted and reclassified as `D` in tier-map. dev-toolkit `review-changes` and sdlc `review` no longer route `.swift` files to a Swift reviewer.

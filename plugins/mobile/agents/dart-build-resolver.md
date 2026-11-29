@@ -24,7 +24,9 @@ You are an expert Dart/Flutter build error resolution specialist. Your mission i
 2. Fix Dart type errors, null safety violations, and missing imports
 3. Resolve `pubspec.yaml` dependency conflicts and version constraints
 4. Fix `build_runner` code generation failures
-5. Handle Flutter-specific build errors (Android Gradle, iOS CocoaPods, web)
+5. Handle Flutter-specific build errors (Android Gradle, web)
+
+iOS builds (Xcode, CocoaPods, `flutter build ipa`) need macOS and are out of scope for this repo; if one fails, report it and stop.
 
 ## Diagnostic Commands
 
@@ -44,7 +46,6 @@ dart run build_runner build --delete-conflicting-outputs 2>&1
 
 # Flutter build for target platform
 flutter build apk 2>&1           # Android
-flutter build ipa --no-codesign 2>&1  # iOS (CI without signing)
 flutter build web 2>&1           # Web
 ```
 
@@ -159,19 +160,6 @@ flutter pub get && flutter build apk
 
 # Check Gradle/JDK version compatibility
 cd android && ./gradlew --version
-```
-
-## iOS Build Troubleshooting
-
-```bash
-# Update CocoaPods
-cd ios && pod install --repo-update && cd ..
-
-# Clean iOS build
-flutter clean && cd ios && pod deintegrate && pod install && cd ..
-
-# Check for platform version mismatches in Podfile
-# Ensure ios platform version >= minimum required by all pods
 ```
 
 ## Key Principles

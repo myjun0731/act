@@ -76,7 +76,7 @@
     {
       "name": "mobile",
       "source": "./plugins/mobile",
-      "description": "모바일 스킬 12개 + Flutter·Swift 리뷰어·빌드 해결 에이전트 4개 (ECC/MIT 내재화, opt-in)"
+      "description": "모바일 스킬 5개 + Flutter 리뷰어·Dart 빌드 해결 에이전트 2개 (ECC/MIT 내재화, opt-in)"
     },
     {
       "name": "infra-devops",

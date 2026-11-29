@@ -30,7 +30,7 @@ ECC에서 가져온 스킬 4개의 커밋·변경점·라이선스는 `THIRD_PAR
 
 ## setup이 건드리는 곳
 - `~/.claude/settings.json`: `env`, `permissions.allow`(합집합), `statusLine`, `extraKnownMarketplaces.<이름>.autoUpdate`. 고치기 전에 `settings.json.bak-core-<시각>`으로 백업한다.
-- `permissions.allow`에서 `settings/base.json`의 `retiredAllow`에 적힌 규칙만 지운다. 예전 setup이 넣었지만 이제 배포하지 않는 `Bash(git branch:*)`·`Bash(git remote:*)`다(`git branch -D`·`git remote set-url` 같은 파괴적 하위 명령까지 묻지 않고 허용했다). 문자열이 똑같은 항목이 있을 때만 지우고 미리보기에 보여 준다. 직접 넣은 같은 규칙도 지워지니, 필요하면 적용한 뒤 다시 넣는다.
-- `~/.claude/managed/core/`: 상태줄 스크립트, 적용 버전 기록
+- `permissions.allow`에서 `settings/base.json`의 `retiredAllow`에 적힌 규칙만 지운다. 예전 setup이 넣었지만 이제 배포하지 않는 `Bash(git branch:*)`·`Bash(git remote:*)`다(`git branch -D`·`git remote set-url` 같은 파괴적 하위 명령까지 묻지 않고 허용했다). 문자열이 똑같은 항목이 있을 때만 지우고 미리보기에 보여 준다. 직접 넣은 같은 규칙도 처음 한 번은 지워진다. 지운 규칙은 `~/.claude/managed/core/applied.json`의 `retired`에 기록하고 다시는 지우지 않으므로, 필요하면 적용한 뒤 다시 넣으면 이후 `--apply`에서도 남는다.
+- `~/.claude/managed/core/`: 상태줄 스크립트, 적용 기록(`applied.json`: 적용한 버전, 이미 지운 `retiredAllow` 규칙)
 - `~/.claude/rules/<플러그인>/`: 같은 마켓플레이스 플러그인의 `rules-payload/` 사본
 - `~/.claude/settings.json`: 같은 마켓플레이스와 `settings/base.json`의 `payloadMarketplaces`에 적힌 마켓플레이스(기본 없음 — 환경변수 `CORE_PAYLOAD_MARKETPLACES`로 지정)에서 **사용자 범위로 설치된** 플러그인의 `settings-payload/*.json`을 합침 (`_`로 시작하는 키는 설명용이라 무시). 그 밖의 마켓플레이스는 권한까지 바꿀 수 있어 받아들이지 않는다

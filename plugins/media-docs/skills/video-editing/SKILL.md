@@ -334,9 +334,11 @@ identify the 5 most engaging 30-second clips for social media."
 
 ## Native Fusion Presets
 
-[ITO Production v1](assets/fusion/ito-production-v1/README.md) (macOS installer) provides restrained highlight bloom, opposing RGB spatial offsets and a luminance/edge halo. The exact files passed prior native import, save/reopen and short motion-render checks after two-source visual review. These are starting values requiring shot-specific review; the halo does not detect or track subjects.
+[ITO Production v1](assets/fusion/ito-production-v1/README.md) provides restrained highlight bloom, opposing RGB spatial offsets and a luminance/edge halo. The exact files passed prior native import, save/reopen and short motion-render checks after two-source visual review. These are starting values requiring shot-specific review; the halo does not detect or track subjects.
 
-[ITO V28](assets/fusion/ito-v28/README.md) (macOS installer) contains preserved, native-verified Fusion graph snippets and an idempotent Lua installer. These are technical compatibility examples, **not recommended production defaults**: their documented visual limitations require tuning and taste review before use. See the bundle provenance for the scope of prior import and render checks.
+[ITO V28](assets/fusion/ito-v28/README.md) contains preserved, native-verified Fusion graph snippets. These are technical compatibility examples, **not recommended production defaults**: their documented visual limitations require tuning and taste review before use. See the bundle provenance for the scope of prior import and render checks.
+
+Neither bundle ships an installer script. Copy the `.setting` files by hand into the user Fusion Macros folder (`%APPDATA%\Blackmagic Design\DaVinci Resolve\Support\Fusion\Macros` on Windows, `~/.local/share/DaVinciResolve/Fusion/Macros` on Linux, `~/Library/Application Support/Blackmagic Design/DaVinci Resolve/Fusion/Macros` on macOS); each bundle README gives the subfolder and the hash check.
 
 ## Related Skills
 
