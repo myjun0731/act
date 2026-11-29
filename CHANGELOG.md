@@ -12,6 +12,7 @@
 - **[low] frontend-slides 다운로드 크기**: export-pdf 첫 실행 다운로드를 "100MB 이상"으로 적었으나 실측 약 750MB(chromium·headless shell·ffmpeg). 실측치와 `PLAYWRIGHT_BROWSERS_PATH` 로 격리하는 법을 적었다. extract-pptx(한글 제목·본문·메모·이미지)·export-pdf(2쪽 PDF) 모두 실제 동작.
 - **[low] test-coverage 의 unittest 명령**: `&&` 로 이어 테스트가 하나라도 실패하면 보고서(json)가 안 만들어졌다. `;` 와 `--source` 로 바꿨다. coverage.py 측정이 표준 라이브러리 trace 결과(100%)와 일치.
 - 확인만 한 것: 공식 마켓을 넣은 격리 설정에서 act `allinone`(의존 15개)·claude-egene 1.2.1 `egene-allinone`(의존 12개) 모두 로드 실패 0.
+- **정밀 재검증(독립 코드 리뷰 + 전체 회귀 재실행)에서 추가로 고친 것**: ① skill-comply 의 Windows 분할기가 따옴표 인자(`--save="a b"`, `'it''s'`)·이스케이프된 따옴표(JSON 쓰는 `echo "{\"a\": 1}"`)를 망가뜨렸다 — 따옴표 밖의 맨 역슬래시만 경로 구분자로 보고 나머지는 POSIX 규칙 그대로 두는 방식으로 다시 짰고, 10가지 경우를 테스트로 넣었다(250 통과). ② mcp-builder 하한 `mcp>=1.1.0` 이 틀렸다 — 1.7 은 streamable HTTP 가 없고 1.21 이하는 지금의 pydantic 과 import 단계에서 깨진다(실제 설치로 확인). `mcp>=1.22,<2` 로 바꾸고 모든 mcp import 를 한 가드로 묶어 원인과 설치 명령을 보인다(1.7·2.x 는 안내 후 중단, 1.22·1.30 은 연결·호출 확인). 문서·함수 기본값에 남은 퇴역 모델 id 도 바꿨다. ③ web-artifacts-builder 의 macOS `sed -i ''` 를 함수로 바꿨다(기존 결함: 따옴표 없이 펼쳐 `''` 를 백업 접미사로 넘김; macOS 분기는 여기서 실행 못 해 미검증). pnpm 9·10.0·12 모두 번들 통과 확인(10.0 은 `--allow-build` 미지원이라 대체 경로로, 9 는 Windows 260자 경로 한계 때문에 짧은 경로에서) — 이 한계를 SKILL.md 에 적었다. 회귀: 훅 158·원장 31·증거 13·워크플로 목 37·stocktake 10·원본 스위트 75(+terminal-opener 25/27)·skill-comply 250/253 통과, 격리 설치 18개 플러그인 로드 실패 0·개수 불일치 0.
 - 못 한 것: skill-comply 실제 dry run·전체 실행 — 이 PC 의 독립 `claude` CLI 로그인이 만료돼 `claude -p` 가 인증 실패. mcp-builder 평가 실행 — API 키 없음.
 - 버전: dev-toolkit 0.12.3, agentic 0.4.2, media-docs 0.1.2 (core 0.5.4 는 이번 묶음에 포함).
 

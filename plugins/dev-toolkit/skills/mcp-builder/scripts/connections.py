@@ -4,15 +4,17 @@ from abc import ABC, abstractmethod
 from contextlib import AsyncExitStack
 from typing import Any
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.sse import sse_client
-from mcp.client.stdio import stdio_client
+# One guard for every mcp import: 2.x renamed streamablehttp_client (and FastMCP), 1.7 and older lack it,
+# and 1.21 and older no longer import at all with current pydantic.
 try:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.sse import sse_client
+    from mcp.client.stdio import stdio_client
     from mcp.client.streamable_http import streamablehttp_client
-except ImportError as _e:  # mcp 2.x renamed this (streamable_http_client) and changed its signature
+except ImportError as _e:
     raise ImportError(
-        "connections.py targets the mcp 1.x client API, but a newer mcp is installed. "
-        "Install the pinned version: pip install -r scripts/requirements.txt  (mcp>=1.1.0,<2)"
+        f"connections.py needs mcp 1.22 or newer within 1.x ({_e}). "
+        "Install the pinned range: pip install -r scripts/requirements.txt  (mcp>=1.22,<2)"
     ) from _e
 
 

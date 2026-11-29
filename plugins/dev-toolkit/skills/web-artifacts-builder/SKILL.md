@@ -51,7 +51,7 @@ bash scripts/bundle-artifact.sh
 
 This creates `bundle.html` - a self-contained artifact with all JavaScript, CSS, and dependencies inlined. This file can be directly shared in Claude conversations as an artifact.
 
-**Requirements**: Your project must have an `index.html` in the root directory.
+**Requirements**: Your project must have an `index.html` in the root directory. On Windows with pnpm 9, keep the project in a short path (for example `C:\work\app`): pnpm 9's long `node_modules/.pnpm` folder names push Parcel past the 260-character path limit (`ENOENT … C:\?\…`). pnpm 10 and later use short names and are not affected.
 
 **What the script does**:
 - Installs bundling dependencies (parcel, @parcel/config-default, parcel-resolver-tspaths, html-inline)

@@ -50,7 +50,7 @@ cd "${CLAUDE_PLUGIN_ROOT}/skills/skill-comply"
 # Full run
 uv run python -m scripts.run --output "$OUT" ~/.claude/rules/common/testing.md
 
-# Dry run (spec + scenarios only, no scenario execution; still two small `claude -p` calls with --gen-model)
+# Dry run (spec + scenarios only, no scenario execution; still at least two small `claude -p` calls with --gen-model, more on retries)
 uv run python -m scripts.run --dry-run path/to/skills/search-first/SKILL.md
 
 # Custom models

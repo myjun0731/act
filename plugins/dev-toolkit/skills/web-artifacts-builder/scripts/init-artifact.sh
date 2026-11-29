@@ -23,12 +23,15 @@ else
   echo "✅ Using Vite $VITE_VERSION (Node 18 compatible)"
 fi
 
-# Detect OS and set sed syntax
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  SED_INPLACE="sed -i ''"
-else
-  SED_INPLACE="sed -i"
-fi
+# In-place sed that works on BSD (macOS) and GNU sed. A function, not a "sed -i ''" string:
+# expanding that string unquoted passed a literal '' as the backup suffix on macOS.
+sed_inplace() {
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    sed -i '' "$@"
+  else
+    sed -i "$@"
+  fi
+}
 
 # Check if project name is provided (before anything that touches the system)
 if [ -z "$1" ]; then
@@ -66,8 +69,8 @@ cd "$PROJECT_NAME"
 echo "🧹 Cleaning up Vite template..."
 # Drop the template's favicon link whatever it is called (vite.svg in older create-vite, favicon.svg now):
 # Parcel cannot resolve the root-relative /public path and the bundle step fails on it.
-$SED_INPLACE '/<link rel="icon"/d' index.html
-$SED_INPLACE 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
+sed_inplace '/<link rel="icon"/d' index.html
+sed_inplace 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
 
 echo "📦 Installing base dependencies..."
 pnpm install

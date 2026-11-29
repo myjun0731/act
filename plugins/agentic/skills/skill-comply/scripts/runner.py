@@ -253,19 +253,47 @@ def _setup_sandbox(
 def _split_setup_command(cmd: str) -> list[str]:
     """Split a setup command into argv.
 
-    POSIX shlex treats backslashes as escapes, so on Windows an absolute path such as
-    C:\\Users\\me\\sandbox\\src became C:Usersme... and the command was then dropped as
-    "outside the sandbox" without any message. On Windows, split in non-POSIX mode (which
-    keeps backslashes) and strip one layer of matching quotes from each token.
+    POSIX shlex treats a bare backslash as an escape, so on Windows an unquoted absolute path
+    such as C:\\Users\\me\\sandbox became C:Usersme... and the command was then dropped as
+    "outside the sandbox" without any message. On Windows, a bare backslash outside quotes is
+    made literal first (it is a path separator there); everything else keeps POSIX rules, so
+    quoted arguments ("a b", 'it''s'), escaped quotes inside double quotes (echo "{\\"a\\": 1}")
+    and escaped spaces (a\\ b) split exactly as before.
     """
     if os.name != "nt":
         return shlex.split(cmd)
-    out = []
-    for tok in shlex.split(cmd, posix=False):
-        if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in "\"'":
-            tok = tok[1:-1]
-        out.append(tok)
-    return out
+    bs = "\\"
+    out: list[str] = []
+    quote = None
+    i = 0
+    while i < len(cmd):
+        ch = cmd[i]
+        nxt = cmd[i + 1] if i + 1 < len(cmd) else ""
+        if quote == "'":
+            out.append(ch)
+            if ch == "'":
+                quote = None
+        elif quote == '"':
+            if ch == bs and nxt in ('"', bs):
+                out.append(ch + nxt)
+                i += 2
+                continue
+            out.append(ch)
+            if ch == '"':
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+            out.append(ch)
+        elif ch == bs and nxt not in ('"', "'", bs, " "):
+            out.append(bs + bs)
+        elif ch == bs:
+            out.append(ch + nxt)
+            i += 2
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return shlex.split("".join(out))
 
 
 def _git_metadata_name(name: str) -> bool:

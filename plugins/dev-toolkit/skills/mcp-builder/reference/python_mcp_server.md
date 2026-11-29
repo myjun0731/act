@@ -1,6 +1,6 @@
 # Python MCP Server Implementation Guide
 
-> **Version note:** the examples use the mcp **1.x** Python SDK (`from mcp.server.fastmcp import FastMCP`). In mcp 2.x FastMCP was renamed `MCPServer` (`from mcp.server.mcpserver import MCPServer`) and other APIs changed. Pin `mcp>=1.1.0,<2` to run these examples as written, or follow the SDK's v2 migration guide.
+> **Version note:** the examples use the mcp **1.x** Python SDK (`from mcp.server.fastmcp import FastMCP`). In mcp 2.x FastMCP was renamed `MCPServer` (`from mcp.server.mcpserver import MCPServer`) and other APIs changed. Pin `mcp>=1.22,<2` to run these examples as written (older 1.x releases fail to import with current pydantic), or follow the SDK's v2 migration guide.
 
 ## Overview
 
