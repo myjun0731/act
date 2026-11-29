@@ -39,7 +39,7 @@ Determine the functional purpose (e.g., Is this a button, a link, or a tab?). Us
 ### Step 3: Implement Operable Controls
 
 - Ensure a minimum **24x24 CSS pixel** target size (WCAG 2.2 SC 2.5.8).
-- Verify all interactive elements are reachable via keyboard and have a visible focus indicator (SC 2.4.7) that is not obscured by sticky content (SC 2.4.11).
+- Verify all interactive elements are reachable via keyboard and have a visible focus indicator (SC 2.4.7) that is not entirely hidden by sticky content (SC 2.4.11; fully unobscured is SC 2.4.12, AAA).
 - Provide single-pointer alternatives for dragging movements.
 
 ### Step 4: Ensure Understandable Logic

@@ -143,6 +143,9 @@ Remotion turns editing problems into composable code. Use it for things that tra
 
 ### Basic Remotion composition
 
+`<Video>` comes from the separate `@remotion/media` package (`npx remotion add @remotion/media`, or
+install it at the same version as `remotion`).
+
 ```tsx
 import { AbsoluteFill, Sequence, staticFile, useCurrentFrame } from "remotion";
 import { Video } from "@remotion/media";

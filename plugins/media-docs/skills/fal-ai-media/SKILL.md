@@ -42,7 +42,7 @@ Get an API key at [fal.ai](https://fal.ai).
 `fal-ai-mcp-server` is a community package (github.com/derekalia/fal-mcp-ts), not published by fal.ai. It provides these tools:
 - `search` — Find available models by keyword
 - `find` — Get model details and parameters
-- `schema` — Get a model's input/output schema
+- For a model's input/output schema, call `find` with `expand: ["openapi-3.0"]` (the README's `schema` tool is not registered in current releases)
 - `generate` — Run a model with parameters
 - `result` — Check async generation status
 - `status` — Check job status

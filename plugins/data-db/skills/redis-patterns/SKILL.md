@@ -235,7 +235,8 @@ except redis.ResponseError as e:
 
 def handle_entries(stream, group, entries):
     for msg_id, data in entries:
-        process(data)
+        if data:  # entries trimmed by MAXLEN while pending come back with no fields
+            process(data)
         r.xack(stream, group, msg_id)
 
 def consume(stream: str, group: str, consumer: str):

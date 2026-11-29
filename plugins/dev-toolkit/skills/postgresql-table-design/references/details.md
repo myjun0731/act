@@ -82,7 +82,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 - **RANGE**: `PARTITION BY RANGE (created_at)`; create partitions with `CREATE TABLE logs_2024_01 PARTITION OF logs FOR VALUES FROM ('2024-01-01') TO ('2024-02-01')`. **TimescaleDB** automates time-based or ID-based partitioning with retention policies and compression.
 - **LIST**: `PARTITION BY LIST (region)` with `FOR VALUES IN ('us-east', 'us-west')`.
 - **HASH**: `PARTITION BY HASH (user_id)` creates N partitions by modulus, for even distribution when there is no natural key.
-- **Partition pruning**: declarative partitioning (PG10+) prunes on partition bounds (`enable_partition_pruning`); constraint exclusion via `CHECK` constraints is only for legacy inheritance-based partitioning.
+- **Partition pruning**: declarative partitioning prunes on partition bounds (PG11+, `enable_partition_pruning`; PG10 used constraint exclusion on the implicit partition constraints); `CHECK`-based constraint exclusion is otherwise only for legacy inheritance-based partitioning.
 
 ## Generated columns
 

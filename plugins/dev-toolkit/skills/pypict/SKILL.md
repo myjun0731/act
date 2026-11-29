@@ -295,7 +295,7 @@ constraints = [
 
 ### Script Errors
 
-- Ensure pypict is installed: `python -m venv .venv && .venv/bin/pip install pypict`
+- Ensure pypict is installed: `python -m venv .venv && .venv/bin/pip install pypict` (Windows: `.venv\Scripts\pip install pypict`)
 - Check Python version (3.7+)
 - Verify model syntax is valid
 

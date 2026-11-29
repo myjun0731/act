@@ -13,7 +13,7 @@ A Python utility for:
 
 **Installation:**
 ```bash
-python -m venv .venv && .venv/bin/pip install pypict
+python -m venv .venv && .venv/bin/pip install pypict    # Windows: .venv\Scripts\pip install pypict
 ```
 
 **Usage:**

@@ -789,6 +789,8 @@ this.model.update((m) => ({...m, address: {...m.address, street: 'Main St'}}));
 </select>
 
 <!-- RIGHT - <select multiple> is not supported by [formField].
-     Model one boolean per option and bind checkboxes, or use a custom FormValueControl<string[]> -->
+     Model one boolean per option and bind checkboxes, or use a custom FormValueControl<string[]>.
+     Remodelled: assignees: { us: boolean; eu: boolean } -->
 <input type="checkbox" [formField]="form.assignees.us" /> US
+<input type="checkbox" [formField]="form.assignees.eu" /> EU
 ```

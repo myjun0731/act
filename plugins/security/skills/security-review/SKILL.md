@@ -179,6 +179,8 @@ if (!/^[\w.-]+\.png$/.test(fileName) || fileName.startsWith('-')) {
   throw new Error('Invalid file name')
 }
 await run('convert', [fileName, 'out.png'])
+// ImageMagick picks the decoder from the file's content, not its name: also force the input
+// format ('png:' + fileName) and restrict coders in policy.xml (MVG, MSL, URL, EPHEMERAL).
 
 // For "calculator" style input, use a parser that accepts only the grammar you
 // need (numbers and + - * /), never eval or vm.
@@ -244,7 +246,8 @@ res.setHeader('Set-Cookie',
 #### JWT Signing and Verification
 HMAC secrets must be random and long (at least 256 bits for HS256), never a human-chosen string like
 `"dev-secret-123"`. Pin the accepted algorithm so `alg: none` or algorithm confusion cannot be used, and
-check issuer, audience and expiry.
+check issuer, audience and expiry. `jwt.verify` only checks `exp` when the token has one, so a token
+signed without `exp` never expires: pass `maxAge` (or reject tokens whose `exp` is missing).
 
 ```typescript
 import jwt from 'jsonwebtoken'
@@ -258,7 +261,8 @@ const claims = jwt.verify(token, secret, {
   algorithms: ['HS256'],          // never accept 'none' or unexpected algorithms
   issuer: 'https://auth.example.com',
   audience: 'my-api',
-})                                 // throws on bad signature or expired token
+  maxAge: '15m',                  // also rejects tokens that carry no exp claim
+})                                 // throws on bad signature, wrong iss/aud, or expired token
 ```
 
 #### Authorization Checks
@@ -300,7 +304,7 @@ CREATE POLICY "Users update own data"
 
 #### Verification Steps
 - [ ] Tokens stored in httpOnly cookies (not localStorage)
-- [ ] JWT secret is random and at least 256 bits; verification pins `algorithms` and checks `iss`/`aud`/`exp`
+- [ ] JWT secret is random and at least 256 bits; verification pins `algorithms`, checks `iss`/`aud`, and enforces expiry (`maxAge`, or `exp` required)
 - [ ] Authorization checks before sensitive operations (deny when the user or role is missing)
 - [ ] Row Level Security enabled in Supabase
 - [ ] Role-based access control implemented
@@ -395,7 +399,8 @@ export async function POST(request: Request) {
 #### SameSite Cookies
 SameSite is defense in depth, not a replacement for CSRF tokens. `Strict` also drops the cookie on
 top-level navigation from other sites (e.g. links into your app); `Lax` is the usual choice for session
-cookies, but still sends cookies on cross-site GET, so GET must never change state.
+cookies, but still sends them on cross-site top-level navigations (a link or redirect using GET), so GET must
+never change state.
 
 ```typescript
 res.setHeader('Set-Cookie',

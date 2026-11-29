@@ -119,7 +119,7 @@ curl -X POST https://api.nutrient.io/build \
 
 ```bash
 # Signing is a separate endpoint (POST /sign), not a /build action.
-# The `data` part is required; send {} for the defaults (invisible signature).
+# The `data` part is optional; omitting it (or sending {}) gives an invisible signature.
 curl -X POST https://api.nutrient.io/sign \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "file=@document.pdf" \

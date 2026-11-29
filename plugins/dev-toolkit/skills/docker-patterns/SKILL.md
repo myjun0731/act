@@ -220,8 +220,9 @@ services:
 ### Dockerfile Hardening
 
 ```dockerfile
-# 1. Use specific tags (never :latest); check the current LTS and a supported
-#    Alpine release, and pin by digest in CI (node:24.22-alpine3.24@sha256:<digest>)
+# 1. Use specific tags (never :latest) on a supported LTS line (24 and 26 both are as of
+#    2026-11; 26 is the newest) and Alpine release, and pin by digest in CI
+#    (node:24.22-alpine3.24@sha256:<digest>)
 FROM node:24.22-alpine3.24
 
 # 2. Run as non-root (official node images already ship a "node" user, uid 1000)

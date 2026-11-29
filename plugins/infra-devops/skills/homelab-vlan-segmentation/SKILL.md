@@ -122,8 +122,9 @@ Settings → WiFi → Create New WiFi
 ### UniFi Firewall (Zone-Based Firewall, Network 9.x+)
 
 UniFi Network 9 replaced the legacy Traffic/Firewall Rules with the Zone-Based Firewall
-(enable it via Settings → Security → Upgrade; this cannot be reverted). Menu names vary
-slightly between 9.x releases.
+(on an existing site, migrate via Security → Traffic & Firewall Rules → Upgrade; Ubiquiti
+documents no way back, so back up the site first). Menu names vary between 9.x releases:
+policies live under Settings → Zones (9.4) or Settings → Policy Engine → Zones (9.3).
 
 ```
 Policy Engine → Zones tab → Create Zone
@@ -137,6 +138,9 @@ Policy Engine → Zones tab → Create Zone
   IoT → External (internet):  Allow
   IoT → Internal:             Allow DNS (TCP/UDP 53) to the Pi-hole only
                               (all other IoT → Internal traffic stays blocked)
+  IoT → Gateway:              keep DHCP (UDP 67/68) and, if clients use the gateway
+                              for DNS, port 53 allowed: blocking the Gateway zone
+                              breaks DHCP and DNS (check this cell in the zone matrix)
   Guest → Internal:           keep blocked
   Guest → External:           Allow
 ```

@@ -67,8 +67,8 @@ claude -p "Review all files changed by the previous commit. Remove any unnecessa
 claude -p "Run the full build, lint, type check, and test suite. Fix any failures. Do not add new features." "${WRITE[@]}"
 
 # Step 4: Commit
-claude -p "Create a conventional commit for all staged changes. Use 'feat: add OAuth2 login flow' as the message." \
-  --allowedTools "Bash(git status *),Bash(git diff *),Bash(git commit *)"
+claude -p "Stage the changes from the previous steps and create a conventional commit. Use 'feat: add OAuth2 login flow' as the message." \
+  --allowedTools "Bash(git status *),Bash(git diff *),Bash(git add *),Bash(git commit *)"
 ```
 
 Adjust the `Bash(...)` rules to your toolchain, or use `--permission-mode auto` to let the classifier review each action. A denied call does not fail the run, so `set -e` will not catch a step that was silently blocked.

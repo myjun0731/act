@@ -55,7 +55,8 @@ src/
 ## Bootstrap and Global Validation
 
 ```ts
-// Shared by main.ts and e2e tests so both run the same pipes/interceptors/filters
+// src/app.setup.ts — shared by main.ts and e2e tests so both run the same pipes/interceptors/filters.
+// Keep it out of main.ts: importing main.ts from a test would run bootstrap() and listen().
 export function configureApp(app: INestApplication) {
   app.useGlobalPipes(
     new ValidationPipe({
@@ -69,6 +70,11 @@ export function configureApp(app: INestApplication) {
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
   app.useGlobalFilters(new HttpExceptionFilter());
 }
+```
+
+```ts
+// src/main.ts
+import { configureApp } from './app.setup';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });

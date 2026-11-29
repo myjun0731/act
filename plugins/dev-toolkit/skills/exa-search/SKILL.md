@@ -41,8 +41,8 @@ Exa's MCP reference lists `web_search_exa` and `web_fetch_exa` (on by default), 
 (opt-in), and `agent_run` (OAuth or API key). Older setups may still expose `get_code_context_exa`; it is no
 longer in Exa's tool list, so use `web_search_exa` for code and docs lookups. Read the tool schema in your
 client for exact field names before depending on them in docs or prompts. On the remote server
-(`https://mcp.exa.ai/mcp`), opt-in tools are enabled with `?tools=web_search_exa,web_fetch_exa,web_search_advanced_exa`
-(an explicit list replaces the defaults).
+(`https://mcp.exa.ai/mcp`), opt-in tools are enabled with `?tools=web_search_exa,web_fetch_exa,web_search_advanced_exa,agent_run`
+(an explicit list replaces the defaults, so keep every default tool you still want in it).
 
 ## Untrusted Results
 

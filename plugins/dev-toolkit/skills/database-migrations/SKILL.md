@@ -93,10 +93,11 @@ CREATE INDEX CONCURRENTLY idx_users_email ON users (email);
 
 - A file with several statements sent as one query runs as one implicit
   transaction, so `CREATE INDEX CONCURRENTLY` must be the only statement in its
-  migration file (golang-migrate, Prisma, plain `psql -c`). Flyway wraps each
-  script in a transaction by default: give the script a `V<n>__name.sql.conf`
-  with `executeInTransaction=false`, and set `postgresql.transactional.lock=false`
-  if the build hangs on Flyway's advisory lock.
+  migration file (golang-migrate, Prisma, plain `psql -c`). Flyway detects
+  `CREATE`/`DROP INDEX CONCURRENTLY` on PostgreSQL and runs it outside a
+  transaction, but fails if the same script also has transactional statements
+  (unless `mixed=true`), so keep it alone in its script; set
+  `postgresql.transactional.lock=false` if the build hangs on Flyway's advisory lock.
 - A concurrent build waits for existing transactions that touch the table, so a
   long-running transaction stalls it.
 - A failed concurrent build leaves an `INVALID` index behind. Check
@@ -192,11 +193,20 @@ ALTER TABLE orders ADD CONSTRAINT fk_orders_customer
 -- Migration C: validate (fix orphan rows first, or this fails)
 ALTER TABLE orders VALIDATE CONSTRAINT fk_orders_customer;
 
--- NOT NULL without a long ACCESS EXCLUSIVE scan (PostgreSQL 12+):
+-- NOT NULL without a long ACCESS EXCLUSIVE scan (PostgreSQL 12+), as three
+-- separate migrations: in one transaction the ADD's ACCESS EXCLUSIVE lock would
+-- be held through the VALIDATE scan.
+-- Migration D: add the CHECK without scanning
+SET lock_timeout = '2s';
 ALTER TABLE orders ADD CONSTRAINT orders_total_nn
   CHECK (total_amount IS NOT NULL) NOT VALID;
+
+-- Migration E: validate (scans, but only takes SHARE UPDATE EXCLUSIVE)
 ALTER TABLE orders VALIDATE CONSTRAINT orders_total_nn;
-ALTER TABLE orders ALTER COLUMN total_amount SET NOT NULL; -- scan skipped: valid CHECK proves no NULLs
+
+-- Migration F: scan skipped, because the valid CHECK proves there are no NULLs
+SET lock_timeout = '2s';
+ALTER TABLE orders ALTER COLUMN total_amount SET NOT NULL;
 ALTER TABLE orders DROP CONSTRAINT orders_total_nn;
 ```
 

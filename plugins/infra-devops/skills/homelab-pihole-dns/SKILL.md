@@ -63,7 +63,8 @@ services:
     volumes:
       - "./etc-pihole:/etc/pihole"
       # ./etc-dnsmasq.d:/etc/dnsmasq.d is only needed for custom dnsmasq files
-      # or the first start after a v5 -> v6 migration
+      # or the first start after a v5 -> v6 migration, and v6 reads it only with
+      # FTLCONF_misc_etc_dnsmasq_d: "true" in environment
     restart: unless-stopped
     cap_add:
       - NET_ADMIN              # only needed if Pi-hole will serve DHCP
@@ -231,7 +232,7 @@ dig @192.168.3.2 google.com   # Test DNS directly against Pi-hole
 pihole reloaddns               # flush and reload the FTL DNS cache
 
 # Check query logs for a specific device
-pihole tail                    # Live tail of all queries (v6; v5 used -t)
+pihole tail                    # Live tail of all queries (-t also works)
 # Or filter by client in the web admin Query Log
 
 # Pi-hole gravity update (refresh blocklists)

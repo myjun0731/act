@@ -4,6 +4,32 @@
 
 ## [2.1.0] - 2026-11-27
 
+**고정밀 재검증 — 이번 검증 라운드 전체(dev.10 이후 209개 파일·약 3,950줄)를 독립 리뷰.**
+- 서로 모르는 리뷰 에이전트 7개가 바뀐 내용만 받아, 추가·변경된 모든 주장을 현재 공식 출처로 다시 확인했다. 수정이 새 오류를 만들었는지, 맞는 내용을 지웠는지도 봤다. 높음 0건, 중간 4건, 낮음 15건이 나왔고 모두 고쳤다.
+  - 중간:
+    - database-migrations 의 NOT NULL 절차가 한 블록이라, 한 트랜잭션으로 돌면 VALIDATE 가 ACCESS EXCLUSIVE 아래에서 스캔된다. 마이그레이션 D·E·F 로 나눴다.
+    - autonomous-loops 커밋 단계의 허용 목록에 `git add` 가 없어 아무것도 커밋하지 못했다(거부는 오류로 끝나지 않아 `set -e` 로도 안 잡힘).
+    - django-verification CI 의 `safety scan --key` 는 키를 무시하고 로그인을 물어 멈춘다. Safety 3.8.1 을 설치해 확인했고, `SAFETY_API_KEY` 환경변수로 바꿨다.
+    - security-review 의 JWT 예시: `jsonwebtoken` 은 `exp` 가 있을 때만 검사하므로, `exp` 없는 토큰이 영원히 통과했다. 실제 라이브러리로 재현했고 `maxAge` 로 막았다.
+  - 낮음: Flyway CONCURRENTLY 설명, Exa `?tools=` 에서 빠진 `agent_run`, MySQL 에 없는 `IS DISTINCT FROM`, PG10 파티션 프루닝, Windows venv 경로, Angular signal-forms 예시, WCAG 2.4.11 범위, Pi-hole 의 `FTLCONF_misc_etc_dnsmasq_d` 와 `-t`, gan-style 모델 표기, x402 `check_budget` 의미와 Python SDK, sdlc 워크플로 크기 설정 설명, fal `schema` 도구(현재 미등록), Nutrient `data` 부분, SameSite=Lax 표현.
+- 리뷰어가 확인하지 못한 항목 중 영향이 큰 것은 직접 확인했다.
+  - Node 는 26 이 최신 LTS 라 docker-patterns 주석을 갱신했다.
+  - Testcontainers 2.x `PostgreSQLContainer` 는 비제네릭이 맞다(소스 확인).
+  - `--allowedTools` 쉼표 구분은 CLI 도움말과 일치한다.
+  - OpenAI `cache_write_tokens` 는 실재한다(SDK 타입과 공식 가이드).
+  - Redis 스트림 예시에 MAXLEN 으로 지워진 pending 항목(필드 없음) 처리를 넣었다.
+  - NestJS `configureApp` 을 별도 파일로 표시해, 테스트에서 import 해도 서버가 뜨지 않게 했다.
+  - Remotion `@remotion/media` 설치 안내를 넣었다(`npx remotion add`, 문서 확인).
+  - ImageMagick 의 입력 형식 고정과 policy.xml 을 추가했다.
+  - UniFi 는 Ubiquiti 공식 문서를 Chrome 으로 직접 읽어 고쳤다. 업그레이드 경로, "되돌릴 수 없음"을 "문서화된 되돌리기 없음, 먼저 백업"으로 바꿨고, Gateway 영역을 막으면 DHCP·DNS 가 끊긴다는 경고를 넣었다.
+- 깨끗한 클론(커밋된 상태)에서 처음부터 다시 실행했다.
+  - check_refs·check_skills 오류 0, 18개 플러그인 validate 통과.
+  - 마크다운 447개 위생 검사: 닫히지 않은 펜스·보이지 않는 문자·BOM·CRLF 혼용·충돌 표시·깨진 상대 링크 모두 0.
+  - 전 언어 구문 검사(8개 + Perl·CSS·HTML + Java·Kotlin·PHP·Go·Ruby): 새 실패 0.
+  - 회귀 전체가 기존과 같다.
+- 확인하지 못하고 남긴 것: Hibernate 6/7 LOB 로그 수준, GitHub Windows 러너 해상도 값, FsUnit `ofCase` 실패 원인(대체 단언은 어느 쪽이든 맞음), 워크플로 중첩 한 단계 규칙, Gemini 무료 등급, Chromium clip-path 합성 출시 시점, Angular `currentNavigation()` 시점.
+- 버전: data-db 0.1.2, dev-toolkit 0.12.5, infra-devops 0.1.2, media-docs 0.1.4, sdlc 0.6.3, security 0.1.2, web-frontend 0.2.3, agentic 0.4.5, lang-toolkit 0.2.3 (already bumped since dev.11).
+
 **설치가 필요하던 검증 — 실제 컴파일러·DB·CLI 로 확인.** 스크래치 폴더에만 설치했다(시스템 PATH·설정 무변경). 공식 SHA-256 으로 받은 파일을 확인했다(PostgreSQL zip 만 EDB 가 체크섬을 공개하지 않아 HTTPS 만): Temurin JDK 25.0.5.1, Kotlin 2.4.21, PHP 8.5.13, Go 1.27.4, Ruby 4.0.10, Strawberry Perl 5.42.3, PostgreSQL 19.0, Codex CLI 0.146.0·0.172.0.
 - **Java·Kotlin·PHP·Go·Ruby 블록 394개 구문 검사**(javac 은 PARSE 단계에서 멈춰 의존성 오류 제외, kotlinc 는 `syntax error` 만, `php -l`·`gofmt -e`·`ruby -c`; 조각은 클래스·함수로 감싸 재시도, 일부러 틀린 블록을 넣어 검출되는지 확인). 실제 결함:
   - rails-security 의 "Bad" 예시 `if` 에 `end` 가 없어 Ruby 로 파싱되지 않았다.

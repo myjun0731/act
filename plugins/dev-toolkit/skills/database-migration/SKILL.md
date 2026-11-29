@@ -154,7 +154,8 @@ module.exports = {
 module.exports = {
   up: async (queryInterface) => {
     await queryInterface.sequelize.query(
-      "UPDATE users SET full_name = name WHERE full_name IS DISTINCT FROM name",
+      // NULL-safe and portable (PostgreSQL: IS DISTINCT FROM; MySQL: NOT (full_name <=> name))
+      "UPDATE users SET full_name = name WHERE full_name IS NULL OR full_name <> name",
     );
   },
 };

@@ -7,7 +7,7 @@ This script provides utilities for working with PICT models and test cases.
 Note: This is a placeholder/example script. Full implementation coming soon!
 
 Requirements:
-    python -m venv .venv && .venv/bin/pip install pypict
+    python -m venv .venv && .venv/bin/pip install pypict   (Windows: .venv/Scripts/pip install pypict)
 
 Usage:
     python pict_helper.py generate config.json

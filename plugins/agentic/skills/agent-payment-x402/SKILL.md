@@ -83,7 +83,7 @@ The payment layer exposes standard MCP tools that slot into any Claude Code or a
 | `get_balances` | Check agent wallet token balances |
 | `send_payment` | Send payment to an address |
 | `x402_pay` | Pay a 402-gated URL |
-| `check_budget` | Query remaining budget for a policy scope |
+| `check_budget` | Query the wallet's on-chain per-tx limit and remaining period budget (plus the scope's policy config) |
 | `get_transaction_history` | Audit trail of wallet contract events |
 
 > **Note**: Spending policy is set by the **orchestrator** before delegating to the agent — not by the agent itself. This prevents agents from escalating their own spending limits. Configure policy via `set_spend_policy` in your orchestration layer or pre-task hook, and do not expose it to the agent as a callable tool.
@@ -528,7 +528,8 @@ async function main() {
 }
 
 // Pre-tool hook: fail-closed budget enforcement with distinct error paths.
-// check_budget returns remainingInPeriod as a base-unit integer string (wei for ETH).
+// check_budget returns the wallet's ON-CHAIN remainingInPeriod as a base-unit integer string (wei for ETH).
+// The off-chain set_spend_policy limits are enforced server-side by the value-moving tools, not by this check.
 async function preToolCheck(agentpay: Client, apiCostWei: bigint): Promise<void> {
   // Path 1: Reject invalid input
   if (apiCostWei < 0n) {
@@ -595,7 +596,7 @@ main().catch((err) => {
 - **npm**: [`agentwallet-sdk`](https://www.npmjs.com/package/agentwallet-sdk) (library), [`agentpay-mcp`](https://www.npmjs.com/package/agentpay-mcp) (MCP server)
 - **Merged into NVIDIA NeMo Agent Toolkit**: [PR #17](https://github.com/NVIDIA/NeMo-Agent-Toolkit-Examples/pull/17) — x402 payment tool for NVIDIA's agent examples
 - **Protocol spec**: [x402.org](https://x402.org)
-- **OKX Payments SDKs**: [`okx/payments`](https://github.com/okx/payments) — TypeScript, Go, Rust, and Java seller integrations for X Layer x402
+- **OKX Payments SDKs**: [`okx/payments`](https://github.com/okx/payments) — TypeScript, Go, Rust, Python, and Java seller integrations for X Layer x402
 - **OKX Agent Payments Protocol skill**: [`okx/onchainos-skills`](https://github.com/okx/onchainos-skills/tree/main/skills/okx-agent-payments-protocol)
 - **OKX Payments overview**: [web3.okx.com/onchainos/dev-docs/payments/overview](https://web3.okx.com/onchainos/dev-docs/payments/overview)
 - **Upstream x402 monorepo**: [`x402-foundation/x402`](https://github.com/x402-foundation/x402) — TypeScript, Python, and Go implementations plus maintained client and server examples

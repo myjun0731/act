@@ -121,7 +121,8 @@ Coverage targets:
 ```bash
 # Dependency vulnerabilities
 pip-audit
-safety scan  # Safety 3.x (replaces deprecated `safety check`); needs `safety auth login` or --key
+safety scan  # Safety 3.x (replaces deprecated `safety check`); needs `safety auth login`, the
+             # SAFETY_API_KEY env var, or the root option: `safety --key KEY scan` (`scan --key` is ignored)
 
 # Django security checks
 python manage.py check --deploy
@@ -439,9 +440,11 @@ jobs:
           mypy .
 
       - name: Security scan
+        env:
+          SAFETY_API_KEY: ${{ secrets.SAFETY_API_KEY }}  # `safety scan --key` is ignored and prompts for login
         run: |
           bandit -r . -f json -o bandit-report.json
-          safety scan --key ${{ secrets.SAFETY_API_KEY }}
+          safety scan
           pip-audit
 
       - name: Run tests

@@ -242,7 +242,7 @@ Nothing bundled reads these variables. They are suggested names for the knobs to
 
 ## Results: What to Expect
 
-Based on Anthropic's published results. The solo and full-harness figures were measured with Claude Opus 4.5 for every role, so they are not representative of the Sonnet defaults above:
+Based on Anthropic's published results. The solo run and the 6-hour/$200 harness run used Claude Opus 4.5 for every role; the ~4-hour/$125 figure is from a later run on Opus 4.6. Neither is representative of the Sonnet defaults above:
 
 | Metric | Solo Agent | GAN Harness | Improvement |
 |--------|-----------|-------------|-------------|
