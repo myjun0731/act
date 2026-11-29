@@ -4,6 +4,8 @@
 
 ## [2.1.0] - 2026-11-27
 
+**[medium] skill-comply 가 준수율을 구조적으로 낮게 매김 — agentic 0.4.3.** CLI 재로그인 뒤 실제로 돌렸다(dry run, haiku 로 3개 시나리오 전체 실행). 트레이스에는 도구 호출만 담기는데(에이전트의 말은 없음), 사양 생성기가 "검증 출력의 종료 코드를 언급"·"근거와 함께 완료를 말함" 같은 **말로만 드러나는 단계**를 필수로 만들어 늘 0% 로 판정됐다 — 스킬을 잘 따른 시나리오도 33% 였다(dry run·전체 실행 모두 재현, 원본 프롬프트와 같음). 사양 생성 프롬프트에 "도구 호출로 감지할 수 없는 단계는 만들지 말 것"을 명시했다. 다시 생성한 사양 2회 모두 도구 호출 단계만 나왔고, 같은 스킬 재실행에서 supportive 33% → 100%, neutral 33% → 100%, competing(테스트 건너뛰라는 압박) 0% → 0%(실제로 테스트를 건너뜀)로 실제 행동이 갈렸다. 자체 테스트 250 통과(변화 없음).
+
 **실동작 테스트 5차 — 설치·다운로드가 필요하던 항목.** 격리 환경(스크래치 venv, 로컬 pnpm, 체크섬 확인한 jq 1.8.2, 스크래치 Playwright 브라우저 폴더, 격리 `CLAUDE_CONFIG_DIR`)에서 실제로 돌렸다. 찾은 결함:
 - **[high] skill-stocktake 가 Windows 에서 전혀 동작하지 않음**: `scan.sh`·`save-results.sh` 가 jq 에 Bash 프로세스 치환(`<(...)`)을 넘겨, Git Bash + jq.exe 에서 `/proc/<pid>/fd/63` 을 열지 못해 스캔부터 실패했다. 파이프·임시 파일로 바꿨다. 실제 jq 로 스캔→저장(--replace)→quick-diff(변경 없음 → 변경·신규 감지)→병합·입력 거부 10개 모두 통과(설치본 0.5.3 은 첫 단계 실패).
 - **[high] web-artifacts-builder 생성물이 빌드·번들되지 않음**: 의존성을 버전 고정 없이 설치해, 지금 받으면 TypeScript 7(`baseUrl` 제거, TS5102)·react-day-picker 10·react-resizable-panels 4 가 들어와 동봉 컴포넌트(calendar·resizable)가 타입 오류, 번들 단계는 pnpm 12 가 빌드 스크립트를 막아(`ERR_PNPM_IGNORED_BUILDS`) parcel 설치 실패, 새 Vite 템플릿의 `/favicon.svg` 링크로 Parcel 해석 실패. `baseUrl` 제거, react-day-picker `^9`·react-resizable-panels `^2` 고정, pnpm 10+ 에서 parcel 네이티브 빌드만 `--allow-build`, 아이콘 링크는 이름과 무관하게 삭제. 새 폴더에서 init→build→bundle 전 과정 통과(270KB 단일 HTML, 브라우저 렌더·콘솔 오류 0).

@@ -24,6 +24,12 @@ scoring:
   threshold_promote_to_hook: 0.6
 
 Rules:
+- The grader sees ONLY tool calls and their results (Bash, Read, Edit, Write, Skill, Task, …). The agent's own
+  prose — what it says, explains, summarizes or reports — is NOT in the trace. Every step must be detectable from
+  a tool call. Do not create steps whose only evidence is assistant text, such as "state the result with
+  evidence", "cite the exit code", "report the pass/fail counts" or "read the output before deciding"; they can
+  never be detected and always score 0. Fold the observable part into a tool-call step (for example "run the
+  full test command") or leave it out.
 - detector.description should describe the MEANING of the tool call, not patterns
   Good: "Write or Edit a test file (not an implementation file)"
   Bad: "Write|Edit with input matching test.*\\.py"
