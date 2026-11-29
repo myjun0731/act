@@ -16,8 +16,8 @@ Include `<router-outlet />` in your template. Angular inserts the routed compone
 
 Child routes require their own `<router-outlet />` within the parent component's template.
 
-```ts
-// Parent component template
+```html
+<!-- Parent component template -->
 <h1>Settings</h1>
 <router-outlet /> <!-- Child components like Profile or Security render here -->
 ```

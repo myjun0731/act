@@ -25,6 +25,8 @@ Supported parameter types: `String`, `int/Integer`, `long/Long`, `float/Float`, 
 | `HTTP_PUT` | HTTP PUT only |
 | `HTTP_DELETE` | HTTP DELETE only |
 | `HTTP_PATCH` | HTTP PATCH only |
+| `HTTP_HEAD` | HTTP HEAD only |
+| `HTTP_OPTIONS` | HTTP OPTIONS only |
 
 > **Note:** You can map HTTP method names to `Mode` using `Action.Mode.fromName(String methodName)`. Unknown or null values return `Mode.DEFAULT`.
 
@@ -61,4 +63,4 @@ public String upload(Request<?, ?> req, Response<?, ?> res) throws ApplicationEx
 ```
 
 ### Path Matching Priority
-If two methods share the same path, the framework uses the first match in the `ActionRegistry`. Use explicit `Mode` values to disambiguate (e.g., separating a GET for a form and a POST for submission).
+If several registered patterns match a path, `ActionRegistry` picks an action whose `mode` equals the request's mode; otherwise it picks the match with the highest parameter-type priority (for example `int` or `double` segments outrank `String`). Use explicit `Mode` values to disambiguate (e.g., separating a GET for a form and a POST for submission).

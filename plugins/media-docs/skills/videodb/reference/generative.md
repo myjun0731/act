@@ -277,6 +277,8 @@ print(f"Thumbnail URL: {thumbnail.generate_url()}")
 
 ### Add Generated Music to Video
 
+> **Deprecation:** `videodb.timeline.Timeline` emits a `DeprecationWarning` and will be removed in a future SDK release (the SDK says to use `videodb.editor.Timeline`). The legacy examples here still run; for new code use the Editor API and the legacy-to-Editor mapping in [editor.md](editor.md#editor-api-recommended).
+
 ```python
 import videodb
 from videodb.timeline import Timeline

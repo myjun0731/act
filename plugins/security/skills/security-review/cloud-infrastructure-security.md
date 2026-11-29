@@ -72,8 +72,9 @@ const client = new SecretsManager({ region: 'us-east-1' });
 const secret = await client.getSecretValue({ SecretId: 'prod/api-key' });
 const apiKey = JSON.parse(secret.SecretString).key;
 
-// FAIL: WRONG: Hardcoded or in environment variables only
-const apiKey = process.env.API_KEY; // Not rotated, not audited
+// WEAKER: environment variable only -- acceptable baseline (SKILL.md §1),
+// but not rotated or audited and can leak via logs/dumps; avoid for production cloud secrets
+const apiKeyFromEnv = process.env.API_KEY;
 ```
 
 #### Secrets Rotation
@@ -360,10 +361,10 @@ resource "aws_db_instance" "good" {
 
 ## Resources
 
-- [AWS Security Best Practices](https://aws.amazon.com/security/best-practices/)
+- [AWS IAM Security Best Practices](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)
 - [CIS AWS Foundations Benchmark](https://www.cisecurity.org/benchmark/amazon_web_services)
 - [Cloudflare Security Documentation](https://developers.cloudflare.com/security/)
-- [OWASP Cloud Security](https://owasp.org/www-project-cloud-security/)
-- [Terraform Security Best Practices](https://www.terraform.io/docs/cloud/guides/recommended-practices/)
+- [OWASP Cloud-Native Application Security Top 10](https://owasp.org/www-project-cloud-native-application-security-top-10/)
+- [HCP Terraform Recommended Practices](https://developer.hashicorp.com/terraform/cloud-docs/recommended-practices)
 
 **Remember**: Cloud misconfigurations are the leading cause of data breaches. A single exposed S3 bucket or overly permissive IAM policy can compromise your entire infrastructure. Always follow the principle of least privilege and defense in depth.

@@ -232,6 +232,9 @@ func setupTestDB(t *testing.T) *sql.DB {
     if err != nil {
         t.Fatalf("failed to open database: %v", err)
     }
+    // Each new connection to ":memory:" is a fresh, empty database.
+    // One connection keeps the schema visible to every query in this test.
+    db.SetMaxOpenConns(1)
 
     // Cleanup when test finishes
     t.Cleanup(func() {
@@ -555,8 +558,11 @@ go test -race -coverprofile=coverage.out ./...
 ```go
 //go:generate mockgen -source=interface.go -destination=mock_interface.go
 
-// In coverage profile, exclude with build tags:
-// go test -cover -tags=!generate ./...
+// -tags only adds tags to satisfy (it cannot negate one), and mockgen output carries no
+// build tag, so filter generated files out of the coverage profile instead:
+// go test -coverprofile=cover.out ./...
+// grep -v '/mock_' cover.out > cover.filtered.out
+// go tool cover -func=cover.filtered.out
 ```
 
 ## HTTP Handler Testing

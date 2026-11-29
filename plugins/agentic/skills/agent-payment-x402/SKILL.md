@@ -103,10 +103,11 @@ For seller-side API flows, fetch the latest language-specific guide before gener
 
 | Runtime | Current guide |
 |---------|---------------|
-| TypeScript | `https://raw.githubusercontent.com/okx/payments/main/typescript/SELLER.md` |
-| Go | `https://raw.githubusercontent.com/okx/payments/main/go/x402/SELLER.md` |
-| Rust | `https://raw.githubusercontent.com/okx/payments/main/rust/x402/SELLER.md` |
-| Java | `https://raw.githubusercontent.com/okx/payments/main/java/SELLER.md` |
+| TypeScript | `https://raw.githubusercontent.com/okx/payments/master/typescript/SELLER.md` |
+| Go | `https://raw.githubusercontent.com/okx/payments/master/go/x402/SELLER.md` |
+| Rust | `https://raw.githubusercontent.com/okx/payments/master/rust/x402/SELLER.md` |
+| Python | `https://raw.githubusercontent.com/okx/payments/master/python/x402/SELLER.md` |
+| Java | `https://raw.githubusercontent.com/okx/payments/master/java/README.md` (the Java README is the seller manual) |
 
 Do not copy examples from older docs without checking the current OKX repository. Current OKX guidance uses `okx-agent-payments-protocol` as the dispatcher, and Java seller docs are now available.
 

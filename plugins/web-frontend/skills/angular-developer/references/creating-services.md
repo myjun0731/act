@@ -10,7 +10,7 @@ You can generate a service using the Angular CLI:
 ng generate service my-data
 ```
 
-Or you can manually create a TypeScript class and decorate it with `@Injectable()`.
+Or you can manually create a TypeScript class and decorate it. In Angular v22+, `@Service()` (from `@angular/core`) is shorthand for `@Injectable({providedIn: 'root'})`; it supports only `inject()`, not constructor injection. Use `@Injectable` for constructor DI, `useClass`/`useValue`/`useExisting`/`useFactory`, non-root scopes, or older versions. The examples below use `@Injectable`, which works in every version.
 
 ```ts
 import {Injectable} from '@angular/core';

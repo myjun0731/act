@@ -673,10 +673,12 @@ public class CamelHealthCheck implements HealthCheck {
     <dependency>
         <groupId>io.quarkiverse.logging.logback</groupId>
         <artifactId>quarkus-logging-logback</artifactId>
+        <version>1.3.0</version> <!-- Quarkiverse; not managed by the platform BOM -->
     </dependency>
     <dependency>
         <groupId>net.logstash.logback</groupId>
         <artifactId>logstash-logback-encoder</artifactId>
+        <version>8.1</version> <!-- not in the BOM; 8.x uses Jackson 2, 9.x moved to Jackson 3 -->
     </dependency>
 </dependencies>
 ```

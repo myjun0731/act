@@ -160,8 +160,8 @@ Result: Zero custom code, battle-tested solution
 ```
 Need: Resilient HTTP client with retries and timeout handling
 Search: npm "http client retry", PyPI "httpx retry"
-Found: got (Node) with retry plugin, httpx (Python) with built-in retry
-Action: ADOPT — use got/httpx directly with retry config
+Found: got (Node) with built-in retry (status codes + network errors), httpx (Python) whose transport retries only connection failures; add tenacity for status-code retries
+Action: ADOPT — use got directly with retry config; httpx + tenacity
 Result: Zero custom code, production-proven libraries
 ```
 

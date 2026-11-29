@@ -18,7 +18,7 @@ Structural maintainability feedback for AI-assisted coding. Complements style/li
 
 **Opt-in:** This plugin does not configure any MCP server. Add the CodeScene MCP server to your Claude Code MCP config yourself, only if you want it.
 
-**Credentials:** No bundled token. Set `CS_ACCESS_TOKEN` yourself (see [getting-a-personal-access-token.md](https://github.com/codescene-oss/codescene-mcp-server/blob/main/docs/getting-a-personal-access-token.md) in the upstream repo). Never commit tokens to the repo.
+**Credentials:** No bundled token. Set `CS_ACCESS_TOKEN` yourself (see [docs/authentication.md](https://github.com/codescene-oss/codehealth-mcp/blob/main/docs/authentication.md) in the upstream repo). Never commit tokens to the repo.
 
 **What the tools read:** When invoked, tools analyze files and git state **in the local repository** you point them at (paths you pass, plus branch context for `analyze_change_set`). They do not run by themselves. For standalone mode, follow upstream privacy docs: [codescene-mcp-server README](https://github.com/codescene-oss/codescene-mcp-server#frequently-asked-questions) and [CodeScene policies](https://codescene.com/policies). Do not use this skill for secrets, credentials, or paths you do not want analyzed.
 

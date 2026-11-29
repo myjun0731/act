@@ -10,6 +10,24 @@
 - **코드 블록 문법 검사**: 2,886개 블록 중 1,614개(python·bash·js/ts·json·yaml·toml·xml·sql)를 파서로 검사. 실제 오타 1건(Angular 라우트의 남는 백틱), 언어 표기 오류·다른 언어가 섞인 블록(laravel-security·django-security·backend-patterns·homelab-wireguard-vpn)을 나눴다. 남은 실패 144건은 `...`·JSX 조각 등 문서용 일부 코드다(수정 전 152건, 새로 생긴 오류 0).
 - agentic-os 스케줄 예시: claude CLI 에 없는 `--cwd`·`--command` 대신 작업 폴더 + `claude -p "/daily-sync"`, 헤드리스 실행의 권한 사전 승인 안내. agent-harness-construction·docker-patterns 에 남아 있던 ECC 전용 명령·환경변수를 일반 안내로 바꿨다.
 - 확인: check_refs·check_skills 오류 0, 18개 플러그인 validate 통과, 회귀 전체(훅 158·원장 31·증거 13·워크플로 목 37·stocktake 10·원본 스위트·skill-comply 250·mcp-builder 연결) 기존과 같음. mcp-builder 평가 스크립트는 문서의 새 인자 순서로 파싱 확인(실제 평가는 API 키 없음). 새로 쓴 Swift·Kotlin·Dart·SQL 예시는 이 PC 에 컴파일러·DB 가 없어 실행하지 못했다.
+- **2차 — 설치 없이 할 수 있는 나머지 검증 전부.**
+  - ① **외부 링크**: 문서 속 URL 352개 중 확인 가능한 274개를 실제로 열어 봤다. 끊긴 8곳은 현재 공식 경로로 바꿨다 — AWS IAM 모범 사례, OWASP Cloud-Native Top 10, HCP Terraform, CodeScene 인증 문서, OKX SELLER 가이드(브랜치 `master`, Java 는 README, Python 추가), pairwise.org. 원본 저장소가 사라진 recsys-pipeline-architect 는 ATTRIBUTION 에 그렇게 적었다. npm 등 자동 요청을 막는 사이트의 403 은 레지스트리로 따로 확인했다.
+  - ② **Perl·CSS·HTML 블록 142개 문법 검사**: perl-patterns 의 `use feature 'for_list'` 는 존재하지 않는 기능이라 Perl 5.42 에서 컴파일이 멈춰서 바로잡았다. CSS 57개·HTML 43개는 오류 0.
+  - ③ **남은 문법 실패를 한 건씩 확인**: 진짜 오타 1건(`ng update … @angular/cli@<버전>` 의 빠진 `@`)과 언어가 섞이거나 잘못 표기된 블록 5개(django-security·django-verification·backend-patterns·root-cause-tracing·show-routes-with-outlets)를 고쳤다. 남은 138건은 모두 문서용 조각이다.
+  - ④ **1차에서 보류하거나 건너뛴 항목 처리**: 수정 44 · 반박 17.
+    - security-review 에 SameSite(심층 방어)·업로드 실제 형식 검사·시크릿 관리·권한 검사 null 처리·서버 렌더링 이스케이프·JWT 검증을 보강했다.
+    - videodb 는 폐기된 Timeline 예시를 Editor API 로 다시 쓰고, 캡처 메서드 이름을 바로잡았다.
+    - Prisma `@updatedAt` 은 `updateMany` 도 갱신하므로 함정은 raw SQL 쪽이라고 고쳤다.
+    - Exposed 1.x `uuid`/`jsonb`, FsUnit `Result` 검사, Go 태그 부정 불가, factory_boy `Password`, django-tdd 의 정의 안 된 `TagFactory`, clip-path "하드웨어 가속" 주장, GitHub Actions 최신 메이저 버전(릴리스 태그로 확인)도 고쳤다.
+    - council-multi-model 은 Codex 0.146.0 고정과 다른 버전에서 외부 리뷰가 빠지는 동작을 문서에 명시했다(0.172.0 통과 여부는 실행해야 알 수 있어 보류).
+  - ⑤ **1차 리뷰에서 언급되지 않았던 보조 파일 62개를 다시 리뷰**(angular-developer references 27·videodb/frontend-slides 11·기타 24): 수정 24 · 반박 17 · 보류 1(videodb `force=True`).
+    - videodb 에 SDK 에 없는 `SearchType.scene`/`llm` 이 있었다(high).
+    - Angular v22 `@Service()`, host 바인딩 우선순위 규칙 정정.
+    - defense-in-depth 의 임시 폴더 검사가 `/tmp-evil` 같은 형제 경로를 통과시키던 것.
+    - tinystruct 라우팅 규칙·API, 정리 프로토콜의 대소문자 무시 API 키 패턴.
+    - frontend-slides 의 `html, body { overflow-x: hidden }` 때문에 body 가 스크롤 컨테이너가 돼 슬라이드 스냅이 동작하지 않던 것 — 브라우저에서 재현하고 수정본이 스냅되는 것을 확인했다.
+  - config-gc 의 jq 명령은 실제 jq 1.8.2 로 4가지 설정에서 확인했다.
+  - 남은 것: Java·Kotlin·PHP·Swift·Go·Ruby 블록 문법(컴파일러 설치 필요), videodb `force=True` 동작(실제 API 호출 필요), Codex 0.172.0 통과 여부.
 - 버전: agentic 0.4.4, core 0.5.5, data-db 0.1.1, design-eng 0.2.1, dev-toolkit 0.12.4, infra-devops 0.1.1, lang-toolkit 0.2.2, media-docs 0.1.3, ml 0.2.1, mobile 0.2.2, overkill 0.1.2, sdlc 0.6.2, security 0.1.1, web-frontend 0.2.2, web3 0.1.1.
 
 **[medium] skill-comply 가 준수율을 구조적으로 낮게 매김 — agentic 0.4.3.** CLI 재로그인 뒤 실제로 돌렸다(dry run, haiku 로 3개 시나리오 전체 실행). 트레이스에는 도구 호출만 담기는데(에이전트의 말은 없음), 사양 생성기가 "검증 출력의 종료 코드를 언급"·"근거와 함께 완료를 말함" 같은 **말로만 드러나는 단계**를 필수로 만들어 늘 0% 로 판정됐다 — 스킬을 잘 따른 시나리오도 33% 였다(dry run·전체 실행 모두 재현, 원본 프롬프트와 같음). 사양 생성 프롬프트에 "도구 호출로 감지할 수 없는 단계는 만들지 말 것"을 명시했다. 다시 생성한 사양 2회 모두 도구 호출 단계만 나왔고, 같은 스킬 재실행에서 supportive 33% → 100%, neutral 33% → 100%, competing(테스트 건너뛰라는 압박) 0% → 0%(실제로 테스트를 건너뜀)로 실제 행동이 갈렸다. 자체 테스트 250 통과(변화 없음).

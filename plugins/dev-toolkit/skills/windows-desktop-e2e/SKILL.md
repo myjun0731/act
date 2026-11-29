@@ -41,7 +41,7 @@ Your test (Python)
 | Framework | AutomationId | Reliability | Notes |
 |-----------|-------------|-------------|-------|
 | WPF | 5/5 | Excellent | `x:Name` maps directly to AutomationId |
-| WinForms | 4/5 | Good | `AccessibleName` = AutomationId |
+| WinForms | 4/5 | Good | `Control.Name` = AutomationId; `AccessibleName` = UIA Name |
 | UWP / WinUI 3 | 5/5 | Excellent | Full Microsoft support |
 | Qt 6.x | 5/5 | Excellent | Accessibility enabled by default; class names change to `Qt6*` |
 | Qt 5.15+ | 4/5 | Good | Improved Accessibility module |
@@ -83,11 +83,13 @@ The single most impactful thing you can do is **give every interactive control a
 ### WinForms
 
 ```csharp
-// Set in designer or code
-usernameInput.AccessibleName = "usernameInput";
-passwordInput.AccessibleName = "passwordInput";
-btnLogin.AccessibleName = "btnLogin";
-lblError.AccessibleName = "lblError";
+// Control.Name becomes the UIA AutomationId (the designer sets it from the field name)
+usernameInput.Name = "usernameInput";
+passwordInput.Name = "passwordInput";
+btnLogin.Name = "btnLogin";
+lblError.Name = "lblError";
+// AccessibleName becomes the UIA Name (what screen readers announce); localize it
+btnLogin.AccessibleName = "Log in";
 ```
 
 ### Win32 / MFC
@@ -789,7 +791,7 @@ def click_image(template_path, confidence=0.85):
 Screenshot matching is brutally sensitive to Windows display scaling (100% / 125% / 150%). Three hard rules:
 
 1. **Capture templates at the same scale as the target machine.** Don't try to rescue a mismatch with `PIL.Image.resize` — `cv2.matchTemplate` is very fragile against resampling artefacts.
-2. **Pin the CI display scaling.** On `windows-latest` add a step like `Set-DisplayResolution 1920 1080 -Force` and disable per-monitor DPI scaling, so screenshot dimensions are reproducible.
+2. **Pin the CI display scaling.** On `windows-latest` add a step like `Set-DisplayResolution 1920 1080 -Force` and disable per-monitor DPI scaling, so screenshot dimensions are reproducible. The cmdlet comes from the Windows Server `ServerCore` module; hosted runners default to 1024x768, accept only some sizes (1920x1080 is the known maximum), and runner images change, so guard the step with `Get-Command Set-DisplayResolution` and log the resulting resolution before trusting screenshots.
 3. **Record the scale alongside each artefact.** On capture, write `GetDpiForWindow(hwnd) / 96` to `artifacts/<test>/metadata.json` — postmortems become obvious instead of guess-work.
 
 > Process-level DPI awareness (`SetProcessDpiAwarenessContext`) **can conflict with Qt's own DPI handling** when the app under test is Qt-based. Prefer "same-scale templates + CI pin" over flipping process-wide DPI mode in fixtures.

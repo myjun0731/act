@@ -11,7 +11,7 @@
 ## 가져온 스킬 (W3, 0.1.0)
 
 - pytorch-patterns, ml-adoption-playbook, recsys-pipeline-architect, bengali-nlp
-- 원 기여자: recsys-pipeline-architect — origin `community`, 원본 https://github.com/mturac/recsys-pipeline-architect. xAI For You 알고리즘(Apache-2.0)의 패턴을 독립 재구현한 것으로 원 코드를 포함하지 않는다고 스킬에 명시돼 있다.
+- 원 기여자: recsys-pipeline-architect — origin `community`, 원본 https://github.com/mturac/recsys-pipeline-architect(2026-11-29 확인 시 저장소가 삭제돼 404). xAI For You 알고리즘(Apache-2.0)의 패턴을 독립 재구현한 것으로 원 코드를 포함하지 않는다고 스킬에 명시돼 있다.
 
 ### 변경한 내용
 - ml-adoption-playbook: `mle-workflow`(W4 예정) 참조를 일반 지시("Production ML workflow")로, 최상위 `origin:` → `metadata.origin`.

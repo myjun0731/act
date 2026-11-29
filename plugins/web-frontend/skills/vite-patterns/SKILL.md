@@ -360,7 +360,7 @@ optimizeDeps: {
 
 #### Dev Does Not Match Build
 
-Dev uses esbuild/Rolldown for transforms; build uses Rolldown for bundling. CJS libraries can behave differently between the two. Always verify with `vite build && vite preview` before deploying.
+Dev serves unbundled ESM with Oxc transforms (dependencies pre-bundled by Rolldown); build bundles everything with Rolldown. CJS libraries can behave differently between the two. Always verify with `vite build && vite preview` before deploying.
 
 #### Stale Chunks After Deployment
 

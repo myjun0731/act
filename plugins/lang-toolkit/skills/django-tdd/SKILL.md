@@ -157,7 +157,7 @@ import factory
 from factory import fuzzy
 from datetime import datetime, timedelta
 from django.contrib.auth import get_user_model
-from apps.products.models import Product, Category
+from apps.products.models import Product, Category, Tag
 
 User = get_user_model()
 
@@ -169,7 +169,8 @@ class UserFactory(factory.django.DjangoModelFactory):
 
     email = factory.Sequence(lambda n: f"user{n}@example.com")
     username = factory.Sequence(lambda n: f"user{n}")
-    password = factory.PostGenerationMethodCall('set_password', 'testpass123')
+    # factory_boy 3.3+: hashes at build time, so no extra save() after post-generation is needed
+    password = factory.django.Password('testpass123')
     first_name = factory.Faker('first_name')
     last_name = factory.Faker('last_name')
     is_active = True
@@ -183,6 +184,15 @@ class CategoryFactory(factory.django.DjangoModelFactory):
     name = factory.Faker('word')
     slug = factory.LazyAttribute(lambda obj: obj.name.lower())
     description = factory.Faker('text')
+
+class TagFactory(factory.django.DjangoModelFactory):
+    """Factory for Tag model (Product.tags is a ManyToManyField to Tag)."""
+
+    class Meta:
+        model = Tag
+        django_get_or_create = ('name',)
+
+    name = factory.Sequence(lambda n: f"tag{n}")
 
 class ProductFactory(factory.django.DjangoModelFactory):
     """Factory for Product model."""
@@ -214,7 +224,7 @@ class ProductFactory(factory.django.DjangoModelFactory):
 ```python
 # tests/test_models.py
 import pytest
-from tests.factories import ProductFactory, UserFactory
+from tests.factories import ProductFactory, TagFactory, UserFactory
 
 @pytest.mark.django_db
 def test_product_creation():

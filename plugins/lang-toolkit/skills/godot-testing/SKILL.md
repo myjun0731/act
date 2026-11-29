@@ -101,6 +101,7 @@ func test_add_emits_signal() -> void:
 	# monitor_signals lets us ask later whether a signal fired.
 	var monitor := monitor_signals(inv)
 	inv.add(&"wood", 5)
+	# gdUnit4 6.x takes the signal args as varargs; 5.x takes one array: is_emitted("item_added", [&"wood", 5])
 	await assert_signal(inv).is_emitted("item_added", &"wood", 5)
 ```
 

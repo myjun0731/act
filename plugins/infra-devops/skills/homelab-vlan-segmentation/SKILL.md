@@ -90,11 +90,12 @@ Firewall rules applied (all rules add isolation, none remove existing protection
 ### Create Networks in UniFi Controller
 
 ```
-Settings → Networks → Create New Network
+Settings → Networks → New Virtual Network
 
 For each VLAN:
   Name: IoT
-  Purpose: Corporate  (gives DHCP + routing)
+  Advanced: Manual    (no "Purpose" field in current UI; older
+                       controllers: Purpose = Corporate)
   VLAN ID: 20
   Network: 192.168.20.0/24
   Gateway IP: 192.168.20.1

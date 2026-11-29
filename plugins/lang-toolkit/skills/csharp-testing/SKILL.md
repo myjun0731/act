@@ -203,8 +203,8 @@ public sealed class OrderApiTests : IClassFixture<WebApplicationFactory<Program>
 ```csharp
 public sealed class PostgresOrderRepositoryTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
-        .WithImage("postgres:16-alpine")
+    // Testcontainers 4.x: pass the image to the constructor (the parameterless one is [Obsolete])
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16-alpine")
         .Build();
 
     private AppDbContext _db = null!;

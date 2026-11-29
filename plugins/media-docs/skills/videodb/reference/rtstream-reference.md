@@ -520,6 +520,7 @@ For WebSocket event structures and ws_listener usage, see [capture-reference.md]
 ```python
 import time
 import videodb
+from videodb import SearchType
 from videodb.exceptions import InvalidRequestError
 
 conn = videodb.connect()
@@ -553,7 +554,7 @@ video.index_spoken_words(force=True)
 
 # 5. Search for action items
 try:
-    results = video.search("action items and next steps")
+    results = video.search("action items and next steps", search_type=SearchType.semantic)
     stream_url = results.compile()
     print(f"Action items clip: {stream_url}")
 except InvalidRequestError as exc:

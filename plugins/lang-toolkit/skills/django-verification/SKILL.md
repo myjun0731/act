@@ -203,9 +203,9 @@ python manage.py findstatic css/style.css
 
 ## Phase 9: Configuration Review
 
-```python
+```bash
 # Run in Python shell to verify settings
-python manage.py shell << EOF
+python manage.py shell << 'EOF'
 from django.conf import settings
 import os
 

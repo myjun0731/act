@@ -158,7 +158,7 @@ object UsersTable : UUIDTable("users") {
 }
 
 object OrdersTable : UUIDTable("orders") {
-    val userId = uuid("user_id").references(UsersTable.id)
+    val userId = reference("user_id", UsersTable)  // Column<EntityID<UUID>>, works with DAO referencedOn
     val status = enumerationByName<OrderStatus>("status", 20)
     val totalAmount = long("total_amount")
     val currency = varchar("currency", 3)
@@ -166,8 +166,8 @@ object OrdersTable : UUIDTable("orders") {
 }
 
 object OrderItemsTable : UUIDTable("order_items") {
-    val orderId = uuid("order_id").references(OrdersTable.id, onDelete = ReferenceOption.CASCADE)
-    val productId = uuid("product_id")
+    val orderId = reference("order_id", OrdersTable, onDelete = ReferenceOption.CASCADE)
+    val productId = javaUUID("product_id")  // in 1.x, uuid() is kotlin.uuid.Uuid; javaUUID() is java.util.UUID
     val quantity = integer("quantity")
     val unitPrice = long("unit_price")
 }
@@ -177,8 +177,8 @@ object OrderItemsTable : UUIDTable("order_items") {
 
 ```kotlin
 object UserRolesTable : Table("user_roles") {
-    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
-    val roleId = uuid("role_id").references(RolesTable.id, onDelete = ReferenceOption.CASCADE)
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val roleId = reference("role_id", RolesTable, onDelete = ReferenceOption.CASCADE)
     override val primaryKey = PrimaryKey(userId, roleId)
 }
 ```
@@ -583,29 +583,11 @@ class ExposedUserRepository(
 ### JSONB with kotlinx.serialization
 
 ```kotlin
-// Custom column type for JSONB
-inline fun <reified T : Any> Table.jsonb(
-    name: String,
-    json: Json,
-): Column<T> = registerColumn(name, object : ColumnType<T>() {
-    override fun sqlType() = "JSONB"
-
-    override fun valueFromDB(value: Any): T = when (value) {
-        is String -> json.decodeFromString(value)
-        is PGobject -> {
-            val jsonString = value.value
-                ?: throw IllegalArgumentException("PGobject value is null for column '$name'")
-            json.decodeFromString(jsonString)
-        }
-        else -> throw IllegalArgumentException("Unexpected value: $value")
-    }
-
-    override fun notNullValueToDB(value: T): Any =
-        PGobject().apply {
-            type = "jsonb"
-            this.value = json.encodeToString(value)
-        }
-})
+// Use exposed-json's built-in jsonb (already in the Gradle dependencies below).
+// It maps to JSONB on PostgreSQL and to JSON on H2, so the H2 test database below still works.
+// Do not hand-roll a jsonb() with a fixed "JSONB" type and PGobject: H2 has no JSONB type,
+// and a second Table.jsonb() with the same signature makes calls ambiguous.
+import org.jetbrains.exposed.v1.json.jsonb
 
 // Usage in table
 @Serializable

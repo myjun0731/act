@@ -1,6 +1,6 @@
 ---
 name: quarkus-tdd
-description: Test-driven development for Quarkus 3.x LTS using JUnit 5, Mockito, REST Assured, Camel testing, and JaCoCo. Use when adding features, fixing bugs, or refactoring event-driven services.
+description: Test-driven development for Quarkus 3.x LTS using JUnit 6 (JUnit 5 before 3.31), Mockito, REST Assured, Camel testing, and JaCoCo. Use when adding features, fixing bugs, or refactoring event-driven services.
 metadata:
   origin: ECC
 ---
@@ -472,7 +472,8 @@ class FileStorageServiceTest {
       assertThatThrownBy(() -> future.join())
           .isInstanceOf(CompletionException.class)
           .hasCauseInstanceOf(StorageException.class)
-          .hasMessageContaining("S3 unavailable");
+          .hasMessageContaining("Upload failed")      // service rewraps as StorageException("Upload failed", e)
+          .hasRootCauseMessage("S3 unavailable");
     }
 
     @Test

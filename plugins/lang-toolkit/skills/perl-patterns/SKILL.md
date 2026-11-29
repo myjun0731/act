@@ -318,8 +318,8 @@ my %subset;
 # Array slices
 my @first_two = $config->{database}{options}->@[0, 1];
 
-# Multi-variable for loop (experimental in 5.36, stable in 5.40)
-use feature 'for_list';
+# Multi-variable for loop (experimental in 5.36-5.38, stable in 5.40; there is no
+# 'for_list' feature to enable — on 5.36/5.38 only silence the warning)
 no warnings 'experimental::for_list';
 for my ($key, $val) (%$config) {
     say "$key => $val";

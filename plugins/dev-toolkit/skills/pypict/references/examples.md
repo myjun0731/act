@@ -93,6 +93,6 @@ See the upstream pypict skill repository's contributing guide.
 
 ## External Resources
 
-- [Pairwise Testing Tutorial](https://www.pairwisetesting.com/)
+- [Pairwise Testing (pairwise.org) — overview and tool list](https://www.pairwise.org/)
 - [NIST Combinatorial Testing Resources](https://csrc.nist.gov/projects/automated-combinatorial-testing-for-software)
 - [Microsoft PICT Examples](https://github.com/microsoft/pict/tree/main/doc)

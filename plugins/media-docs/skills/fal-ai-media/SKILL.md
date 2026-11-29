@@ -39,14 +39,17 @@ Get an API key at [fal.ai](https://fal.ai).
 
 ## MCP Tools
 
-The fal.ai MCP provides these tools:
+`fal-ai-mcp-server` is a community package (github.com/derekalia/fal-mcp-ts), not published by fal.ai. It provides these tools:
 - `search` — Find available models by keyword
 - `find` — Get model details and parameters
+- `schema` — Get a model's input/output schema
 - `generate` — Run a model with parameters
 - `result` — Check async generation status
 - `status` — Check job status
 - `cancel` — Cancel a running job
 - `estimate_cost` — Estimate generation cost
+- `pricing` — Get unit pricing for endpoints
+- `usage` / `analytics` — Billing usage and request statistics
 - `models` — List popular models
 - `upload` — Upload files for use as inputs
 

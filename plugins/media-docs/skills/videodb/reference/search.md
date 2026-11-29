@@ -130,7 +130,7 @@ except InvalidRequestError as e:
 **Important notes:**
 
 - Use `SearchType.semantic` with `index_type=IndexType.scene` — this is the most reliable combination and works on all plans.
-- `SearchType.scene` exists but may not be available on all plans (e.g. Free tier). Prefer `SearchType.semantic` with `IndexType.scene`.
+- `SearchType` has only `semantic` and `keyword` in SDK 0.5.x; `SearchType.scene` raises `AttributeError`. Use `SearchType.semantic` with `IndexType.scene`.
 - The `scene_index_id` parameter is optional. If omitted, the search runs against all scene indexes on the video. Pass it to target a specific index.
 - You can create multiple scene indexes per video (with different prompts or extraction types) and search them independently using `scene_index_id`.
 
@@ -159,7 +159,9 @@ See the [scene_level_metadata_indexing cookbook](https://github.com/video-db/vid
 Access individual result segments:
 
 ```python
-results = video.search("your query")
+# Pass search_type so the call is routed to legacy_search() over the
+# index_spoken_words() / index_scenes() indexes (SDK 0.5.x: a bare query uses Search V2)
+results = video.search("your query", search_type=SearchType.semantic)
 
 for shot in results.get_shots():
     print(f"Video: {shot.video_id}")
@@ -174,7 +176,7 @@ for shot in results.get_shots():
 Stream all matching segments as a single compiled video:
 
 ```python
-results = video.search("your query")
+results = video.search("your query", search_type=SearchType.semantic)
 stream_url = results.compile()
 results.play()  # opens compiled stream in browser
 ```
@@ -206,7 +208,7 @@ for shot in results.get_shots():
     print(f"Video: {shot.video_id} [{shot.start:.1f}s - {shot.end:.1f}s]")
 ```
 
-> **Note:** Collection-level search only supports `SearchType.semantic`. Using `SearchType.keyword` or `SearchType.scene` with `coll.search()` will raise `NotImplementedError`. For keyword or scene search, use `video.search()` on individual videos instead.
+> **Note:** Collection-level search only supports `SearchType.semantic`. Using `SearchType.keyword` (or a scene search type) with `coll.search()` will raise `NotImplementedError`. For keyword or scene search, use `video.search()` on individual videos instead.
 
 ## Search + Compile
 

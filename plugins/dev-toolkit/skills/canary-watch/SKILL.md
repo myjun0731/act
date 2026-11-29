@@ -104,5 +104,5 @@ When a critical threshold is crossed:
 
 Pair with:
 - `/browser-qa` for pre-deploy verification
-- Hooks: add as a PostToolUse hook on `git push` to auto-check after deploys
+- Hooks: add a PostToolUse hook with `"matcher": "Bash"` and `"if": "Bash(git push *)"` on the handler, so your check script runs only after `git push` (the matcher alone matches tool names, not commands)
 - CI: run in GitHub Actions after deploy step

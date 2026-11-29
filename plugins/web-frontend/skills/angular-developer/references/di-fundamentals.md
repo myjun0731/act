@@ -13,7 +13,7 @@ Angular components, directives, and services automatically participate in DI.
 
 ## Services
 
-A **service** is the most common way to share data and functionality across an application. It is a TypeScript class decorated with `@Injectable()`.
+A **service** is the most common way to share data and functionality across an application. It is a TypeScript class decorated with `@Injectable()` (or, in Angular v22+, the root-provided shorthand `@Service()`).
 
 ### Creating a Service
 

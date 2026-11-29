@@ -34,7 +34,9 @@ are usable YAML. These checks are the cross-tree gate:
    as literal text. In a Codex copy, rewrite `${CLAUDE_PROJECT_DIR}` to
    `$(pwd)` or an explicit path.
 2. A Codex copy may only use `name`, `description`, `metadata`, `license`,
-   and `allowed-tools`. A top-level `origin:` key may stay on the canonical
+   and `allowed-tools` (the set Codex's bundled skill-creator validator
+   accepts; the runtime loader reads `name`, `description` and `metadata` and
+   ignores other keys). A top-level `origin:` key may stay on the canonical
    copy and must be stripped on the Codex copy.
 3. A skill that is meant to ship to Codex must have `.agents/skills/<name>/`.
    Cursor copies are optional; when present, `name:` must match the directory.

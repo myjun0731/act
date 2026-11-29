@@ -40,9 +40,13 @@ if (!apiKey) {
 }
 ```
 
+Environment variables are the minimum bar (never in source). In cloud production, prefer a secrets manager
+with rotation and audit, injecting values at runtime -- env vars can leak through process listings, logs
+and crash dumps. See `cloud-infrastructure-security.md` §2.
+
 #### Verification Steps
 - [ ] No hardcoded API keys, tokens, or passwords
-- [ ] All secrets in environment variables
+- [ ] All secrets in environment variables or a secrets manager (secrets manager preferred in production)
 - [ ] `.env.local` in .gitignore
 - [ ] No secrets in git history
 - [ ] Production secrets in hosting platform (Vercel, Railway)
@@ -75,34 +79,42 @@ export async function createUser(input: unknown) {
 ```
 
 #### File Upload Validation
+
+`file.type` (the Content-Type) and the file name come from the client and are trivially spoofed. Check the
+actual bytes on the server, then store under a generated name outside the webroot.
+
 ```typescript
-function validateFileUpload(file: File) {
+import { fileTypeFromBuffer } from 'file-type' // ESM-only package
+
+async function validateFileUpload(file: File) {
   // Size check (5MB max)
   const maxSize = 5 * 1024 * 1024
   if (file.size > maxSize) {
     throw new Error('File too large (max 5MB)')
   }
 
-  // Type check
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif']
-  if (!allowedTypes.includes(file.type)) {
-    throw new Error('Invalid file type')
-  }
-
-  // Extension check
+  // Extension check (client-supplied: a first filter only)
   const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif']
   const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0]
   if (!extension || !allowedExtensions.includes(extension)) {
     throw new Error('Invalid file extension')
   }
 
-  return true
+  // Content check: detect the type from the file's magic bytes, not file.type
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif']
+  const detected = await fileTypeFromBuffer(new Uint8Array(await file.arrayBuffer()))
+  if (!detected || !allowedTypes.includes(detected.mime)) {
+    throw new Error('Invalid file type')
+  }
+
+  return detected // store as `${crypto.randomUUID()}.${detected.ext}`
 }
 ```
 
 #### Verification Steps
 - [ ] All user inputs validated with schemas
-- [ ] File uploads restricted (size, type, extension)
+- [ ] File uploads restricted (size, extension, server-side content/magic-byte check -- never `file.type` alone)
+- [ ] Uploads renamed by the server and stored outside the webroot (or on separate storage)
 - [ ] No direct use of user input in queries
 - [ ] Whitelist validation (not blacklist)
 - [ ] Error messages don't leak sensitive info
@@ -229,6 +241,26 @@ res.setHeader('Set-Cookie',
   `token=${token}; HttpOnly; Secure; SameSite=Strict; Max-Age=3600`)
 ```
 
+#### JWT Signing and Verification
+HMAC secrets must be random and long (at least 256 bits for HS256), never a human-chosen string like
+`"dev-secret-123"`. Pin the accepted algorithm so `alg: none` or algorithm confusion cannot be used, and
+check issuer, audience and expiry.
+
+```typescript
+import jwt from 'jsonwebtoken'
+// Generate once: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+const secret = process.env.JWT_SECRET
+if (!secret || Buffer.byteLength(secret) < 32) {
+  throw new Error('JWT_SECRET missing or too short')
+}
+
+const claims = jwt.verify(token, secret, {
+  algorithms: ['HS256'],          // never accept 'none' or unexpected algorithms
+  issuer: 'https://auth.example.com',
+  audience: 'my-api',
+})                                 // throws on bad signature or expired token
+```
+
 #### Authorization Checks
 ```typescript
 export async function deleteUser(userId: string, requesterId: string) {
@@ -237,9 +269,10 @@ export async function deleteUser(userId: string, requesterId: string) {
     where: { id: requesterId }
   })
 
-  if (requester.role !== 'admin') {
+  // Unknown requester must be denied, not crash with a TypeError
+  if (!requester || requester.role !== 'admin') {
     return NextResponse.json(
-      { error: 'Unauthorized' },
+      { error: 'Forbidden' },
       { status: 403 }
     )
   }
@@ -267,7 +300,8 @@ CREATE POLICY "Users update own data"
 
 #### Verification Steps
 - [ ] Tokens stored in httpOnly cookies (not localStorage)
-- [ ] Authorization checks before sensitive operations
+- [ ] JWT secret is random and at least 256 bits; verification pins `algorithms` and checks `iss`/`aud`/`exp`
+- [ ] Authorization checks before sensitive operations (deny when the user or role is missing)
 - [ ] Row Level Security enabled in Supabase
 - [ ] Role-based access control implemented
 - [ ] Session management secure
@@ -286,6 +320,23 @@ function renderUserContent(html: string) {
   })
   return <div dangerouslySetInnerHTML={{ __html: clean }} />
 }
+```
+
+#### Server-Rendered Output (Express and other non-React responses)
+
+Encode untrusted data for the context it lands in. Express `res.send(string)` defaults to `text/html`, so
+reflected input becomes markup on your origin.
+
+```typescript
+import escapeHtml from 'escape-html'
+
+// FAIL: WRONG: reflected as HTML
+res.send(`<p>Hello ${req.query.name}</p>`)
+
+// PASS: CORRECT: HTML-encode for HTML context, or don't serve it as HTML at all
+res.send(`<p>Hello ${escapeHtml(String(req.query.name ?? ''))}</p>`)
+res.type('text/plain').send(untrustedText)
+res.json(data) // application/json
 ```
 
 #### Content Security Policy
@@ -316,6 +367,7 @@ const securityHeaders = [
 
 #### Verification Steps
 - [ ] User-provided HTML sanitized
+- [ ] Server-rendered output encoded for its context; untrusted text served as `text/plain` or JSON, not `text/html`
 - [ ] CSP headers configured
 - [ ] No unvalidated dynamic content rendering
 - [ ] React's built-in XSS protection used
@@ -341,6 +393,10 @@ export async function POST(request: Request) {
 ```
 
 #### SameSite Cookies
+SameSite is defense in depth, not a replacement for CSRF tokens. `Strict` also drops the cookie on
+top-level navigation from other sites (e.g. links into your app); `Lax` is the usual choice for session
+cookies, but still sends cookies on cross-site GET, so GET must never change state.
+
 ```typescript
 res.setHeader('Set-Cookie',
   `session=${sessionId}; HttpOnly; Secure; SameSite=Strict`)
@@ -348,7 +404,8 @@ res.setHeader('Set-Cookie',
 
 #### Verification Steps
 - [ ] CSRF tokens on state-changing operations
-- [ ] SameSite=Strict on all cookies
+- [ ] SameSite=Lax or Strict on session cookies, as defense in depth alongside tokens (not instead of them)
+- [ ] No state changes on GET
 - [ ] Double-submit cookie pattern (if used) is the signed variant, bound to the session -- not the naive one
 
 ### 7. Rate Limiting
@@ -558,14 +615,14 @@ test('enforces rate limits', async () => {
 
 Before ANY production deployment:
 
-- [ ] **Secrets**: No hardcoded secrets, all in env vars
+- [ ] **Secrets**: No hardcoded secrets; env vars at minimum, secrets manager preferred in production
 - [ ] **Input Validation**: All user inputs validated
 - [ ] **SQL Injection**: All queries parameterized
 - [ ] **Code/Command Injection**: No `eval`/`new Function`/`vm` on user data; no shell `exec` with interpolated input
 - [ ] **SSRF**: Outbound fetches of user-supplied URLs allowlisted, redirects disabled, internal/metadata IPs blocked
-- [ ] **XSS**: User content sanitized
+- [ ] **XSS**: User content sanitized; server output context-encoded, untrusted text not served as `text/html`
 - [ ] **CSRF**: Protection enabled
-- [ ] **Authentication**: Proper token handling
+- [ ] **Authentication**: Proper token handling; strong random JWT secret, algorithm pinned
 - [ ] **Authorization**: Role checks in place
 - [ ] **Rate Limiting**: Enabled on all endpoints
 - [ ] **HTTPS**: Enforced in production
@@ -575,7 +632,7 @@ Before ANY production deployment:
 - [ ] **Dependencies**: Up to date, no vulnerabilities
 - [ ] **Row Level Security**: Enabled in Supabase
 - [ ] **CORS**: Properly configured
-- [ ] **File Uploads**: Validated (size, type)
+- [ ] **File Uploads**: Validated (size, extension, magic bytes), renamed, stored outside webroot
 - [ ] **Wallet Signatures**: Verified (if blockchain)
 
 ## Resources

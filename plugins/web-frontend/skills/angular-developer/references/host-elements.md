@@ -54,7 +54,8 @@ If both the component (host binding) and the consumer (template binding) bind to
 
 1. **Static vs Static**: The instance (consumer) binding wins.
 2. **Static vs Dynamic**: The dynamic binding wins.
-3. **Dynamic vs Dynamic**: The component's host binding wins.
+3. **Dynamic vs Dynamic**: No defined winner; the result depends on change detection order. Avoid binding the same property or attribute in both places.
+4. **Class and style bindings**: Template bindings take priority over host bindings.
 
 ## Injecting Host Attributes
 

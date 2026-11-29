@@ -237,11 +237,12 @@ public <T> T withRetry(Supplier<T> supplier, int maxRetries) {
 **Security Note**: The `X-Forwarded-For` header is untrusted by default because clients can spoof it.
 Only use forwarded headers when:
 1. Your app is behind a trusted reverse proxy (nginx, AWS ALB, etc.)
-2. You have registered `ForwardedHeaderFilter` as a bean
-3. You have configured `server.forward-headers-strategy=NATIVE` or `FRAMEWORK` in application properties
+2. You have set the forwarded-header strategy: `server.request.header.forwarded.strategy=web-server` or `framework`
+   (Spring Boot 4.2+; earlier versions use `server.forward-headers-strategy=native` or `framework`)
+3. With `framework`, Spring Boot registers `ForwardedHeaderFilter` itself; do not add your own bean
 4. Your proxy is configured to overwrite (not append to) the `X-Forwarded-For` header
 
-When `ForwardedHeaderFilter` is properly configured, `request.getRemoteAddr()` will automatically
+When either strategy is properly configured, `request.getRemoteAddr()` will automatically
 return the correct client IP from the forwarded headers. Without this configuration, use
 `request.getRemoteAddr()` directly—it returns the immediate connection IP, which is the only
 trustworthy value.
@@ -257,15 +258,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
    * If your application is behind a reverse proxy (nginx, AWS ALB, etc.), you MUST configure
    * Spring to handle forwarded headers properly for accurate client IP detection:
    *
-   * 1. Set server.forward-headers-strategy=NATIVE (for cloud platforms) or FRAMEWORK in
-   *    application.properties/yaml
-   * 2. If using FRAMEWORK strategy, register ForwardedHeaderFilter:
-   *
-   *    @Bean
-   *    ForwardedHeaderFilter forwardedHeaderFilter() {
-   *        return new ForwardedHeaderFilter();
-   *    }
-   *
+   * 1. Set server.request.header.forwarded.strategy=web-server (preferred) or framework in
+   *    application.properties/yaml (before Boot 4.2: server.forward-headers-strategy=native|framework)
+   * 2. With framework, Spring Boot auto-registers ForwardedHeaderFilter at highest precedence;
+   *    do not declare your own ForwardedHeaderFilter bean
    * 3. Ensure your proxy overwrites (not appends) the X-Forwarded-For header to prevent spoofing
    * 4. Configure server.tomcat.remoteip.trusted-proxies or equivalent for your container
    *
@@ -275,7 +271,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
       FilterChain filterChain) throws ServletException, IOException {
-    // Use getRemoteAddr() which returns the correct client IP when ForwardedHeaderFilter
+    // Use getRemoteAddr() which returns the correct client IP when forwarded-header handling
     // is configured, or the direct connection IP otherwise. Never trust X-Forwarded-For
     // headers directly without proper proxy configuration.
     String clientIp = request.getRemoteAddr();

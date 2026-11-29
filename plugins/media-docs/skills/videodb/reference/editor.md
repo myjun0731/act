@@ -10,7 +10,44 @@ Videos, audio, and images **must be uploaded** to a collection before they can b
 
 ### Timeline
 
-> **Deprecation:** `videodb.timeline.Timeline` (used in most examples below) now emits a `DeprecationWarning` and will be removed in a future SDK release; the SDK points to `videodb.editor.Timeline` instead. Use the Editor API section further down for new code.
+> **Deprecation:** `videodb.timeline.Timeline` (used in most examples below) now emits a `DeprecationWarning` and will be removed in a future SDK release; the SDK points to `videodb.editor.Timeline` instead. Write new code with the Editor API (next section); the legacy examples are kept for existing code.
+
+#### Editor API (recommended)
+
+The Editor API is track-based: a `Timeline` holds `Track`s, a `Track` holds `Clip`s placed at a start time, and each `Clip` wraps one asset for a `duration`. Later tracks (or a higher `z_index`) render on top.
+
+```python
+from videodb.editor import Timeline, Track, Clip, VideoAsset, AudioAsset, ImageAsset, TextAsset, Font
+
+timeline = Timeline(conn)  # defaults: background "#000000", resolution "1280x720"
+
+video_track = Track()
+video_track.add_clip(0, Clip(asset=VideoAsset(id=video_a.id, start=0), duration=10))
+video_track.add_clip(10, Clip(asset=VideoAsset(id=video_b.id, start=5), duration=15))  # b: 5s-20s
+timeline.add_track(video_track)
+
+overlay_track = Track(z_index=1)
+overlay_track.add_clip(0, Clip(asset=TextAsset(text="Intro", font=Font(size=48)), duration=3))
+overlay_track.add_clip(0, Clip(asset=ImageAsset(id=logo.id), duration=25, scale=0.2))
+timeline.add_track(overlay_track)
+
+music_track = Track()
+music_track.add_clip(0, Clip(asset=AudioAsset(id=music.id, start=0, volume=0.3), duration=25))
+timeline.add_track(music_track)
+
+stream_url = timeline.generate_stream()
+```
+
+| Legacy (`videodb.timeline` / `videodb.asset`) | Editor API (`videodb.editor`) |
+|---|---|
+| `timeline.add_inline(asset)` | `track.add_clip(start, Clip(asset=..., duration=...))`, with `start` = sum of previous durations |
+| `timeline.add_overlay(t, asset)` | `add_clip(t, Clip(...))` on a second `Track` |
+| `VideoAsset(asset_id=..., start=s, end=e)` | `Clip(asset=VideoAsset(id=..., start=s), duration=e - s)` |
+| `AudioAsset(asset_id=..., start, end, disable_other_tracks, fade_*)` | `Clip(asset=AudioAsset(id=..., start=s, volume=v), duration=...)` |
+| `ImageAsset(asset_id=..., x, y, width, height, duration)` | `Clip(asset=ImageAsset(id=...), duration=..., scale=..., position=..., offset=...)` |
+| `TextAsset(text, duration, style=TextStyle(...))` | `Clip(asset=TextAsset(text, font=Font(...), ...), duration=...)` |
+
+The Editor `Clip` also takes `transition` (`Transition`), `effect` (`Effect.zoom_in`, `Effect.shake`), `filter` (`Filter.blur`, `Filter.greyscale`, ...), `lut`, `motion`, `opacity`, `fit` and `position`; `VideoAsset`/`ImageAsset` take `crop=Crop(...)`. Editor `VideoAsset` raises `ValueError` on a negative `start`.
 
 A `Timeline` is a virtual composition layer. Assets are placed on it either **inline** (sequentially on the main track) or as **overlays** (layered at a specific timestamp). Nothing modifies the original media; the final stream is compiled on demand.
 
@@ -408,7 +445,7 @@ Do not mix assets from one API into the other. `CaptionAsset` only works with th
 
 ## Limitations & Constraints
 
-The timeline editor is designed for **non-destructive linear composition**. The following operations are **not supported**:
+The legacy `videodb.timeline.Timeline` is designed for **non-destructive linear composition**. The following operations are **not supported** by it. The Editor API (`videodb.editor`) removes several of them: it has clip transitions, `Effect` (zoom_in, shake), `Filter`, `Crop`, `Lut` colour grading, `Motion` keyframes, per-asset `volume`, and video on video through multiple tracks. Neither API has a speed or playback-rate parameter.
 
 ### Not Possible
 

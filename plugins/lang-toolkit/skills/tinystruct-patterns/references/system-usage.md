@@ -66,7 +66,7 @@ public String upload(Request<?, ?> request) throws ApplicationException {
     List<FileEntity> files = request.getAttachments();
     if (files != null) {
         for (FileEntity file : files) {
-            // file.getFilename(), file.getContent()
+            // file.getFilename(), file.get() (byte[]), file.getContentType()
         }
     }
     return "Uploaded";

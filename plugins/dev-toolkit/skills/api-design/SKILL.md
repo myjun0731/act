@@ -84,7 +84,7 @@ POST   /api/v1/auth/refresh
 403 Forbidden             — Authenticated but not authorized
 404 Not Found             — Resource doesn't exist
 409 Conflict              — Duplicate entry, state conflict
-422 Unprocessable Entity  — Semantically invalid (valid JSON, bad data)
+422 Unprocessable Content — Semantically invalid (valid JSON, bad data)
 429 Too Many Requests     — Rate limit exceeded
 
 # Server Errors

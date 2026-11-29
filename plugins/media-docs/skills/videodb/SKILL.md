@@ -142,14 +142,17 @@ stream_url = video.add_subtitle()
 ### Search inside videos
 
 ```python
+from videodb import SearchType
 from videodb.exceptions import InvalidRequestError
 
 video.index_spoken_words(force=True)
 
+# Pass search_type so search() uses the legacy spoken-word index
+# (SDK 0.5.x: a bare query is routed to Search V2).
 # search() raises InvalidRequestError when no results are found.
 # Always wrap in try/except and treat "No results found" as empty.
 try:
-    results = video.search("product demo")
+    results = video.search("product demo", search_type=SearchType.semantic)
     shots = results.get_shots()
     stream_url = results.compile()
 except InvalidRequestError as e:
@@ -200,22 +203,32 @@ except InvalidRequestError as e:
 
 ### Timeline editing
 
-**Important:** Always validate timestamps before building a timeline:
-- `start` must be >= 0 (negative values are silently accepted but produce broken output)
-- `start` must be < `end`
-- `end` must be <= `video.length`
+Use the Editor API (`videodb.editor`). The older `videodb.timeline.Timeline` emits a `DeprecationWarning` ("Use videodb.editor.Timeline instead") and will be removed in a future SDK release.
 
-**Deprecated API:** `videodb.timeline.Timeline` now emits a `DeprecationWarning` ("Use videodb.editor.Timeline instead") and will be removed in a future SDK release. Prefer the Editor API (`videodb.editor` Timeline/Track/Clip, see [reference/editor.md](reference/editor.md)) for new code; the legacy form below still works for existing code.
+**Important:** Always validate timestamps before building a timeline:
+- the asset's `start` (offset into the source) must be >= 0 (the Editor `VideoAsset` raises `ValueError`; the legacy API silently produced broken output)
+- `duration` must be > 0
+- `start + duration` must be <= `video.length`
 
 ```python
-from videodb.timeline import Timeline  # deprecated -- see note above
-from videodb.asset import VideoAsset, TextAsset, TextStyle
+from videodb.editor import Timeline, Track, Clip, VideoAsset, TextAsset, Font
 
 timeline = Timeline(conn)
-timeline.add_inline(VideoAsset(asset_id=video.id, start=10, end=30))
-timeline.add_overlay(0, TextAsset(text="The End", duration=3, style=TextStyle(fontsize=36)))
+
+# Main track: source seconds 10-30 placed at timeline 0
+main = Track()
+main.add_clip(0, Clip(asset=VideoAsset(id=video.id, start=10), duration=20))
+timeline.add_track(main)
+
+# Overlay track: "The End" for the last 3 seconds
+titles = Track(z_index=1)
+titles.add_clip(17, Clip(asset=TextAsset(text="The End", font=Font(size=36)), duration=3))
+timeline.add_track(titles)
+
 stream_url = timeline.generate_stream()
 ```
+
+Legacy code (`from videodb.timeline import Timeline` with `add_inline` / `add_overlay`) still runs; see [reference/editor.md](reference/editor.md) for the mapping to the Editor API.
 
 ### Transcode video (resolution / quality change)
 
@@ -289,7 +302,7 @@ except InvalidRequestError as e:
 | Scene index already exists | `Scene index with id XXXX already exists` | Extract the existing `scene_index_id` from the error with `re.search(r"id\s+([a-f0-9]+)", str(e))` |
 | Search finds no matches | `InvalidRequestError: No results found` | Catch the exception and treat as empty results (`shots = []`) |
 | Reframe times out | Blocks indefinitely on long videos | Use `start`/`end` to limit segment, or pass `callback_url` for async |
-| Negative timestamps on Timeline | Silently produces broken stream | Always validate `start >= 0` before creating `VideoAsset` |
+| Negative timestamps on Timeline | Legacy `videodb.timeline` silently produces a broken stream; Editor `VideoAsset` raises `ValueError` | Always validate `start >= 0` before creating `VideoAsset` |
 | `generate_video()` / `create_collection()` fails | `Operation not allowed` or `maximum limit` | Plan-gated features — inform the user about plan limits |
 
 ## Examples
@@ -304,7 +317,7 @@ except InvalidRequestError as e:
 
 ### Screen Recording (Desktop Capture)
 
-Use `ws_listener.py` to capture WebSocket events during recording sessions. Desktop capture supports **macOS** only.
+Use `ws_listener.py` to capture WebSocket events during recording sessions. Desktop capture supports **macOS** and **Windows**.
 
 #### Quick Start
 
@@ -362,7 +375,7 @@ Reference documentation is in the `reference/` directory adjacent to this SKILL.
 - [reference/capture-reference.md](reference/capture-reference.md) - Capture SDK and WebSocket events
 - [reference/use-cases.md](reference/use-cases.md) - Common video processing patterns and examples
 
-**Do not use ffmpeg, moviepy, or local encoding tools** when VideoDB supports the operation. The following are all handled server-side by VideoDB — trimming, combining clips, overlaying audio or music, adding subtitles, text/image overlays, transcoding, resolution changes, aspect-ratio conversion, resizing for platform requirements, transcription, and media generation. Only fall back to local tools for operations listed under Limitations in reference/editor.md (transitions, speed changes, crop/zoom, colour grading, volume mixing).
+**Do not use ffmpeg, moviepy, or local encoding tools** when VideoDB supports the operation. The following are all handled server-side by VideoDB — trimming, combining clips, overlaying audio or music, adding subtitles, text/image overlays, transcoding, resolution changes, aspect-ratio conversion, resizing for platform requirements, transcription, and media generation. Only fall back to local tools for operations listed under Limitations in reference/editor.md. With the Editor API, transitions, crop, filters, LUT colour grading and per-clip volume are server-side too; speed changes are not supported by either timeline API.
 
 ### When to use what
 

@@ -248,6 +248,8 @@ Use the `submit()` function. It automatically marks all fields as touched before
 
 **CRITICAL**: The callback to `submit()` MUST be `async` and MUST return a Promise.
 
+`submit()` also accepts an options object (`submit(form, { action: async (f) => { ... } })`). Either way it returns `Promise<boolean>`, and while a submit is still running, another call returns `false` without running the action. The action can return server errors (`[{ fieldTree, kind: 'server', message }]`) or `undefined`.
+
 ```ts
 import { submit } from '@angular/forms/signals';
 

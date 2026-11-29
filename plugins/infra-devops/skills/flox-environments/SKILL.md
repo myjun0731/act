@@ -150,6 +150,9 @@ python.pkg-path = "python311"
 uv.pkg-path = "uv"
 
 [vars]
+# [vars] are rendered as `export NAME="VALUE"` and expanded by bash at activation,
+# so $FLOX_ENV_CACHE and ${VAR:-default} work. Activation runs under `set -u`:
+# reference outer variables that may be unset as ${VAR:-}.
 UV_CACHE_DIR = "$FLOX_ENV_CACHE/uv-cache"
 PIP_CACHE_DIR = "$FLOX_ENV_CACHE/pip-cache"
 
@@ -477,11 +480,11 @@ This makes Flox a natural fit for any workflow where Claude Code or other AI age
 flox list -c                      # Show raw manifest
 flox activate -- which python     # Check which binary resolves
 flox activate -- env | grep FLOX  # See Flox environment variables
-flox search <package> --all       # Broader package search (case-sensitive)
+flox search <package> --all       # All results (default shows at most 10)
 ```
 
 **Common issues:**
-- **Package not found:** Search is case-sensitive — try `flox search --all`
+- **Package not found:** Search is fuzzy over pkg-path and description and shows at most 10 results — try `flox search --all` or a shorter term, then confirm the exact pkg-path with `flox show`
 - **File conflicts between packages:** Add `priority` to the package that should win
 - **Hook failures:** Use `return` not `exit`; guard with `${FLOX_ENV_CACHE:-}`
 - **Stale dependencies:** Delete the `$FLOX_ENV_CACHE/.deps_installed` flag file

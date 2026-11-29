@@ -113,7 +113,8 @@ let ``PlaceOrder returns error when items are empty`` () = task {
 let ``PlaceOrder rejects empty customer ID`` (customerId: string) = task {
     let request = { CustomerId = customerId; Items = [ validItem ] }
     let! result = OrderService.placeOrder (createTestDeps ()) request
-    result |> should be (ofCase <@ Error @>)
+    // ofCase <@ Error @> would quote Result<obj, obj> and fail the cast; check the case directly
+    result |> Result.isError |> should equal true
 }
 
 [<Theory>]

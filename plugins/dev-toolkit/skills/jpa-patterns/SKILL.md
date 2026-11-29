@@ -129,10 +129,9 @@ spring.datasource.hikari.connection-timeout=30000
 spring.datasource.hikari.validation-timeout=5000
 ```
 
-For PostgreSQL LOB handling, add:
-```
-spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
-```
+PostgreSQL LOBs need no extra setting on Hibernate 6/7 (Boot 3/4): Hibernate probes `createClob()` at startup and
+falls back to non-contextual LOB creation on its own, logging only at DEBUG. The old
+`hibernate.jdbc.lob.non_contextual_creation=true` workaround was for the Hibernate 5 startup stack trace.
 
 ## Caching
 

@@ -180,13 +180,13 @@ video = coll.get_video(video_id)
 | `video.get_transcript_text(start=None, end=None)` | `str` | Get full transcript text |
 | `video.generate_transcript(force=None)` | `dict` | Generate transcript |
 | `video.translate_transcript(language, additional_notes)` | `list[dict]` | Translate transcript |
-| `video.search(query, search_type, index_type, filter, **kwargs)` | `SearchResult` | Search within video |
+| `video.search(query, *args, config=None, **kwargs)` | `SearchResponse\|SearchResult` | Search within video (Search V2 by default; legacy options such as `search_type` route to `video.legacy_search()`) |
 | `video.add_subtitle(style=SubtitleStyle())` | `str` | Add subtitles (returns stream URL) |
 | `video.generate_thumbnail(time=None)` | `str\|Image` | Generate thumbnail |
 | `video.get_thumbnails()` | `list[Image]` | Get all thumbnails |
 | `video.extract_scenes(extraction_type, extraction_config)` | `SceneCollection` | Extract scenes |
 | `video.reframe(start, end, target, mode, callback_url)` | `Video\|None` | Reframe video aspect ratio |
-| `video.clip(prompt, content_type, model_name)` | `str` | Generate clip from prompt (returns stream URL) |
+| `video.clip(prompt, content_type, model_name)` | `SearchResult` | Generate clip from prompt (call `.compile()` for a stream URL) |
 | `video.insert_video(video, timestamp)` | `str` | Insert video at timestamp |
 | `video.download(name=None)` | `dict` | Download the video |
 | `video.delete()` | `None` | Delete the video |
@@ -272,6 +272,8 @@ image = coll.get_image(image_id)
 ## Timeline & Editor
 
 ### Timeline
+
+> **Deprecation:** `videodb.timeline.Timeline` emits a `DeprecationWarning` and will be removed in a future SDK release (the SDK says to use `videodb.editor.Timeline`). The legacy examples here still run; for new code use the Editor API and the legacy-to-Editor mapping in [editor.md](editor.md#editor-api-recommended).
 
 ```python
 from videodb.timeline import Timeline
@@ -369,7 +371,7 @@ See [editor.md](editor.md#caption-overlays) for full CaptionAsset usage with the
 ```python
 results = video.search(
     query="your query",
-    search_type=SearchType.semantic,       # semantic, keyword, or scene
+    search_type=SearchType.semantic,       # semantic or keyword
     index_type=IndexType.spoken_word,      # spoken_word or scene
     result_threshold=None,                 # max number of results
     score_threshold=None,                  # minimum relevance score
@@ -379,7 +381,7 @@ results = video.search(
 )
 ```
 
-> **Note:** `filter` is an explicit named parameter in `video.search()`. `scene_index_id` is passed through `**kwargs` to the API.
+> **Note:** In SDK 0.5.x, `video.search()` uses Search V2 unless you pass a legacy option (`search_type`, `index_type`, `result_threshold`, `scene_index_id`, ...); those calls are routed to `video.legacy_search()`, which searches indexes built with `index_spoken_words()` / `index_scenes()`. Do not mix legacy and Search V2 options (`top_k`, `mode`, `config`, ...) in one call — it raises `ValueError`. `filter` and `scene_index_id` are passed through to `legacy_search()`.
 >
 > **Important:** `video.search()` raises `InvalidRequestError` with message `"No results found"` when there are no matches. Always wrap search calls in try/except. For scene search, use `score_threshold=0.3` or higher to filter low-relevance noise.
 
@@ -463,8 +465,8 @@ from videodb import SearchType
 
 SearchType.semantic    # Natural language semantic search
 SearchType.keyword     # Exact keyword matching
-SearchType.scene       # Visual scene search (may require paid plan)
-SearchType.llm         # LLM-powered search
+# SearchType has no `scene` or `llm` member in SDK 0.5.x — for scene search use
+# SearchType.semantic with IndexType.scene
 ```
 
 ### SceneExtractionType

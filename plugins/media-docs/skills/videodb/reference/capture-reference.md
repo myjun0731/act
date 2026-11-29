@@ -280,10 +280,10 @@ client = CaptureClient(client_token=token)
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `await client.request_permission(type)` | `None` | Request device permission (`"microphone"`, `"screen_capture"`) |
+| `await client.request_permission(kind)` | `bool` | Request device permission (`"microphone"`, `"screen_capture"`); `True` if granted or requested |
 | `await client.list_channels()` | `Channels` | Discover available audio/video channels |
-| `await client.start_capture_session(capture_session_id, channels, primary_video_channel_id)` | `None` | Start streaming selected channels |
-| `await client.stop_capture()` | `None` | Gracefully stop the capture session |
+| `await client.start_session(capture_session_id, channels)` | `None` | Start streaming selected channels (mark the primary video channel with `channel.is_primary = True`) |
+| `await client.stop_session()` | `None` | Gracefully stop the capture session |
 | `await client.shutdown()` | `None` | Clean up client resources |
 
 ### Request Permissions
@@ -297,17 +297,18 @@ await client.request_permission("screen_capture")
 
 ```python
 selected_channels = [c for c in [mic, display, system_audio] if c]
-await client.start_capture_session(
+if display:
+    display.is_primary = True  # replaces the deprecated primary_video_channel_id argument
+await client.start_session(
     capture_session_id=session.id,
     channels=selected_channels,
-    primary_video_channel_id=display.id if display else None,
 )
 ```
 
 ### Stop a Session
 
 ```python
-await client.stop_capture()
+await client.stop_session()
 await client.shutdown()
 ```
 
@@ -331,23 +332,25 @@ system_audio = channels.system_audio.default
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `channels.mics` | `ChannelGroup` | Available microphones |
-| `channels.displays` | `ChannelGroup` | Available screen displays |
-| `channels.system_audio` | `ChannelGroup` | Available system audio sources |
+| `channels.mics` | `ChannelList` | Available microphones |
+| `channels.displays` | `ChannelList` | Available screen displays |
+| `channels.system_audio` | `ChannelList` | Available system audio sources |
+| `channels.cameras` | `ChannelList` | Available cameras (not included in `channels.all()`) |
 
-### ChannelGroup Methods & Properties
+### ChannelList Properties
+
+`ChannelList` is a `list` subclass: iterate or index it directly to get every channel in the group.
 
 | Member | Type | Description |
 |--------|------|-------------|
-| `group.default` | `Channel` | Default channel in the group (or `None`) |
-| `group.all()` | `list[Channel]` | All channels in the group |
+| `group.default` | `Channel` | First channel in the group (or `None` if empty) |
 
 ### Channel Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
 | `ch.id` | `str` | Unique channel ID |
-| `ch.type` | `str` | Channel type (`"mic"`, `"display"`, `"system_audio"`) |
+| `ch.type` | `str` | Channel media type (`"audio"` or `"video"`); the source kind is the `ch.id` prefix (`mic:`, `display:`, `system_audio:`) |
 | `ch.name` | `str` | Human-readable channel name |
 | `ch.store` | `bool` | Whether to persist the recording (set to `True` to save) |
 
@@ -372,7 +375,7 @@ For RTStream methods (indexing, transcription, alerts, batch config), see [rtstr
   ┌───────────────┐
   │    created     │
   └───────┬───────┘
-          │  client.start_capture_session()
+          │  client.start_session()
           v
   ┌───────────────┐     WebSocket: capture_session.starting
   │   starting     │ ──> Capture channels connect
@@ -389,7 +392,7 @@ For RTStream methods (indexing, transcription, alerts, batch config), see [rtstr
           │      └───────────────┘
           │      unrecoverable capture error
           │
-          │  client.stop_capture()
+          │  client.stop_session()
           v
   ┌───────────────┐     WebSocket: capture_session.stopping
   │   stopping     │ ──> Finalize streams

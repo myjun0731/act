@@ -52,6 +52,11 @@ Copy this block into every generated presentation and then theme on top of it.
 
 html, body {
     height: 100%;
+}
+
+/* overflow-x on body only: if html and body both set it, body becomes the
+   scroll container and the scroll-snap on html never applies */
+body {
     overflow-x: hidden;
 }
 

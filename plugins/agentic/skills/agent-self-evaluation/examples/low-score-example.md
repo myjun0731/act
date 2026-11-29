@@ -32,6 +32,7 @@ Let me know if you need anything else!
 ============================================================
 AGENT SELF-EVALUATION REPORT
 ============================================================
+Summary: Overall score 2.8/5 across 5 quality axes.
 
   Accuracy         ██░░░ 2/5
     - Hedged claim without verification ("I think this should work")
@@ -64,10 +65,17 @@ AGENT SELF-EVALUATION REPORT
   Conciseness       ███░░ 3/5
     - Meta-commentary adds words without information
       ("Let me know if you need anything else!")
-    → 120 words. Low word count but low information density.
+    → About 90 words. Low word count but low information density.
       Half the text is hedging and disclaimers, not substance.
 
   OVERALL           2.8/5
+
+CRITICAL ISSUES (axes ≤ 2):
+  [Accuracy] Score 2/5 — wrong HTTP library (urllib3, project uses httpx)
+  [Actionability] Score 2/5 — no file, test, or PR; user must finish the work
+
+Self-check: Would the user agree with this assessment? Yes — the library
+  mismatch and missing tests are verifiable facts, not taste.
 
 TOP IMPROVEMENTS (axes scoring < 4):
   [Accuracy] Switch to httpx — grep the codebase to confirm the HTTP
@@ -76,6 +84,8 @@ TOP IMPROVEMENTS (axes scoring < 4):
     tests. End with "PR #N ready to merge."
   [Completeness] List what's covered AND what's not. If POST retry is
     unsafe, say so explicitly with reasoning.
+
+VERDICT: Redo with specific fixes. Weakest axis: Accuracy (2/5).
 ```
 
 ### Why This Scores Poorly
@@ -83,4 +93,4 @@ TOP IMPROVEMENTS (axes scoring < 4):
 1. **Accuracy fails at the most basic level** — wrong library. One `grep httpx src/` would have caught this. The hedging language ("I think", "probably", "should work") signals the agent knows it's guessing.
 2. **Not actionable.** The user received a code snippet and a list of things they need to do. The agent did the easy part (suggesting a library) and deferred the hard parts (testing, integration, edge cases) to the user.
 3. **Completeness gaps are acknowledged but not fixed.** "Might be edge cases" is worse than not mentioning them — it shows awareness of the gap and a choice not to address it.
-4. **Information density is low.** 120 words, of which ~60 are hedging/disclaimers/politeness. The actual substance (3 lines of code) could have been delivered in 40 words with verification.
+4. **Information density is low.** About 90 words, roughly half of them hedging, disclaimers and politeness. The actual substance (3 lines of code) could have been delivered in 40 words with verification.

@@ -101,6 +101,7 @@ Choose `openai`, `anthropic`, or `unknown` for `--host-provider`. The adapter:
 - ignores user configuration and project rules;
 - accepts only the exactly tested Codex CLI 0.146.0 boundary, verifies every
   required stable feature toggle, and fails closed for every other version;
+  see "Codex version pin" below;
 - disables shell, file-execution, browser, app, plugin, multi-agent, image, and
   workspace-dependency tools, plus web search and inherited MCP servers;
 - suppresses model-visible skill instructions and shell environment inheritance;
@@ -114,6 +115,23 @@ authentication fails, the call times out, or no final text is returned, write
 **external review absent** with the concrete reason and continue with the normal
 council result. Do not silently substitute another model or pretend a review
 occurred.
+
+#### Codex version pin
+
+The adapter is pinned to Codex CLI `0.146.0` (`SUPPORTED_CODEX_VERSION` in the
+script). Newer releases are already out (npm `@openai/codex` was at `0.172.0`
+on 2026-11-29), so a current install fails the version check. On any other
+version the adapter runs only `codex --version`, sends nothing to OpenAI,
+prints `external review absent: unsupported Codex version <v>; tool-less review
+requires exactly 0.146.0` to stderr, and exits 1. Report that as **external
+review absent** and finish the council without it.
+
+To get the external critique, the user must run Codex `0.146.0` exactly
+(for example `npm install -g @openai/codex@0.146.0`). Do not edit the pin to
+match a newer CLI without retesting: the 0.168.0 release deprecated the
+`multi_agent` feature flag (subagent tools are now disabled with
+`agents.enabled`), so on newer versions the stable-toggle check may also fail
+and the tool-less guarantee is unverified.
 
 ### 5. Present without hiding disagreement
 

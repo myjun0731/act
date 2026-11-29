@@ -35,7 +35,7 @@ from the audit either — Step 7 lists the files that don't read as text:
 
 ```
 # API keys
-pattern: [A-Za-z0-9_]*(api[_-]?key|apikey|api[_-]?secret)[A-Za-z0-9_]*\s*[=:]\s*['"]?[A-Za-z0-9+/=_-]{16,}
+pattern: (?i)[A-Za-z0-9_]*(api[_-]?key|apikey|api[_-]?secret)[A-Za-z0-9_]*\s*[=:]\s*['"]?[A-Za-z0-9+/=_-]{16,}
 
 # AWS
 pattern: AKIA[0-9A-Z]{16}

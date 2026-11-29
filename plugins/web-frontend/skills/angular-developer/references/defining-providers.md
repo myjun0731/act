@@ -4,7 +4,7 @@ Angular offers automatic and manual ways to provide dependencies to its Dependen
 
 ## Automatic Provision
 
-The most common way to provide a service is using `providedIn: 'root'` on an `@Injectable()`.
+The most common way to provide a service is using `providedIn: 'root'` on an `@Injectable()`, or (Angular v22+) the `@Service()` decorator, which is root-provided by default.
 
 ### InjectionToken
 

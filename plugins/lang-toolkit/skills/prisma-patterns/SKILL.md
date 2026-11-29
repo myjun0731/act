@@ -1,6 +1,6 @@
 ---
 name: prisma-patterns
-description: Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, and critical traps like updateMany returning count not records, $transaction timeouts, migrate dev resetting the DB, @updatedAt skipped on bulk writes, and serverless connection exhaustion. Use when writing a Prisma schema or query, or debugging transactions, migrations, or serverless connection limits.
+description: Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, and critical traps like updateMany returning count not records, $transaction timeouts, migrate dev resetting the DB, @updatedAt skipped on raw SQL writes, and serverless connection exhaustion. Use when writing a Prisma schema or query, or debugging transactions, migrations, or serverless connection limits.
 metadata:
   origin: ECC
 ---
@@ -60,7 +60,7 @@ model User {
 
 - Add `@@index` on every foreign key and column used in `WHERE` or `ORDER BY`.
 - Declare `deletedAt DateTime?` upfront when soft delete is a foreseeable requirement — adding it later requires a migration on a live table.
-- `updatedAt @updatedAt` is set automatically by Prisma on `update` and `upsert` only (see Anti-Patterns for bulk update trap).
+- `updatedAt @updatedAt` is set by Prisma Client (not the database) on `update`, `updateMany` and `upsert`; raw SQL writes bypass it (see Anti-Patterns).
 
 ### `include` vs `select`
 
@@ -344,19 +344,16 @@ npx prisma migrate dev --name make_new_column_required  # local only
 npx prisma migrate deploy                               # staging / production
 ```
 
-### `@updatedAt` does not fire on `updateMany`
+### `@updatedAt` does not fire on raw SQL
 
-`@updatedAt` is set automatically only on `update` and `upsert`. Bulk writes leave it stale.
+`@updatedAt` is implemented in Prisma Client, not as a database default or trigger. Client writes (`update`, `updateMany`, `upsert`) set it whenever `data` is non-empty; `$executeRaw`, other tools and DB-side jobs leave it stale.
 
 ```ts
 // BAD: updatedAt stays at its old value
-await prisma.post.updateMany({ where: { authorId }, data: { published: true } });
+await prisma.$executeRaw`UPDATE "Post" SET published = true WHERE "authorId" = ${authorId}`;
 
-// GOOD
-await prisma.post.updateMany({
-  where: { authorId },
-  data: { published: true, updatedAt: new Date() },
-});
+// GOOD: set it yourself in raw SQL (or use updateMany, which sets it)
+await prisma.$executeRaw`UPDATE "Post" SET published = true, "updatedAt" = now() WHERE "authorId" = ${authorId}`;
 ```
 
 ### Soft delete + `findUniqueOrThrow` leaks deleted records
@@ -396,7 +393,7 @@ await prisma.post.deleteMany({ where: { authorId: userId } });
 | Prefer `*OrThrow` methods over manual null checks | Throws P2025 automatically; use `findFirstOrThrow` when the filter has no unique field |
 | Pool of 1 (`max: 1` on the adapter, or `connection_limit=1` without one) + external pooler in serverless | Prevents connection exhaustion |
 | Always provide `where` on `deleteMany` | Prevents accidental table wipe |
-| Set `updatedAt: new Date()` manually in `updateMany` | `@updatedAt` skips bulk writes |
+| Set `"updatedAt" = now()` yourself in raw SQL updates | `@updatedAt` is client-side; raw SQL skips it |
 
 ## Related Skills
 

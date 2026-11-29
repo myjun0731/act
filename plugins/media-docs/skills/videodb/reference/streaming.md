@@ -2,6 +2,8 @@
 
 VideoDB generates streams on-demand, returning HLS-compatible URLs that play instantly in any standard video player. No render times or export waits - edits, searches, and compositions stream immediately.
 
+> **Deprecation:** `videodb.timeline.Timeline` emits a `DeprecationWarning` and will be removed in a future SDK release (the SDK says to use `videodb.editor.Timeline`). The legacy examples here still run; for new code use the Editor API and the legacy-to-Editor mapping in [editor.md](editor.md#editor-api-recommended).
+
 ## Prerequisites
 
 Videos **must be uploaded** to a collection before streams can be generated. For search-based streams, the video must also be **indexed** (spoken words and/or scenes). See [search.md](search.md) for indexing details.

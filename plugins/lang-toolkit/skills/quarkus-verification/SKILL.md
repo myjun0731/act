@@ -336,8 +336,8 @@ grype myorg/my-quarkus-app:1.0.0
 # Show imported platform BOMs and extensions (config is in the Dev UI configuration editor)
 mvn quarkus:info
 
-# List all config sources
-curl http://localhost:8080/q/dev/io.quarkus.quarkus-vertx-http/config
+# List all config values: open the Dev UI (dev mode) and use its Configuration page
+# http://localhost:8080/q/dev-ui  (the old /q/dev/... Dev UI v1 paths no longer exist in Quarkus 3)
 ```
 
 ### Environment-Specific Checks

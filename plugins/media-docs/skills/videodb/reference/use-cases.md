@@ -98,7 +98,7 @@ Reframe videos for different platforms:
 - Landscape (16:9) for YouTube
 
 ### Transcode for Delivery
-Change resolution, bitrate, or quality for different delivery targets. Output optimized streams for web, mobile, or broadcast.
+Change resolution, framerate, or quality for different delivery targets. Output optimized streams for web, mobile, or broadcast.
 
 ### Generate Shareable Links
 Every operation produces playable stream URLs. Embed in web players, share directly, or integrate with existing platforms.

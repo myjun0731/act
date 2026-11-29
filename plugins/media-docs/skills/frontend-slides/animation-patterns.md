@@ -95,17 +95,16 @@ class TiltEffect {
     constructor(element) {
         this.element = element;
         this.element.style.transformStyle = 'preserve-3d';
-        this.element.style.perspective = '1000px';
 
         this.element.addEventListener('mousemove', (e) => {
             const rect = this.element.getBoundingClientRect();
             const x = (e.clientX - rect.left) / rect.width - 0.5;
             const y = (e.clientY - rect.top) / rect.height - 0.5;
-            this.element.style.transform = `rotateY(${x * 10}deg) rotateX(${-y * 10}deg)`;
+            this.element.style.transform = `perspective(1000px) rotateY(${x * 10}deg) rotateX(${-y * 10}deg)`;
         });
 
         this.element.addEventListener('mouseleave', () => {
-            this.element.style.transform = 'rotateY(0) rotateX(0)';
+            this.element.style.transform = 'perspective(1000px) rotateY(0) rotateX(0)';
         });
     }
 }

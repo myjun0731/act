@@ -438,7 +438,7 @@ Start with `clip-path: inset(0 0 100% 0)` (hidden from bottom). Animate to `inse
 
 ### Comparison sliders
 
-Overlay two images. Clip the top one with `clip-path: inset(0 50% 0 0)`. Adjust the right inset value based on drag position. No extra DOM elements needed, fully hardware-accelerated.
+Overlay two images. Clip the top one with `clip-path: inset(0 50% 0 0)`. Adjust the right inset value based on drag position. No extra DOM elements needed, and no layout work (clip-path still repaints on the main thread in most browsers; it is not composited like `transform`/`opacity`).
 
 ## Gesture and Drag Interactions
 
@@ -516,7 +516,7 @@ CSS animations run off the main thread. When the browser is busy loading a new p
 
 ### Use WAAPI for programmatic CSS animations
 
-The Web Animations API gives you JavaScript control with CSS performance. Hardware-accelerated, interruptible, and no library needed.
+The Web Animations API gives you JavaScript control with CSS performance. Interruptible, no library needed, and hardware-accelerated for `transform`/`opacity` (clip-path animations like the one below still run on the main thread in Safari and Firefox, and in Chromium until its composited clip-path launch).
 
 ```js
 element.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
