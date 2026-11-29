@@ -130,8 +130,14 @@ To get the external critique, the user must run Codex `0.146.0` exactly
 (for example `npm install -g @openai/codex@0.146.0`). Do not edit the pin to
 match a newer CLI without retesting: the 0.168.0 release deprecated the
 `multi_agent` feature flag (subagent tools are now disabled with
-`agents.enabled`), so on newer versions the stable-toggle check may also fail
-and the tool-less guarantee is unverified.
+`agents.enabled`). Checked against real 0.146.0 and 0.172.0 binaries
+(2026-11-29): 0.146.0 passes the adapter's check; on 0.172.0 `codex features
+list` reports `multi_agent` as `deprecated`, so the stable-toggle check would
+fail even with the pin loosened, and 0.172.0 adds about 30 new features that are
+on by default — including tool-giving ones such as `sleep_tool`, `view_image`,
+`write_stdin_approval` and `in_app_local_automation` — that the adapter's
+`--disable` list does not cover. Moving to a newer CLI therefore means
+re-auditing the whole feature list, not just changing the version string.
 
 ### 5. Present without hiding disagreement
 

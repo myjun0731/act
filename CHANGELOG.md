@@ -4,6 +4,21 @@
 
 ## [2.1.0] - 2026-11-27
 
+**설치가 필요하던 검증 — 실제 컴파일러·DB·CLI 로 확인.** 스크래치 폴더에만 설치했다(시스템 PATH·설정 무변경). 공식 SHA-256 으로 받은 파일을 확인했다(PostgreSQL zip 만 EDB 가 체크섬을 공개하지 않아 HTTPS 만): Temurin JDK 25.0.5.1, Kotlin 2.4.21, PHP 8.5.13, Go 1.27.4, Ruby 4.0.10, Strawberry Perl 5.42.3, PostgreSQL 19.0, Codex CLI 0.146.0·0.172.0.
+- **Java·Kotlin·PHP·Go·Ruby 블록 394개 구문 검사**(javac 은 PARSE 단계에서 멈춰 의존성 오류 제외, kotlinc 는 `syntax error` 만, `php -l`·`gofmt -e`·`ruby -c`; 조각은 클래스·함수로 감싸 재시도, 일부러 틀린 블록을 넣어 검출되는지 확인). 실제 결함:
+  - rails-security 의 "Bad" 예시 `if` 에 `end` 가 없어 Ruby 로 파싱되지 않았다.
+  - laravel-security 의 `php` 블록 3곳에 Blade 템플릿(`@can`·`@csrf` 폼·`{!! !!}`)이 섞여 있어 `blade` 블록으로 나눴다.
+  - 남은 실패(Java 8·Go 5·Kotlin 1·PHP 11)는 하나씩 보고, 빈 줄 단위로 다시 검사해서 모두 조각임을 확인했다(멤버와 문장 혼합, `{ ... }`, 설정 배열 항목, 한 블록에 두 파일).
+- **council-multi-model 을 실제 Codex 두 버전으로 실행**:
+  - 어댑터 검사는 0.146.0 통과, 0.172.0 은 "unsupported Codex version" 으로 멈추고 아무것도 보내지 않았다.
+  - `codex features list` 를 비교하니 0.172.0 은 `multi_agent` 가 `deprecated` 라서 고정을 풀어도 검사에서 막힌다.
+  - 0.172.0 은 기본으로 켜진 새 기능이 30여 개이고, 그중 `sleep_tool`·`view_image`·`write_stdin_approval`·`in_app_local_automation` 처럼 도구를 주는 것이 `--disable` 목록에 없다. 즉 버전 문자열만 바꾸면 "도구 없는 리뷰" 보장이 깨진다. 이 사실을 SKILL.md 에 적었다.
+- **PostgreSQL 19 에서 SQL 실행**:
+  - 블록 63개를 각각 새 DB 에서 실행했다. PostgreSQL 문법 오류는 psql 변수·다른 DB 문법 블록뿐이었다.
+  - 새로 쓴 지침 10가지를 시나리오로 확인했다. `NOT IN` 의 NULL 함정(0행 vs `NOT EXISTS` 1행), 인덱스 없는 FK 탐지 쿼리, FK `NOT VALID` → `VALIDATE`(그 사이에도 새 행은 검사), 검증된 CHECK 가 있으면 `SET NOT NULL` 이 테이블 스캔을 건너뜀(서버 DEBUG 메시지), `CREATE INDEX CONCURRENTLY` 의 트랜잭션 금지·실패 시 INVALID 인덱스·`IF NOT EXISTS` 가 그것을 그대로 둠·`DROP INDEX CONCURRENTLY`, 키셋 페이지네이션이 (created_at DESC, id DESC) 인덱스 사용, 설정 컨텍스트(`max_connections`·`shared_preload_libraries` 는 재시작, `statement_timeout` 은 역할별), `REVOKE CREATE`, 배치 백필, backend-patterns 의 트랜잭션 함수(실패 시 두 INSERT 모두 롤백, jsonb 에 없는 키는 DEFAULT 가 아니라 NULL). 모두 문서대로 동작했다.
+- **Perl 블록을 실제 CPAN 모듈(Moo·DBI·Path::Tiny·Mojolicious·Test::MockModule·Plack 등)과 함께 검사**: perl-patterns 의 Moo 예시 2개가 서명(`sub is_admin($self)`)을 쓰면서 `use v5.36` 을 켜지 않아 복사하면 컴파일 오류였다. 고친 뒤 Role 예시는 실제로 JSON 을 출력했다. 나머지 실패는 앞에서 선언한 변수를 쓰는 조각, 예시용 로컬 모듈, `#!perl -T` 줄뿐이다.
+- 버전: agentic 0.4.5, lang-toolkit 0.2.3.
+
 **스킬 문서 내용 전체 검증 — 코드 블록 문법·공식 출처 대조·실사용 테스트.** 지침 문서만 있는 스킬까지 포함해 전 스킬의 내용 정확성을 검증했다.
 - **공식 출처 대조(9개 그룹)**: 리뷰 에이전트가 각 스킬을 현재 공식 문서·릴리스 노트·패키지 레지스트리와 대조해 확인된 지적 259건(high 29·medium 124·low 106)을 냈고, 수정 에이전트가 각 지적을 출처로 다시 확인(2차 반박 검증)한 뒤 고쳤다 — 수정 약 280건(확인된 지적 + 확인해 본 의심 항목), 반박 0, 판단 보류 2(Flox 변수 세부, council-multi-model 의 Codex CLI 버전 고정). 주요 high: deployment-patterns 의 Prisma 롤백 설명, database-migration 의 제약 삭제 롤백, mcp-builder 평가 명령(인자 순서 때문에 eval.xml 이 옵션 값으로 먹힘)·존재하지 않는 API, jira-integration 의 `JIRA_USERNAME`·`/rest/api/3/search/jql`, Spring Boot 4 에서 제거된 `@MockBean`, Django `CheckConstraint(condition=)`·따옴표 없는 `escapejs` XSS, agent-payment-x402 패키지(`agentpay-mcp`), 퇴역한 Gemini 모델, autonomous-loops 의 권한 플래그 누락, React 클라이언트 파일 안 `"use server"`, Vite 8 `manualChunks` 객체형, Pi-hole v6(cloudflared `proxy-dns` 제거 → dnscrypt-proxy, `reloaddns`), MikroTik VLAN, Freezed 3·Riverpod 3, ingress-nginx 은퇴(Gateway API 예시 추가), security-review 의 Solana import·npm install 훅, nutrient 리댁션 미적용, OpenZeppelin v5.
 - **실사용 테스트에서 드러난 빈틈 보강**: security-review 에 코드·명령 주입(eval·`new Function`·셸 exec → `execFile` 인자 배열)과 SSRF(호스트 허용목록·리다이렉트 금지·사설·메타데이터 IP 차단) 절과 체크리스트, docker-patterns 에 BuildKit 캐시·빌드 시크릿 마운트·exec 형 CMD 와 PID 1·`docker build --check`, postgres-patterns 에 `NOT IN` 의 NULL 함정·FK 인덱스·키셋 페이지네이션·설정 4건 정정(`max_connections`·`pg_stat_statements` 는 재시작, `statement_timeout` 은 역할별, `REVOKE CREATE`), database-migrations 에 잠금 DDL 은 트랜잭션당 하나·`CREATE INDEX CONCURRENTLY` 주의·FK/CHECK `NOT VALID` 후 `VALIDATE`·CHECK 를 거친 `SET NOT NULL`.

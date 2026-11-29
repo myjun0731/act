@@ -289,8 +289,10 @@ public function show(Post $post): View
     Gate::authorize('view', $post);
     return view('posts.show', compact('post'));
 }
+```
 
-// Blade usage
+```blade
+{{-- Blade usage --}}
 @can('update', $post)
     <a href="{{ route('posts.edit', $post) }}">Edit</a>
 @endcan
@@ -447,6 +449,9 @@ final class Post extends Model
 // (ValidateCsrfToken middleware, configured in bootstrap/app.php)
 
 // All POST/PUT/PATCH/DELETE forms must include @csrf
+```
+
+```blade
 <form method="POST" action="/posts">
     @csrf
     <input type="text" name="title">
@@ -525,8 +530,10 @@ public function sanitizeHtml(string $dirty): string
     $purifier = new \HTMLPurifier($config);
     return $purifier->purify($dirty);
 }
+```
 
-// In blade:
+```blade
+{{-- In the view: --}}
 <div>{!! $sanitizedContent !!}</div> {{-- Safe after purification --}}
 ```
 

@@ -77,6 +77,8 @@ take the same time:
 # Bad: the timing difference reveals whether the email exists
 user = User.find_by(email: params[:email])
 if user&.authenticate(params[:password])
+  sign_in(user)
+end
 
 # Good
 user = User.authenticate_by(email: params[:email], password: params[:password])

@@ -181,6 +181,7 @@ Prefer Moo for lightweight, modern OO. Use Moose only when its metaprotocol is n
 ```perl
 # Good: Moo class
 package User;
+use v5.36;  # strict, warnings and subroutine signatures (sub is_admin($self))
 use Moo;
 use Types::Standard qw(Str Int ArrayRef);
 use namespace::autoclean;
@@ -221,6 +222,7 @@ sub name { return $_[0]->{name} }
 
 ```perl
 package Role::Serializable;
+use v5.36;  # enables the signatures used below, for the whole file
 use Moo::Role;
 use JSON::MaybeXS qw(encode_json);
 requires 'TO_HASH';
