@@ -3,8 +3,10 @@
 exit 2 = 차단(사유를 Claude에 전달). 일반 파일은 통과(exit 0).
 판정은 파일 이름(basename)만 본다. 이름을 정규화한 뒤 검사한다 — Windows 는 끝의 점·공백과
 ':스트림' 접미사(.env::$DATA)를 같은 파일로 열기 때문에, 정규화하지 않으면 `.env.`·`id_rsa ` 로 우회된다.
-이름에 'credential'이 들어간 코드·문서(CredentialService.java, credentials-guide.md)는 비밀 파일이 아니므로
-통과시키고, .env 의 예시본(.env.example 등)과 SSH 공개키(.pub)도 통과시킨다."""
+이름 어디에든 'credential' 이나 SSH 개인키 이름(id_rsa·id_dsa·id_ecdsa·id_ed25519)이 들어가면 막는다
+(deploy_id_rsa, gcpcredentials.json 같은 변형 포함). 단 코드·문서 확장자(CredentialService.java,
+credentials-guide.md, valid_ecdsa.py)는 비밀 파일이 아니므로 통과시키고, .env 의 예시본(.env.example 등)과
+SSH 공개키(.pub)도 통과시킨다."""
 import sys, json, os, re
 
 try:
@@ -13,7 +15,7 @@ try:
 except Exception:
     pass
 
-# 이름에 credential 이 들어가도 비밀 파일이 아닌 코드·문서 확장자
+# 이름에 credential·키 이름이 들어가도 비밀 파일이 아닌 코드·문서 확장자
 CODE_DOC_EXT = {
     "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "java", "kt", "kts", "scala", "groovy", "go", "rs", "rb",
     "php", "cs", "fs", "vb", "swift", "m", "mm", "c", "h", "cc", "cpp", "hpp", "dart", "lua", "pl", "sh",
@@ -34,8 +36,8 @@ HIGH_RISK = [
     # 패키지 레지스트리 토큰
     r"^\.npmrc$", r"^\.pypirc$",
 ]
-# 'credentials' 토큰(단독 이름, 또는 _ - . 로 구분된 토큰) — 코드·문서 확장자면 통과
-CRED_TOKEN = re.compile(r"(^|[._-])credentials?($|[._-])")
+# 이름 중간에 든 키 이름·credential(deploy_id_rsa, backup-id_ed25519, gcpcredentials.json) — 코드·문서 확장자면 통과
+EMBEDDED = re.compile(r"id_(rsa|dsa|ecdsa|ed25519)|credential")
 
 
 def normalize(path):
@@ -48,11 +50,11 @@ def normalize(path):
 def is_secret(base):
     if not base:
         return False
-    if base.startswith("id_") and base.endswith(".pub"):
+    if base.endswith(".pub") and re.search(r"id_(rsa|dsa|ecdsa|ed25519)", base):
         return False
     if any(re.search(p, base) for p in HIGH_RISK):
         return True
-    if CRED_TOKEN.search(base):
+    if EMBEDDED.search(base):
         ext = base.rsplit(".", 1)[1] if "." in base.lstrip(".") else ""
         return ext not in CODE_DOC_EXT
     return False

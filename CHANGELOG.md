@@ -4,6 +4,8 @@
 
 ## [2.1.0] - 2026-11-27
 
+**[medium] guard_secrets 회귀 수정 — core 0.5.3.** 0.5.2 가 키 이름을 `^id_…`(이름 시작)으로, `credential`을 구분자로 떨어진 토큰으로만 보게 좁히면서 0.4.0 이 막던 `deploy_id_rsa`·`backup-id_ed25519`·`old_id_dsa`·`gcpcredentials.json`·`awscredentials` 쓰기가 통과했다(커밋 보안 리뷰 지적). 키 이름(id_rsa·id_dsa·id_ecdsa·id_ed25519)과 `credential`이 이름 어디에 있어도 막고, 코드·문서 확장자(`CredentialService.java`·`credentials-guide.md`·`valid_ecdsa.py`)와 공개키 `.pub`만 통과시킨다. 3개 도구 × 46개 이름 × 2개 경로 형식 + 잘못된 stdin 5종(281건) 통과, 0.5.2 는 같은 표에서 우회 이름 14개를 놓침.
+
 **ECC 스킬 내재화.** ECC(`affaan-m/ECC@4adeee6`, MIT)의 IT/SW 스킬 179개를 ECC 하네스 없이 동작하도록 고쳐 넣었다. 신규 플러그인 9개(`lang-toolkit`·`web-frontend`·`mobile`·`infra-devops`·`data-db`·`web3`·`ml`·`security`·`media-docs`)는 모두 opt-in이라 allinone에 들어가지 않는다 — `claude plugin install <이름>@act`로 따로 설치한다. 기존 `dev-toolkit`·`agentic`·`sdlc`에도 스킬이 추가돼 allinone 설치 규모가 커진다. 계획·결정·제외 목록은 `docs/ecc-internalization/DECISIONS.md`.
 
 **언어별 리뷰어·빌드 해결 에이전트 23개(ECC 내재화).** 스킬만 있고 에이전트가 없던 언어를 채웠다.
