@@ -20,14 +20,16 @@ For production use, pair with an LLM judge for semantic understanding.
 
 import argparse
 import errno
+import os
 import re
 import sys
 from dataclasses import dataclass, field
 from typing import Optional
 
-try:  # Windows 콘솔(cp949 등)에서 비ASCII 출력으로 죽지 않게
+try:  # keep non-ASCII output from crashing on Windows consoles (cp949 etc.)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
@@ -373,13 +375,20 @@ def _read_file_or_text(path: Optional[str], *, required: bool = False) -> Option
     """Read a file path or return inline text when allowed."""
     if path is None:
         return None
+    if os.path.isdir(path):
+        if required:
+            print(f"Error: output path '{path}' is a directory, not a file", file=sys.stderr)
+            sys.exit(1)
+        return path
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
     except OSError as error:
         windows_inline_task = error.errno == errno.EINVAL and sys.platform == "win32" and not required
         if error.errno not in (errno.ENOENT, errno.ENAMETOOLONG) and not windows_inline_task:
-            raise
+            kind = "output" if required else "task"
+            print(f"Error: cannot read {kind} file '{path}': {error.strerror}", file=sys.stderr)
+            sys.exit(1)
         if required:
             print(f"Error: output file '{path}' not found", file=sys.stderr)
             sys.exit(1)
@@ -390,7 +399,7 @@ def _read_input(args: argparse.Namespace) -> tuple[Optional[str], str]:
     """Read task and output for interactive, file, or pipe mode."""
     if args.interactive:
         task = input("Task description: ").strip()
-        print("Paste agent output (Ctrl+D to finish):")
+        print("Paste agent output (Ctrl+D, or Ctrl+Z then Enter on Windows, to finish):")
         return task, sys.stdin.read()
     if args.output:
         output = _read_file_or_text(args.output, required=True) or ""
@@ -398,7 +407,11 @@ def _read_input(args: argparse.Namespace) -> tuple[Optional[str], str]:
         if task is None and not sys.stdin.isatty():
             task = sys.stdin.read()
         return task, output
-    return _read_file_or_text(args.task), sys.stdin.read()
+    task = _read_file_or_text(args.task)
+    if sys.stdin.isatty():
+        print("Error: pipe agent output on stdin or pass --output FILE", file=sys.stderr)
+        sys.exit(1)
+    return task, sys.stdin.read()
 
 
 def main() -> None:
@@ -411,7 +424,9 @@ def main() -> None:
     args = parser.parse_args()
 
     task, output = _read_input(args)
-    if not output:
+    if task is not None and not task.strip():
+        task = None
+    if not output or not output.strip():
         print("Error: no output to evaluate", file=sys.stderr)
         sys.exit(1)
 

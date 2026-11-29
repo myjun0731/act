@@ -26,9 +26,10 @@ engine in [`orch-pipeline`](../orch-pipeline/SKILL.md).
   before** touching code; if coverage is thin, add characterization tests first.
   Then restructure in small steps, re-running tests after each.
 - **sdlc stages:** `sdlc:analyze` (light) → `sdlc:design` (restructure plan) →
-  `sdlc:test` (`mode:"verify"`, confirm green) → `sdlc:implement` →
-  `sdlc:test` (`mode:"verify"`) → `sdlc:review` → `sdlc:report`. Use `verify` so
-  the test stage only runs and fixes — it writes no new behavior tests.
+  `sdlc:test` (`mode:"verify"`, `maxFixRounds: 0` — run only; stop and report if
+  not green) → `sdlc:implement` → `sdlc:test` (`mode:"verify"`) → `sdlc:review` →
+  `sdlc:report`. Use `verify` so the test stage writes no new behavior tests; the
+  baseline run uses `maxFixRounds: 0` so nothing is changed before the refactor.
 
 ## How It Works
 

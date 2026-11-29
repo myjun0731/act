@@ -32,7 +32,7 @@ Use when:
 | --- | --- |
 | Ambiguous go/no-go decision with real tradeoffs | `council` |
 | You want to hand-pick which agents participate | `team-builder` |
-| Single-role deep-dive (e.g. architecture only) | the `architect` agent (dev-toolkit) |
+| Single-role deep-dive (e.g. architecture only) | (if the dev-toolkit plugin is installed) the `dev-toolkit:architect` agent |
 | Code review | `/code-review`, or the `code-reviewer` agent if the pr-review-toolkit plugin is installed |
 | Structured adversarial challenge | `santa-method` |
 
@@ -197,4 +197,4 @@ Run `dev-team` to shape a proposal, then `council` if a specific decision within
 
 - `council` — adversarial decision-making under ambiguity
 - `team-builder` — pick-your-own agent team when the preset four roles don't fit
-- `architect` (dev-toolkit agent) — deep single-role architecture design
+- (if the dev-toolkit plugin is installed) the `dev-toolkit:architect` agent — deep single-role architecture design

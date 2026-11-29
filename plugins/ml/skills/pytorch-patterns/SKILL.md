@@ -39,7 +39,7 @@ data = data.cuda()
 Set all random seeds for reproducible results.
 
 ```python
-# Good: Full reproducibility setup
+# Good: seed + deterministic setup (DataLoader workers also need a worker_init_fn/generator)
 def set_seed(seed: int = 42) -> None:
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
@@ -47,6 +47,7 @@ def set_seed(seed: int = 42) -> None:
     random.seed(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
+    torch.use_deterministic_algorithms(True)  # also set CUBLAS_WORKSPACE_CONFIG=:4096:8 before CUDA init
 
 # Bad: No seed control
 model = MyModel()  # Different weights every run
@@ -174,7 +175,7 @@ def train_one_epoch(
 
 ```python
 # Good: Proper evaluation
-@torch.no_grad()  # More efficient than wrapping in torch.no_grad() block
+@torch.no_grad()  # same as wrapping the body in a no_grad() block; use torch.inference_mode() for pure inference
 def evaluate(
     model: nn.Module,
     dataloader: DataLoader,

@@ -36,13 +36,14 @@ Build tool and dev server patterns for Vite 8+ projects. Covers configuration, e
 
 ```typescript
 // vite.config.ts
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { '@': new URL('./src', import.meta.url).pathname },
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
 })
 ```
@@ -86,11 +87,11 @@ Most plugin needs are covered by a handful of well-maintained packages. Reach fo
 
 | Plugin | Purpose | When to use |
 |--------|---------|-------------|
-| `@vitejs/plugin-react-swc` | React HMR + Fast Refresh via SWC | Default for React apps (faster than Babel variant) |
-| `@vitejs/plugin-react` | React HMR + Fast Refresh via Babel | Only if you need Babel plugins (emotion, MobX decorators) |
+| `@vitejs/plugin-react` | React HMR + Fast Refresh (Oxc) | Default for React apps; add Babel plugins (e.g. React Compiler) via `@rolldown/plugin-babel` |
+| `@vitejs/plugin-react-swc` | React HMR + Fast Refresh via SWC | Only when you need SWC plugins |
 | `@vitejs/plugin-vue` | Vue 3 SFC support | Vue apps |
 | `vite-plugin-checker` | Runs `tsc` + ESLint in worker thread with HMR overlay | **Any TypeScript app** — Vite does NOT type-check during `vite build` |
-| `vite-tsconfig-paths` | Honors `tsconfig.json` `paths` aliases | Any time you already have aliases in `tsconfig.json` |
+| `resolve.tsconfigPaths: true` (built in, Vite 8; not a plugin) | Honors `tsconfig.json` `paths` aliases | Any time you already have aliases in `tsconfig.json`. Vite 8 warns if `vite-tsconfig-paths` is still in `plugins`; keep that plugin only on Vite 7 or older |
 | `vite-plugin-dts` | Emits `.d.ts` files in library mode | Publishing TypeScript libraries |
 | `vite-plugin-svgr` | Imports SVGs as React components | React apps using SVGs as components |
 | `rollup-plugin-visualizer` | Bundle treemap/sunburst report | Periodic bundle size audits (use `enforce: 'post'`) |
@@ -426,7 +427,7 @@ import.meta.hot.data.count = 0                 // CORRECT
 - **`vite preview` is NOT a production server** — it is a smoke test for the built bundle. Deploy `dist/` to a real static host (NGINX, Cloudflare Pages, Vercel static) or use a multi-stage Dockerfile.
 - **Expecting `vite build` to type-check** — it only transpiles. Type errors silently ship to production. Add `vite-plugin-checker` or run `tsc --noEmit` in CI.
 - **Shipping `@vitejs/plugin-legacy` by default** — it bloats bundles ~40%, breaks source-map bundle analyzers, and is unnecessary for the 95%+ of users on modern browsers. Gate it on real analytics, not assumption.
-- **Hand-rolling 30+ `resolve.alias` entries that duplicate `tsconfig.json` paths** — use `vite-tsconfig-paths` instead. Observed in Excalidraw and PostHog; avoid in new projects.
+- **Hand-rolling 30+ `resolve.alias` entries that duplicate `tsconfig.json` paths** — use `resolve.tsconfigPaths: true` instead (or `vite-tsconfig-paths` before Vite 8). Observed in Excalidraw and PostHog; avoid in new projects.
 - **Leaving stale `node_modules/.vite` after dep changes** — pre-bundle cache causes phantom errors. Clear it when switching branches or after patching deps.
 
 ## Quick Reference
@@ -436,7 +437,7 @@ import.meta.hot.data.count = 0                 // CORRECT
 | `defineConfig` | Always — provides type inference |
 | `loadEnv(mode, root, ['VITE_'])` | Access env vars in config (explicit prefix) |
 | `vite-plugin-checker` | Any TypeScript app (fills the type-check gap) |
-| `vite-tsconfig-paths` | Instead of hand-rolled `resolve.alias` |
+| `resolve.tsconfigPaths: true` (or `vite-tsconfig-paths` before Vite 8) | Instead of hand-rolled `resolve.alias` |
 | `optimizeDeps.include` | CJS deps causing interop issues |
 | `server.proxy` | Route API requests to backend in dev |
 | `server.host: true` | Docker, containers, remote access |
@@ -449,5 +450,5 @@ import.meta.hot.data.count = 0                 // CORRECT
 ## Related Skills
 
 - `frontend-patterns` — React component patterns
-- `docker-patterns` — containerized dev with Vite
+- (if the dev-toolkit plugin is installed) `dev-toolkit:docker-patterns` — containerized dev with Vite
 - `nextjs-turbopack` — alternative bundler for Next.js

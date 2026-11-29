@@ -39,6 +39,7 @@ Connect directly to a live video source:
 rtstream = coll.connect_rtstream(
     url="rtmp://your-stream-server/live/stream-key",
     name="My Live Stream",
+    store=True,  # required for rtstream.export()
 )
 ```
 

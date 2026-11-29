@@ -30,12 +30,19 @@ This skill provides copy-paste-ready Dart/Flutter code patterns organized by con
 8. **Error handling** — global capture, `ErrorWidget.builder`, crashlytics wiring
 9. **Testing** — unit (BLoC test), widget (ProviderScope overrides), fakes over mocks
 
+Snippets omit imports. Material widgets (`MaterialApp`, `Scaffold`, `Theme`, `Icons`) come from
+`import 'package:material_ui/material_ui.dart';` on Flutter 3.50+ (run `flutter pub add material_ui`;
+Cupertino: `package:cupertino_ui/cupertino_ui.dart` after `flutter pub add cupertino_ui`). Flutter 3.50
+deprecated the in-SDK `package:flutter/material.dart` and `package:flutter/cupertino.dart`; Flutter
+below 3.50 still uses them. Migrate with `dart fix --apply --code=migrate_design_widgets`, which
+rewrites the imports but may not add the packages to `pubspec.yaml`.
+
 ## Examples
 
 ```dart
 // Sealed state — prevents impossible states
-sealed class AsyncState<T> {}
-final class Loading<T> extends AsyncState<T> {}
+sealed class AsyncState<T> { const AsyncState(); }
+final class Loading<T> extends AsyncState<T> { const Loading(); }
 final class Success<T> extends AsyncState<T> { final T data; const Success(this.data); }
 final class Failure<T> extends AsyncState<T> { final Object error; const Failure(this.error); }
 
@@ -119,11 +126,11 @@ void initState() {
 ### Sealed Classes for State Hierarchies
 
 ```dart
-sealed class UserState {}
+sealed class UserState { const UserState(); }
 
-final class UserInitial extends UserState {}
+final class UserInitial extends UserState { const UserInitial(); }
 
-final class UserLoading extends UserState {}
+final class UserLoading extends UserState { const UserLoading(); }
 
 final class UserLoaded extends UserState {
   const UserLoaded(this.user);
@@ -525,6 +532,8 @@ void main() {
 
 // Custom ErrorWidget for production
 class App extends StatelessWidget {
+  const App({super.key});
+
   @override
   Widget build(BuildContext context) {
     ErrorWidget.builder = (details) => ProductionErrorWidget(details);

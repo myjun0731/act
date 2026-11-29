@@ -71,8 +71,11 @@ Run these in order:
 # Force refresh dependencies
 ./gradlew build --refresh-dependencies
 
-# Clear project-local Gradle build cache
-./gradlew clean && rm -rf .gradle/build-cache/
+# Rule out stale build outputs / cache entries
+./gradlew clean
+./gradlew build --no-build-cache
+# The local build cache lives in the Gradle User Home (~/.gradle/caches/build-cache-1/)
+# and is shared by all projects: ask the user before deleting it
 
 # Check Gradle version compatibility
 ./gradlew --version

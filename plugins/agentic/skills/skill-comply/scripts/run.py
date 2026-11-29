@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ import yaml
 
 from scripts.grader import grade
 from scripts.report import generate_report
-from scripts.runner import run_scenario
+from scripts.runner import _redact_home_path, run_scenario
 from scripts.scenario_generator import generate_scenarios
 from scripts.spec_generator import generate_spec
 
@@ -88,9 +89,6 @@ def main() -> None:
         logger.error("Error: Skill file not found: %s", args.skill)
         sys.exit(1)
 
-    results_dir = Path(__file__).parent.parent / "results"
-    results_dir.mkdir(exist_ok=True)
-
     # Step 1: Generate compliance spec
     logger.info("[1/4] Generating compliance spec from %s...", args.skill.name)
     spec = generate_spec(args.skill, model=args.gen_model)
@@ -104,7 +102,12 @@ def main() -> None:
         ]
     })
     logger.info("[2/4] Generating scenarios (3 prompt strictness levels)...")
-    scenarios = generate_scenarios(args.skill, spec_yaml, model=args.gen_model)
+    try:
+        scenarios = generate_scenarios(args.skill, spec_yaml, model=args.gen_model)
+    except (ValueError, yaml.YAMLError) as exc:
+        logger.error("Error: scenario generation returned unusable YAML: %s",
+                     _redact_home_path(str(exc))[:500])
+        sys.exit(1)
     logger.info("       %d scenarios generated", len(scenarios))
 
     for s in scenarios:
@@ -122,16 +125,30 @@ def main() -> None:
     logger.info("[3/4] Executing scenarios (model=%s)...", args.model)
     graded_results: list[tuple[str, Any, list[Any]]] = []
     timed_out_levels: tuple[str, ...] = ()
+    failed_levels: tuple[str, ...] = ()
 
     for scenario in scenarios:
         logger.info("       Running %s...", scenario.level_name)
-        run = run_scenario(
-            scenario,
-            model=args.model,
-            max_turns=args.max_turns,
-            timeout=args.timeout,
-            fixtures_dir=args.fixtures,
-        )
+        # One failed scenario (sandbox setup, the scenario agent, or the classifier
+        # timing out / failing / returning unparseable output) must not discard the
+        # scenarios that already ran: record it and still write the report.
+        # ClassifierParseError is a RuntimeError.
+        try:
+            run = run_scenario(
+                scenario,
+                model=args.model,
+                max_turns=args.max_turns,
+                timeout=args.timeout,
+                fixtures_dir=args.fixtures,
+            )
+            result = grade(spec, list(run.observations))
+        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
+            detail = _redact_home_path(f"{type(exc).__name__}: {exc}")[:300]
+            failed_levels += (f"{scenario.level_name} ({detail})",)
+            logger.error(
+                "       %s failed and is not graded: %s", scenario.level_name, detail,
+            )
+            continue
         if run.timed_out:
             timed_out_levels += (scenario.level_name,)
             logger.warning(
@@ -139,13 +156,12 @@ def main() -> None:
                 "so compliance may be understated.",
                 scenario.level_name, args.timeout,
             )
-        result = grade(spec, list(run.observations))
         graded_results.append((scenario.level_name, result, list(run.observations)))
         logger.info("       %s: %.0f%%", scenario.level_name, result.compliance_rate * 100)
 
     # Step 4: Generate report
     skill_name = args.skill.parent.name if args.skill.stem == "SKILL" else args.skill.stem
-    output_path = args.output or results_dir / f"{skill_name}.md"
+    output_path = args.output or (Path(__file__).parent.parent / "results" / f"{skill_name}.md")
     logger.info("[4/4] Generating report...")
 
     report = generate_report(args.skill, spec, graded_results, scenarios=scenarios)
@@ -158,6 +174,12 @@ def main() -> None:
             f"> Incomplete execution: {len(timed_out_levels)} scenario(s) timed out. "
             "Their partial traces were graded; the reported compliance is not a completed run.",
         ]
+    if failed_levels:
+        conditions += [
+            f"> Incomplete execution: {len(failed_levels)} of {len(scenarios)} scenario(s) "
+            "could not be run or classified and are not graded: "
+            + "; ".join(failed_levels).replace("\n", " "),
+        ]
     report = report.replace("\n\n", "\n\n" + "\n".join(conditions) + "\n\n", 1)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(report, encoding="utf-8")
@@ -165,17 +187,27 @@ def main() -> None:
 
     # Summary
     if not graded_results:
-        logger.warning("No scenarios were executed.")
-        return
+        logger.error("No scenario was graded.")
+        sys.exit(1)
     overall = sum(r.compliance_rate for _, r, _obs in graded_results) / len(graded_results)
     logger.info("\n%s", "=" * 50)
-    label = "Partial-trace Compliance (incomplete)" if timed_out_levels else "Overall Compliance"
+    if failed_levels:
+        label = (
+            f"Compliance over {len(graded_results)} of {len(scenarios)} "
+            "graded scenario(s) (incomplete)"
+        )
+    elif timed_out_levels:
+        label = "Partial-trace Compliance (incomplete)"
+    else:
+        label = "Overall Compliance"
     logger.info("%s: %.0f%%", label, overall * 100)
     if overall < spec.threshold_promote_to_hook:
         logger.info(
             "Recommendation: Some steps have low compliance. "
             "Consider promoting them to hooks. See the report for details."
         )
+    if failed_levels:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -78,7 +78,8 @@ public class OrderProcessingService {
 public class ProcessingService {
 
     public void processDocument(Document doc) {
-        LogContext logContext = CustomLog.getCurrentContext();
+        LogContext current = CustomLog.getCurrentContext();
+        LogContext logContext = current != null ? current : new LogContext();   // no ambient context outside a scope
         try (SafeAutoCloseable ignored = CustomLog.startScope(logContext)) {
             // Add context to all log statements
             logContext.put("documentId", doc.getId().toString());
@@ -180,6 +181,10 @@ public class BusinessRulesPublisher {
             payload
         );
     }
+
+    public void publishAsync(BusinessRulesPayload payload) {
+        producerTemplate.asyncSendBody("direct:business-rules-publisher", payload);
+    }
 }
 ```
 
@@ -248,7 +253,9 @@ public class DocumentProcessingRoute extends RouteBuilder {
             .end();
 
         from("direct:validation-error-handler")
-            .bean(EventService.class, "createErrorEvent")
+            // bind all three parameters; a bare "createErrorEvent" passes nulls for eventType/errorMessage
+            .bean(EventService.class,
+                "createErrorEvent(${body}, 'VALIDATION_ERROR', ${exception.message})")
             .log("Validation error handled");
     }
 }
@@ -278,7 +285,9 @@ public class FileMonitoringRoute extends RouteBuilder {
             .to("direct:process-file");
 
         from("direct:process-file")
-            .bean(OrderProcessingService.class, "processFile")
+            // OrderFileImporter: a bean that parses the file body and calls
+            // OrderProcessingService.process(...) for each order in it
+            .bean(OrderFileImporter.class, "importFile")
             .log("File processing completed");
     }
 }
@@ -360,7 +369,9 @@ public class DocumentRepository implements PanacheRepository<Document> {
   }
 
   public long countByStatusAndDate(DocumentStatus status, LocalDate date) {
-    return count("status = ?1 and createdAt >= ?2", status, date.atStartOfDay());
+    // createdAt is an Instant (see DocumentService.create), so bind an Instant, not a LocalDateTime
+    Instant startOfDay = date.atStartOfDay(ZoneOffset.UTC).toInstant(); // java.time.ZoneOffset
+    return count("status = ?1 and createdAt >= ?2", status, startOfDay);
   }
 }
 ```
@@ -525,8 +536,8 @@ public class DocumentCacheService {
       username: dev_user
       password: ${DB_PASSWORD}
     hibernate-orm:
-      database:
-        generation: drop-and-create
+      schema-management:
+        strategy: drop-and-create
 
   rabbitmq:
     host: localhost
@@ -540,8 +551,23 @@ public class DocumentCacheService {
       jdbc:
         url: jdbc:h2:mem:test
     hibernate-orm:
-      database:
-        generation: drop-and-create
+      schema-management:
+        strategy: drop-and-create
+
+  # Every @ConfigProperty without a defaultValue needs a value in %test (or at top level),
+  # otherwise @QuarkusTest fails at startup. BusinessRulesRoute injects these:
+  rabbitmq:
+    host: localhost
+    port: 5672
+
+  # FileMonitoringRoute: keep test files under target/ (move/moveFailed are relative to the input directory)
+  file:
+    input:
+      directory: target/test-files/in
+    processed:
+      directory: ../processed
+    error:
+      directory: ../error
 
 "%prod":
   quarkus:
@@ -551,14 +577,26 @@ public class DocumentCacheService {
       username: ${DB_USER}
       password: ${DB_PASSWORD}
     hibernate-orm:
-      database:
-        generation: validate
+      schema-management:
+        strategy: validate
 
   rabbitmq:
     host: ${RABBITMQ_HOST}
     port: ${RABBITMQ_PORT}
     username: ${RABBITMQ_USER}
     password: ${RABBITMQ_PASSWORD}
+
+# All profiles: FileMonitoringRoute directories and the FileStorageService bucket
+file:
+  input:
+    directory: /data/in
+  processed:
+    directory: /data/processed
+  error:
+    directory: /data/error
+
+storage:
+  bucket-name: ${STORAGE_BUCKET:documents}
 
 # Camel configuration
 camel:
@@ -660,6 +698,17 @@ public class CamelHealthCheck implements HealthCheck {
         <groupId>org.apache.camel.quarkus</groupId>
         <artifactId>camel-quarkus-bean</artifactId>
     </dependency>
+    <dependency>
+        <groupId>org.apache.camel.quarkus</groupId>
+        <artifactId>camel-quarkus-jackson</artifactId> <!-- .marshal().json(JsonLibrary.Jackson) -->
+    </dependency>
+    <dependency>
+        <groupId>org.apache.camel.quarkus</groupId>
+        <artifactId>camel-quarkus-file</artifactId> <!-- from("file:...") -->
+    </dependency>
+    <!-- The REST, Panache, validation, health and cache sections also need quarkus-rest-jackson,
+         quarkus-hibernate-orm-panache plus a JDBC driver, quarkus-hibernate-validator,
+         quarkus-smallrye-health and quarkus-cache -->
 
     <!-- Lombok -->
     <dependency>

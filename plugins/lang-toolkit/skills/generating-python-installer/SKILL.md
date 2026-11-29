@@ -1,6 +1,6 @@
 ---
 name: generating-python-installer
-description: "Commercial-grade Python installer expert for Windows: Nuitka extreme compilation, dist slimming, DLL footprint analysis, and Inno Setup packaging to ship the smallest, fastest installers. Use when a Python app must ship as a minimal, fast-starting Windows installer; not for basic script-to-exe conversion. 中文触发：Nuitka 极限优化、Python 商业打包、极限编译 Python、dist 瘦身、DLL 分析、最小安装包、最快启动、商业级打包风格"
+description: "Commercial-grade Python installer expert for Windows: Nuitka extreme compilation, dist slimming, DLL footprint analysis, and Inno Setup packaging to ship the smallest, fastest installers. Use when a Python app must ship as a minimal, fast-starting Windows installer; not for basic script-to-exe conversion. Triggers: Nuitka extreme optimization, commercial Python packaging, extreme Python compilation, dist slimming, DLL analysis, smallest installer, fastest startup, commercial-grade packaging style"
 metadata:
   origin: community
 ---
@@ -30,147 +30,147 @@ This skill targets advanced size/startup optimization — not basic one-file "sc
 
 ## Examples
 
-- "用 Nuitka 把这个 PySide2 项目打成最小体积的商业安装包" → run the full workflow: recommend 32-bit, exclude WebEngine/3D/Charts, slim `dist`, package with Inno Setup.
-- "我的 exe 有 400 MB，怎么瘦身到一半" → analyze DLLs, switch to `opencv-python-headless`, drop `opengl32sw`, apply `dist` slimming.
-- "安装后在纯净系统打不开" → ensure the matching-arch VC++ redistributable is bundled in the Inno Setup script.
+- "Use Nuitka to turn this PySide2 project into the smallest possible commercial installer" → run the full workflow: recommend 32-bit, exclude WebEngine/3D/Charts, slim `dist`, package with Inno Setup.
+- "My exe is 400 MB, how do I slim it down by half?" → analyze DLLs, switch to `opencv-python-headless`, drop `opengl32sw`, apply `dist` slimming.
+- "After installing, it won't open on a clean system" → ensure the matching-arch VC++ redistributable is bundled in the Inno Setup script.
 
 ---
 
-## 核心理念
+## Core Philosophy
 
-坚持 **"Nuitka 文件夹模式(dist) + Inno Setup 封装"** 方案。拒绝单文件版，拒绝黑窗。
+Stick with the **"Nuitka folder mode (dist) + Inno Setup packaging"** approach. No single-file builds, no console window.
 
 ---
 
-## 实战参考案例（生产级 PySide2 桌面应用，323 MB，含 OpenCV / Playwright）
+## Real-World Reference Case (production PySide2 desktop app, 323 MB, includes OpenCV / Playwright)
 
-### 项目概况
-- **总体积**: 323 MB
-- **打包工具**: PyInstaller 4.7 (32位)
-- **主要依赖**: PySide2 (22.52 MB), OpenCV (62.38 MB), Playwright (76.74 MB)
-- **Python 版本**: Python 3.8 (32位)
-- **DLL 数量**: 71 个，总计 93.23 MB
+### Project Overview
+- **Total size**: 323 MB
+- **Packaging tool**: PyInstaller 4.7 (32-bit)
+- **Main dependencies**: PySide2 (22.52 MB), OpenCV (62.38 MB), Playwright (76.74 MB)
+- **Python version**: Python 3.8 (32-bit)
+- **DLL count**: 71, totaling 93.23 MB
 
-### 关键优化策略
-1. PASS: **使用 32 位 Python** → 体积减少 20-30%
-2. PASS: **base_library.zip 压缩标准库** → 0.74 MB
-3. PASS: **精简模块排除** → 无 pytest/unittest/setuptools
-4. PASS: **精简 Qt 插件** → 只保留必要插件
+### Key Optimization Strategies
+1. PASS: **Use 32-bit Python** → 20-30% smaller
+2. PASS: **Standard library compressed into base_library.zip** → 0.74 MB
+3. PASS: **Lean module exclusion** → no pytest/unittest/setuptools
+4. PASS: **Lean Qt plugins** → keep only the necessary plugins
 
-### 体积分布
+### Size Breakdown
 
-| 组件 | 体积 | 占比 | 优化建议 |
+| Component | Size | Share | Optimization suggestion |
 |------|------|------|---------|
-| playwright | 76.74 MB | 23.8% | 非必要可移除 |
-| OpenCV | 62.38 MB | 19.3% | 用 opencv-python-headless |
-| PySide2 | 22.52 MB | 7.0% | 排除 WebEngine/3D/Charts |
-| 其他依赖 | 161.36 MB | 49.9% | - |
+| playwright | 76.74 MB | 23.8% | Remove if not needed |
+| OpenCV | 62.38 MB | 19.3% | Use opencv-python-headless |
+| PySide2 | 22.52 MB | 7.0% | Exclude WebEngine/3D/Charts |
+| Other dependencies | 161.36 MB | 49.9% | - |
 
-### 预期效果对比
+### Expected Results Comparison
 
-| 项目类型 | Nuitka 原始 | 优化后 | 参考项目实测 |
+| Project type | Raw Nuitka | Optimized | Reference project (measured) |
 |---------|------------|--------|----------------|
-| Tkinter + 标准库 | 150-250 MB | **80-120 MB** | - |
-| PyQt/PySide | 200-400 MB | **120-250 MB** | 323 MB (含 OpenCV 等) |
-| 含 numpy/pandas | 300-600 MB | **180-350 MB** | - |
+| Tkinter + standard library | 150-250 MB | **80-120 MB** | - |
+| PyQt/PySide | 200-400 MB | **120-250 MB** | 323 MB (includes OpenCV etc.) |
+| With numpy/pandas | 300-600 MB | **180-350 MB** | - |
 
 ---
 
-## 核心工作流 (Workflow) - WARNING: 严格执行
+## Core Workflow - WARNING: Follow Strictly
 
-当用户请求打包时，按照以下步骤操作：
+When the user requests packaging, follow these steps:
 
-**步骤 1：强制参数确认（FAIL: 禁止使用默认值）**
+**Step 1: Mandatory parameter confirmation (FAIL: no default values allowed)**
 
-> **WARNING: 重要规则：以下所有参数必须逐一向用户确认，禁止自动填充或使用默认值！**
+> **WARNING: Important rule: every parameter below must be confirmed with the user one by one. Never auto-fill or use default values!**
 
-必须向用户询问并确认以下信息（*等待用户明确回复后才能继续*）：
+You must ask the user for and confirm the following information (*wait for an explicit reply from the user before continuing*):
 
-| 参数 | 说明 | 示例 |
+| Parameter | Description | Example |
 |------|------|------|
-| **软件名称** (App Name) | 软件显示名称 | `红墨批注` |
-| **版本号** (Version) | 语义化版本号 | `1.0.0` |
-| **发布者/公司名** (Publisher) | 控制面板显示的发布者 | `YourCompany` |
-| **主程序** (Exe Name) | 主可执行文件名 | `RedInk.exe` |
-| **源路径** (Source Dir) | Nuitka dist 文件夹绝对路径 | `D:\project\dist` |
-| **输出路径** (Output Dir) | 安装包生成位置 | `D:\project\output` |
-| **图标路径** (Icon Path) | .ico 文件绝对路径（可选但推荐） | `D:\project\icon.ico` |
-| **官网地址** (URL) | 可选，用于控制面板链接 | `https://example.com` |
+| **App Name** | Display name of the software | `RedInk Annotator` |
+| **Version** | Semantic version number | `1.0.0` |
+| **Publisher** (publisher/company name) | Publisher shown in Control Panel | `YourCompany` |
+| **Exe Name** (main program) | Main executable file name | `RedInk.exe` |
+| **Source Dir** | Absolute path of the Nuitka output folder `dist\<main module>.dist` (the folder that contains the exe) | `D:\project\dist\RedInk.dist` |
+| **Output Dir** | Where the installer is generated | `D:\project\output` |
+| **Icon Path** | Absolute path of the .ico file (optional but recommended) | `D:\project\icon.ico` |
+| **URL** (website) | Optional, used for the Control Panel link | `https://example.com` |
 
-**询问模板：**
-> "请提供以下打包参数，我需要您逐一确认：
-> 1. 软件名称：
-> 2. 版本号：
-> 3. 发布者/公司名：
-> 4. 主程序文件名（如 xxx.exe）：
-> 5. 源路径（Nuitka dist 文件夹）：
-> 6. 输出路径（安装包保存位置）：
-> 7. 图标路径（.ico 文件，可留空）：
-> 8. 官网地址（可留空）：
+**Question template:**
+> "Please provide the following packaging parameters; I need you to confirm each one:
+> 1. App name:
+> 2. Version:
+> 3. Publisher/company name:
+> 4. Main program file name (e.g. xxx.exe):
+> 5. Source path (the Nuitka `<main module>.dist` folder that contains the exe):
+> 6. Output path (where to save the installer):
+> 7. Icon path (.ico file, may be left blank):
+> 8. Website URL (may be left blank):
 >
-> 请逐一填写，或回复"跳过"表示使用空值。"
+> Please fill these in one by one, or reply "skip" to use an empty value."
 
-**步骤 2：源文件质量与编译检查（关键）**
-在生成代码之前，必须向用户发出以下**关键确认**（因为 Inno Setup 只是打包工具，无法改变程序本身的运行属性）：
+**Step 2: Source file quality and compilation check (critical)**
+Before generating any code, you must send the user the following **critical confirmation** (because Inno Setup is only a packaging tool and cannot change the runtime properties of the program itself):
 
-> "WARNING: **编译参数检查**：
-> 1. **去黑窗**：请确认您的 dist 文件夹是使用 `nuitka --windows-console-mode=disable` 编译的。（否则安装后依然会有黑框）
-> 2. **高性能**：请确认是否使用了 `--lto=yes`。（否则启动速度可能不理想）
-> 3. **运行库**：请确保 dist 文件夹内已包含必要的 VC++ 运行库，防止在纯净系统上无法运行。
+> "WARNING: **Compilation parameter check**:
+> 1. **No console window**: please confirm your dist folder was compiled with `nuitka --windows-console-mode=disable`. (Otherwise a console window will still appear after installation.)
+> 2. **High performance**: please confirm whether `--lto=yes` was used. (Otherwise startup speed may be less than ideal.)
+> 3. **Runtime libraries**: please make sure the dist folder already contains the required VC++ runtime libraries, so the program does not fail to run on a clean system.
 >
-> **确认源文件已准备好请回复"确认"，否则请先重新编译。**"
+> **If the source files are ready, reply "confirm"; otherwise please recompile first.**"
 
-**步骤 3：生成代码**
-用户确认后，输出包含 **完整元数据** 和 **卸载图标修复** 的代码。
+**Step 3: Generate the code**
+After the user confirms, output code that includes **full metadata** and the **uninstall icon fix**.
 
 ---
 
-## Nuitka 极限优化编译（基于 参考项目经验）
+## Nuitka Extreme Optimization Compilation (based on the reference project's experience)
 
-### 一、32 位 vs 64 位选择策略
+### 1. 32-bit vs 64-bit Selection Strategy
 
-**参考项目使用 32 位 Python 的原因**：
+**Why the reference project uses 32-bit Python**:
 
-| 组件 | 64位体积 | 32位体积 | 节省 |
+| Component | 64-bit size | 32-bit size | Savings |
 |------|---------|---------|------|
 | python3x.dll | ~4.5 MB | ~3.8 MB | 15% |
 | Qt5Core.dll | ~8 MB | ~5 MB | 37% |
 | numpy | ~30 MB | ~20 MB | 33% |
-| **总体** | 基准 | **-20~30%** | - |
+| **Overall** | Baseline | **-20~30%** | - |
 
-**推荐使用 32 位条件**：
-- PASS: 程序内存占用 < 2GB
-- PASS: 不处理超大文件（< 2GB）
-- PASS: 目标用户是普通办公电脑
+**Conditions for recommending 32-bit**:
+- PASS: Program memory usage < 2GB
+- PASS: Does not process very large files (< 2GB)
+- PASS: Target users are on ordinary office PCs
 
-**32 位编译方法**：
+**How to compile 32-bit**:
 ```bash
-# 1. 安装 32 位 Python（和 64 位可以共存）
-# 下载地址：https://www.python.org/downloads/windows/
+# 1. Install 32-bit Python (it can coexist with 64-bit)
+# Download: https://www.python.org/downloads/windows/
 
-# 注意：PySide2 只支持 Python <3.11（PyPI requires-python <3.11），PyQt5/PySide2 项目请用 3.10 32 位；
-#      PySide6/Qt6 没有 32 位 Windows 构建，Qt6 项目只能用 64 位。
-# 2. 用 32 位 Python 安装依赖
+# Note: PySide2 only supports Python <3.11 (PyPI requires-python <3.11); use 32-bit 3.10 for PyQt5/PySide2 projects;
+#      PySide6/Qt6 has no 32-bit Windows build, so Qt6 projects must use 64-bit.
+# 2. Install dependencies with 32-bit Python
 py -3.10-32 -m pip install -r requirements.txt
 
-# 3. 用 32 位 Python 编译
-py -3.10-32 -m nuitka --standalone ...你的参数
+# 3. Compile with 32-bit Python
+py -3.10-32 -m nuitka --standalone ...your-options
 ```
 
-### 二、模块排除清单（参考项目验证过的）
+### 2. Module Exclusion List (verified by the reference project)
 
-**安全排除列表**（运行时不需要）：
+**Safe exclusion list** (not needed at runtime):
 ```
 unittest,test,pytest,_pytest,doctest,pdb,pdbpp,
 setuptools,pip,distutils,pkg_resources,
 email.mime,http.server,xmlrpc,pydoc
 ```
 
-**预期效果**：节省 **30-50 MB**
+**Expected effect**: saves **30-50 MB**
 
-### 三、GUI 框架专用优化
+### 3. GUI Framework-Specific Optimization
 
-#### Tkinter 极限优化（推荐，最轻量）
+#### Tkinter Extreme Optimization (recommended, lightest)
 ```bash
 nuitka --standalone --windows-console-mode=disable ^
     --lto=yes ^
@@ -189,9 +189,9 @@ nuitka --standalone --windows-console-mode=disable ^
     main.py
 ```
 
-**预期体积**：80-120 MB（优化后）
+**Expected size**: 80-120 MB (after optimization)
 
-#### PyQt5 / PySide2 优化
+#### PyQt5 Optimization
 ```bash
 nuitka --standalone --windows-console-mode=disable ^
     --lto=yes ^
@@ -212,11 +212,33 @@ nuitka --standalone --windows-console-mode=disable ^
     main.py
 ```
 
-**预期体积**：120-250 MB（优化后）
+**Expected size**: 120-250 MB (after optimization)
 
-### 四、一键编译脚本模板
+#### PySide2 Optimization
+PySide2 needs the `pyside2` plugin and must exclude `PySide2.*` modules (the `pyqt5` plugin and `PyQt5.*` exclusions have no effect on PySide2):
+```bash
+nuitka --standalone --windows-console-mode=disable ^
+    --lto=yes ^
+    --jobs=8 ^
+    --enable-plugin=pyside2 ^
+    --enable-plugin=anti-bloat ^
+    --noinclude-pytest-mode=nofollow ^
+    --noinclude-setuptools-mode=nofollow ^
+    --nofollow-import-to=unittest,test,pytest,_pytest,doctest,pdb ^
+    --nofollow-import-to=setuptools,pip,distutils,pkg_resources ^
+    --nofollow-import-to=PySide2.QtWebEngine,PySide2.QtWebEngineWidgets ^
+    --nofollow-import-to=PySide2.Qt3DCore,PySide2.QtCharts ^
+    --python-flag=no_docstrings ^
+    --include-qt-plugins=sensible,styles,platforms ^
+    --output-dir=dist ^
+    --windows-icon-from-ico=icon.ico ^
+    --remove-output ^
+    main.py
+```
 
-**保存为 `build_optimized.bat`（项目根目录）**：
+### 4. One-Click Build Script Template
+
+**Save as `build_optimized.bat` (project root)**:
 
 ```batch
 @echo off
@@ -224,39 +246,43 @@ chcp 65001 >nul
 setlocal enabledelayedexpansion
 
 echo ========================================
-echo Nuitka 极限优化编译（参考 参考项目）
+echo Nuitka extreme optimization build (based on the reference project)
 echo ========================================
 
-REM === 配置区域（请修改为你的实际值） ===
-set APP_NAME=你的软件名
+REM === Configuration (change to your actual values) ===
+set APP_NAME=YourAppName
 set MAIN_FILE=main.py
 set ICON_FILE=icon.ico
-REM Nuitka 按主模块名命名输出目录：main.py -> dist\main.dist
+REM 32-bit Python, as recommended above (matches the bundled vc_redist.x86.exe); install Nuitka into it with py -3.10-32 -m pip install nuitka.
+REM For a 64-bit build set PYTHON=py -3.xx-64 and switch the installer to vc_redist.x64.exe.
+set PYTHON=py -3.10-32
+REM Nuitka names the output directory after the main module: main.py -> dist\main.dist
 for %%F in (%MAIN_FILE%) do set DIST_DIR=dist\%%~nF.dist
 
-REM === 自动检测 CPU 核心数 ===
-REM 用 Windows 自带环境变量（wmic 在 Win11 22H2+ 已移除，探不到会让 --jobs=0 单线程编译）
+REM === Auto-detect CPU core count ===
+REM Use the built-in Windows environment variable (wmic is deprecated and disabled by default on newer Windows 11 builds; if detection fails, --jobs=0 makes the build single-threaded)
 set CPU_CORES=%NUMBER_OF_PROCESSORS%
 if not defined CPU_CORES set CPU_CORES=4
 set /a BUILD_JOBS=%CPU_CORES%
 
-REM === 参考项目的模块排除清单 ===
+REM === The reference project's module exclusion list ===
 set EXCLUDE_MODULES=unittest,test,pytest,_pytest,doctest,pdb,pdbpp
 set EXCLUDE_MODULES=%EXCLUDE_MODULES%,setuptools,pip,distutils,pkg_resources
 set EXCLUDE_MODULES=%EXCLUDE_MODULES%,email.mime,http.server,xmlrpc,pydoc
 
 echo.
-echo [1/4] 清理旧编译...
+echo [1/4] Cleaning previous build...
 if exist dist rd /s /q dist
 if exist build rd /s /q build
 
 echo.
-echo [2/4] Nuitka 编译中（应用 参考项目优化策略）...
-echo - CPU 核心: %CPU_CORES% (使用 %BUILD_JOBS% 线程)
-echo - 模块排除: %EXCLUDE_MODULES%
+echo [2/4] Compiling with Nuitka (applying the reference project's optimization strategy)...
+echo - CPU cores: %CPU_CORES% (using %BUILD_JOBS% threads)
+echo - Excluded modules: %EXCLUDE_MODULES%
 echo.
 
-nuitka --standalone ^
+REM Run Nuitka through the chosen Python (a bare nuitka uses whichever Python is first on PATH, usually 64-bit)
+call %PYTHON% -m nuitka --standalone ^
     --windows-console-mode=disable ^
     --lto=yes ^
     --jobs=%BUILD_JOBS% ^
@@ -273,80 +299,80 @@ nuitka --standalone ^
 
 if %errorlevel% neq 0 (
     echo.
-    echo [错误] 编译失败！
+    echo [ERROR] Build failed!
     pause
     exit /b 1
 )
 
 echo.
-echo [3/4] 统计编译结果...
+echo [3/4] Measuring build output...
 for /f %%a in ('powershell -NoProfile -Command "(Get-ChildItem -LiteralPath '%DIST_DIR%' -Recurse -File | Measure-Object -Property Length -Sum).Sum"') do set TOTAL_SIZE=%%a
 set TOTAL_SIZE=%TOTAL_SIZE:,=%
 set /a SIZE_MB=%TOTAL_SIZE% / 1048576
-echo - 编译后体积: %SIZE_MB% MB
+echo - Size after build: %SIZE_MB% MB
 
 echo.
-echo [4/4] 执行瘦身清理（参考 参考项目策略）...
+echo [4/4] Running slimming cleanup (reference project strategy)...
 powershell -ExecutionPolicy Bypass -File slim_dist.ps1 -DistPath "%DIST_DIR%"
 
 echo.
 echo ========================================
-echo 编译完成！
+echo Build complete!
 echo ========================================
 pause
 ```
 
-### 五、dist 瘦身脚本（参考项目级别清理）
+### 5. dist Slimming Script (reference-project-level cleanup)
 
-**保存为 `slim_dist.ps1`（和 build_optimized.bat 同目录）**：
+**Save as `slim_dist.ps1` (same directory as build_optimized.bat)**:
 
 ```powershell
 param(
     [string]$DistPath
 )
 
-$ErrorActionPreference = "Continue"  # 不静默吞错：删除失败会显示出来，避免假成功
+$ErrorActionPreference = "Continue"  # Do not swallow errors silently: failed deletions are shown, avoiding false success
 
 Write-Host "`n========================================" -ForegroundColor Cyan
-Write-Host "dist 瘦身清理（参考 参考项目策略）" -ForegroundColor Cyan
+Write-Host "dist slimming cleanup (reference project strategy)" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 
 if (-not (Test-Path $DistPath)) {
-    Write-Host "[错误] 找不到目录: $DistPath" -ForegroundColor Red
+    Write-Host "[ERROR] Directory not found: $DistPath" -ForegroundColor Red
     exit 1
 }
 
-# 统计初始体积
+# Measure initial size
 $InitialSize = (Get-ChildItem -Path $DistPath -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
-Write-Host "`n初始体积: $([math]::Round($InitialSize, 2)) MB" -ForegroundColor Yellow
+Write-Host "`nInitial size: $([math]::Round($InitialSize, 2)) MB" -ForegroundColor Yellow
 
-# 参考项目特征：没有 .pdb, .pyi, __pycache__, test 等
-Write-Host "`n[应用 参考项目的清理策略...]" -ForegroundColor Green
+# Reference project characteristics: no .pdb, .pyi, __pycache__, test, etc.
+Write-Host "`n[Applying the reference project's cleanup strategy...]" -ForegroundColor Green
 
-# 1. 删除调试符号
-Write-Host "`n[1/7] 删除 .pdb 调试符号..." -ForegroundColor Green
+# 1. Remove debug symbols
+Write-Host "`n[1/7] Removing .pdb debug symbols..." -ForegroundColor Green
 $pdbFiles = Get-ChildItem -Path $DistPath -Recurse -Include *.pdb -File
 $pdbSize = ($pdbFiles | Measure-Object -Property Length -Sum).Sum / 1MB
 if ($pdbFiles.Count -gt 0) {
     $pdbFiles | Remove-Item -Force
-    Write-Host "  删除 $($pdbFiles.Count) 个文件，节省 $([math]::Round($pdbSize, 2)) MB"
+    Write-Host "  Removed $($pdbFiles.Count) files, saved $([math]::Round($pdbSize, 2)) MB"
 } else {
-    Write-Host "  未发现 .pdb 文件（已优化）" -ForegroundColor Gray
+    Write-Host "  No .pdb files found (already optimized)" -ForegroundColor Gray
 }
 
-# 2. 删除类型提示
-Write-Host "`n[2/7] 删除 .pyi 类型提示..." -ForegroundColor Green
+# 2. Remove type hints
+Write-Host "`n[2/7] Removing .pyi type hints..." -ForegroundColor Green
 $pyiFiles = Get-ChildItem -Path $DistPath -Recurse -Include *.pyi -File
 $pyiSize = ($pyiFiles | Measure-Object -Property Length -Sum).Sum / 1MB
 if ($pyiFiles.Count -gt 0) {
     $pyiFiles | Remove-Item -Force
-    Write-Host "  删除 $($pyiFiles.Count) 个文件，节省 $([math]::Round($pyiSize, 2)) MB"
+    Write-Host "  Removed $($pyiFiles.Count) files, saved $([math]::Round($pyiSize, 2)) MB"
 } else {
-    Write-Host "  未发现 .pyi 文件（已优化）" -ForegroundColor Gray
+    Write-Host "  No .pyi files found (already optimized)" -ForegroundColor Gray
 }
 
-# 3. 删除 __pycache__
-Write-Host "`n[3/7] 删除 __pycache__ 缓存..." -ForegroundColor Green
+# 3. Remove __pycache__
+Write-Host "`n[3/7] Removing __pycache__ caches..." -ForegroundColor Green
 $pycacheDirs = Get-ChildItem -Path $DistPath -Recurse -Directory -Filter "__pycache__"
 $pycacheSize = 0
 foreach ($dir in $pycacheDirs) {
@@ -355,13 +381,13 @@ foreach ($dir in $pycacheDirs) {
     Remove-Item -Path $dir.FullName -Recurse -Force
 }
 if ($pycacheDirs.Count -gt 0) {
-    Write-Host "  删除 $($pycacheDirs.Count) 个目录，节省 $([math]::Round($pycacheSize / 1MB, 2)) MB"
+    Write-Host "  Removed $($pycacheDirs.Count) directories, saved $([math]::Round($pycacheSize / 1MB, 2)) MB"
 } else {
-    Write-Host "  未发现 __pycache__（已优化）" -ForegroundColor Gray
+    Write-Host "  No __pycache__ found (already optimized)" -ForegroundColor Gray
 }
 
-# 4. 删除测试目录
-Write-Host "`n[4/7] 删除 test/tests 测试目录..." -ForegroundColor Green
+# 4. Remove test directories
+Write-Host "`n[4/7] Removing test/tests directories..." -ForegroundColor Green
 $testDirs = Get-ChildItem -Path $DistPath -Recurse -Directory | Where-Object { $_.Name -match '^tests?$' }
 $testSize = 0
 foreach ($dir in $testDirs) {
@@ -370,13 +396,13 @@ foreach ($dir in $testDirs) {
     Remove-Item -Path $dir.FullName -Recurse -Force
 }
 if ($testDirs.Count -gt 0) {
-    Write-Host "  删除 $($testDirs.Count) 个目录，节省 $([math]::Round($testSize / 1MB, 2)) MB"
+    Write-Host "  Removed $($testDirs.Count) directories, saved $([math]::Round($testSize / 1MB, 2)) MB"
 } else {
-    Write-Host "  未发现测试目录（已优化）" -ForegroundColor Gray
+    Write-Host "  No test directories found (already optimized)" -ForegroundColor Gray
 }
 
-# 5. 删除文档和示例
-Write-Host "`n[5/7] 删除 docs/examples 文档目录..." -ForegroundColor Green
+# 5. Remove docs and examples
+Write-Host "`n[5/7] Removing docs/examples directories..." -ForegroundColor Green
 $docDirs = Get-ChildItem -Path $DistPath -Recurse -Directory | Where-Object { $_.Name -match '^(docs|examples|samples|demo)$' }
 $docSize = 0
 foreach ($dir in $docDirs) {
@@ -385,29 +411,29 @@ foreach ($dir in $docDirs) {
     Remove-Item -Path $dir.FullName -Recurse -Force
 }
 if ($docDirs.Count -gt 0) {
-    Write-Host "  删除 $($docDirs.Count) 个目录，节省 $([math]::Round($docSize / 1MB, 2)) MB"
+    Write-Host "  Removed $($docDirs.Count) directories, saved $([math]::Round($docSize / 1MB, 2)) MB"
 } else {
-    Write-Host "  未发现文档目录（已优化）" -ForegroundColor Gray
+    Write-Host "  No documentation directories found (already optimized)" -ForegroundColor Gray
 }
 
-# 6. 删除 .pyc 文件
-Write-Host "`n[6/7] 删除 .pyc 字节码..." -ForegroundColor Green
+# 6. Remove .pyc files
+Write-Host "`n[6/7] Removing .pyc bytecode..." -ForegroundColor Green
 $pycFiles = Get-ChildItem -Path $DistPath -Recurse -Include *.pyc -File
 $pycSize = ($pycFiles | Measure-Object -Property Length -Sum).Sum / 1MB
 if ($pycFiles.Count -gt 0) {
     $pycFiles | Remove-Item -Force
-    Write-Host "  删除 $($pycFiles.Count) 个文件，节省 $([math]::Round($pycSize, 2)) MB"
+    Write-Host "  Removed $($pycFiles.Count) files, saved $([math]::Round($pycSize, 2)) MB"
 } else {
-    Write-Host "  未发现 .pyc 文件（已优化）" -ForegroundColor Gray
+    Write-Host "  No .pyc files found (already optimized)" -ForegroundColor Gray
 }
 
-# 7. 精简 .dist-info 元数据
-Write-Host "`n[7/7] 精简 .dist-info 元数据..." -ForegroundColor Green
+# 7. Trim .dist-info metadata
+Write-Host "`n[7/7] Trimming .dist-info metadata..." -ForegroundColor Green
 $distInfoDirs = Get-ChildItem -Path $DistPath -Recurse -Directory -Filter "*.dist-info"
 $removedCount = 0
 $removedSize = 0
 foreach ($infoDir in $distInfoDirs) {
-    # 仅删安装期记账文件；保留 METADATA 与 entry_points.txt（运行期被 importlib.metadata 读取，删除会破坏插件发现）
+    # Only remove install-time bookkeeping files; keep METADATA and entry_points.txt (read at runtime by importlib.metadata; deleting them breaks plugin discovery)
     $filesToRemove = @("RECORD", "INSTALLER", "direct_url.json")
     foreach ($fileName in $filesToRemove) {
         $file = Join-Path $infoDir.FullName $fileName
@@ -420,84 +446,84 @@ foreach ($infoDir in $distInfoDirs) {
     }
 }
 if ($removedCount -gt 0) {
-    Write-Host "  删除 $removedCount 个元数据文件，节省 $([math]::Round($removedSize / 1MB, 2)) MB"
+    Write-Host "  Removed $removedCount metadata files, saved $([math]::Round($removedSize / 1MB, 2)) MB"
 } else {
-    Write-Host "  未发现可清理的元数据（已优化）" -ForegroundColor Gray
+    Write-Host "  No removable metadata found (already optimized)" -ForegroundColor Gray
 }
 
-# 统计最终体积
+# Measure final size
 $FinalSize = (Get-ChildItem -Path $DistPath -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
 $SavedSize = $InitialSize - $FinalSize
 $SavedPercent = if ($InitialSize -gt 0) { ($SavedSize / $InitialSize) * 100 } else { 0 }
 
 Write-Host "`n========================================" -ForegroundColor Cyan
-Write-Host "清理完成！" -ForegroundColor Green
+Write-Host "Cleanup complete!" -ForegroundColor Green
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "初始体积: $([math]::Round($InitialSize, 2)) MB" -ForegroundColor Yellow
-Write-Host "最终体积: $([math]::Round($FinalSize, 2)) MB" -ForegroundColor Green
-Write-Host "节省空间: $([math]::Round($SavedSize, 2)) MB ($([math]::Round($SavedPercent, 1))%)" -ForegroundColor Cyan
+Write-Host "Initial size: $([math]::Round($InitialSize, 2)) MB" -ForegroundColor Yellow
+Write-Host "Final size: $([math]::Round($FinalSize, 2)) MB" -ForegroundColor Green
+Write-Host "Space saved: $([math]::Round($SavedSize, 2)) MB ($([math]::Round($SavedPercent, 1))%)" -ForegroundColor Cyan
 Write-Host "========================================`n" -ForegroundColor Cyan
 
-# 对比 参考项目
-Write-Host "[对比参考]" -ForegroundColor Yellow
-Write-Host "参考项目总体积: 323 MB (包含 PyQt, OpenCV, Playwright 等重量级库)" -ForegroundColor Gray
-Write-Host "如果你的项目是纯 Tkinter + 标准库，目标应该在 80-150 MB" -ForegroundColor Gray
+# Compare with the reference project
+Write-Host "[Reference comparison]" -ForegroundColor Yellow
+Write-Host "Reference project total size: 323 MB (includes heavyweight libraries such as PyQt, OpenCV, Playwright)" -ForegroundColor Gray
+Write-Host "If your project is pure Tkinter + standard library, the target should be 80-150 MB" -ForegroundColor Gray
 ```
 
-**预期效果**：节省 **15-30%** 体积
+**Expected effect**: saves **15-30%** of the size
 
-### 六、DLL 依赖分析工具
+### 6. DLL Dependency Analysis Tool
 
-**保存为 `analyze_dlls.py`（用于找出体积大户）**：
+**Save as `analyze_dlls.py` (used to find the biggest space consumers)**:
 
 ```python
 """
-DLL 依赖分析工具
-参考 参考项目的 DLL 管理策略，帮助识别体积大户和优化建议
+DLL dependency analysis tool
+Based on the reference project's DLL management strategy; helps identify the biggest space consumers and suggests optimizations
 """
 import sys
 from pathlib import Path
 
 def analyze_dlls(dist_path: str):
-    """分析 dist 目录中的 DLL 依赖"""
+    """Analyze the DLL dependencies in the dist directory"""
     dist_dir = Path(dist_path)
 
     if not dist_dir.exists():
-        print(f"[错误] 目录不存在: {dist_path}")
+        print(f"[ERROR] Directory does not exist: {dist_path}")
         return
 
     print("=" * 70)
-    print("DLL 依赖分析（参考 参考项目策略）")
+    print("DLL dependency analysis (reference project strategy)")
     print("=" * 70)
 
-    # 收集所有 DLL
+    # Collect all DLLs
     dll_files = list(dist_dir.rglob("*.dll"))
 
     if not dll_files:
-        print("\n未发现 DLL 文件")
+        print("\nNo DLL files found")
         return
 
-    # 按大小排序
+    # Sort by size
     dll_data = [(dll, dll.stat().st_size) for dll in dll_files]
     dll_data.sort(key=lambda x: x[1], reverse=True)
 
     total_size = sum(size for _, size in dll_data)
 
-    print(f"\n总 DLL 数量: {len(dll_files)}")
-    print(f"总 DLL 体积: {total_size / 1024 / 1024:.2f} MB\n")
+    print(f"\nTotal DLL count: {len(dll_files)}")
+    print(f"Total DLL size: {total_size / 1024 / 1024:.2f} MB\n")
 
-    # 参考项目对比
-    print("[对比参考] 参考项目的 DLL 情况:")
-    print("  - 总数量: 71 个")
-    print("  - 总体积: 93.23 MB")
-    print("  - 最大的: libopenblas (26.85 MB), opengl32sw (15.25 MB)\n")
+    # Reference project comparison
+    print("[Reference comparison] Reference project's DLLs:")
+    print("  - Total count: 71")
+    print("  - Total size: 93.23 MB")
+    print("  - Largest: libopenblas (26.85 MB), opengl32sw (15.25 MB)\n")
 
-    # 分析大于 3MB 的 DLL
+    # Analyze DLLs larger than 3MB
     large_dlls = [(dll, size) for dll, size in dll_data if size > 3 * 1024 * 1024]
 
     if large_dlls:
         print("=" * 70)
-        print("WARNING:  大于 3MB 的 DLL（需重点关注）")
+        print("WARNING:  DLLs larger than 3MB (focus here)")
         print("=" * 70)
 
         for dll, size in large_dlls:
@@ -506,20 +532,20 @@ def analyze_dlls(dist_path: str):
             name_lower = dll.name.lower()
 
             print(f"\n{size_mb:8.2f} MB  {dll.name}")
-            print(f"           位置: {relative_path.parent}")
+            print(f"           Location: {relative_path.parent}")
 
-            # 优化建议
+            # Optimization suggestions
             suggestions = get_optimization_suggestion(name_lower)
             if suggestions:
                 for suggestion in suggestions:
                     print(f"            {suggestion}")
 
-    # 检查冗余 DLL
+    # Check for redundant DLLs
     print("\n" + "=" * 70)
-    print(" 冗余检查")
+    print(" Redundancy check")
     print("=" * 70)
 
-    # 检查调试版本（只匹配已知调试运行库；libiomp5md.dll 等以 d 结尾的 release DLL 不能删）
+    # Check for debug builds (match only known debug runtimes; release DLLs ending in d, such as libiomp5md.dll, must not be deleted)
     known_debug = {'ucrtbased', 'vcruntime140d', 'vcruntime140_1d', 'msvcp140d'}
     stems = {dll.stem.lower() for dll, _ in dll_data}
     debug_dlls = [dll for dll, _ in dll_data
@@ -527,167 +553,172 @@ def analyze_dlls(dist_path: str):
                   or (dll.stem.lower().startswith('qt5') and dll.stem.lower().endswith('d')
                       and dll.stem.lower()[:-1] in stems)]
     if debug_dlls:
-        print(f"\nWARNING:  发现 {len(debug_dlls)} 个疑似调试版本 DLL（请核实后再删除）:")
+        print(f"\nWARNING:  Found {len(debug_dlls)} suspected debug-build DLLs (verify before deleting):")
         for dll in debug_dlls:
             print(f"  - {dll.name}")
     else:
-        print("\nPASS: 未发现调试版本 DLL（已优化）")
+        print("\nPASS: No debug-build DLLs found (already optimized)")
 
     # VC++ Runtime
     vc_runtimes = [dll for dll, _ in dll_data if 'vcruntime' in dll.name.lower() or 'msvcp' in dll.name.lower()]
     if vc_runtimes:
-        print(f"\n[VC++ Runtime 库] 发现 {len(vc_runtimes)} 个:")
+        print(f"\n[VC++ Runtime libraries] Found {len(vc_runtimes)}:")
         for dll in vc_runtimes:
             size_mb = dll.stat().st_size / 1024 / 1024
             print(f"  - {dll.name} ({size_mb:.2f} MB)")
-        print("   这些是必需的，参考项目也包含了这些文件")
+        print("   These are required; the reference project includes them too")
 
-    # 全部 DLL 列表
+    # Full DLL list
     print("\n" + "=" * 70)
-    print(" 完整 DLL 列表（按体积排序，前 20）")
+    print(" Full DLL list (sorted by size, top 20)")
     print("=" * 70)
-    print(f"\n{'体积 (MB)':>10}  {'文件名':<30}  位置")
+    print(f"\n{'Size (MB)':>10}  {'File name':<30}  Location")
     print("-" * 70)
 
     for dll, size in dll_data[:20]:
         size_mb = size / 1024 / 1024
         relative_path = dll.relative_to(dist_dir)
-        location = str(relative_path.parent) if relative_path.parent != Path('.') else "根目录"
+        location = str(relative_path.parent) if relative_path.parent != Path('.') else "root"
         print(f"{size_mb:10.2f}  {dll.name:<30}  {location}")
 
     if len(dll_data) > 20:
         remaining_size = sum(size for _, size in dll_data[20:]) / 1024 / 1024
-        print(f"... 还有 {len(dll_data) - 20} 个 DLL，共 {remaining_size:.2f} MB")
+        print(f"... {len(dll_data) - 20} more DLLs, {remaining_size:.2f} MB in total")
 
 
 def get_optimization_suggestion(dll_name: str) -> list:
-    """根据 DLL 名称给出优化建议"""
+    """Give optimization suggestions based on the DLL name"""
     suggestions = []
 
     if "openblas" in dll_name or "mkl" in dll_name:
-        suggestions.append("数学运算库，参考项目的 libopenblas 有 26.85 MB")
-        suggestions.append("如不需要高性能计算可考虑轻量版")
+        suggestions.append("Math library; the reference project's libopenblas is 26.85 MB")
+        suggestions.append("If you don't need high-performance computing, consider a lighter build")
 
     elif "opencv" in dll_name or "ffmpeg" in dll_name:
-        suggestions.append("OpenCV 相关，参考项目的 opencv_videoio_ffmpeg 有 18.48 MB")
-        suggestions.append("考虑用 opencv-python-headless")
+        suggestions.append("OpenCV-related; the reference project's opencv_videoio_ffmpeg is 18.48 MB")
+        suggestions.append("Consider opencv-python-headless")
 
     elif "qt5" in dll_name or "qt6" in dll_name or "pyside" in dll_name:
-        suggestions.append("Qt 库，参考项目的 Qt5Core 有 5.13 MB")
-        suggestions.append("可排除不需要的模块（WebEngine, 3D, Charts）")
+        suggestions.append("Qt library; the reference project's Qt5Core is 5.13 MB")
+        suggestions.append("Unneeded modules can be excluded (WebEngine, 3D, Charts)")
 
     elif "opengl" in dll_name and "sw" in dll_name:
-        suggestions.append("OpenGL 软件渲染器，参考项目保留了 15.25 MB")
-        suggestions.append("通常可以删除（使用硬件渲染）")
+        suggestions.append("OpenGL software renderer; the reference project kept it (15.25 MB)")
+        suggestions.append("Usually safe to delete (hardware rendering is used)")
 
     elif "d3dcompiler" in dll_name:
-        suggestions.append("DirectX 编译器，参考项目有 3.53 MB")
+        suggestions.append("DirectX compiler; 3.53 MB in the reference project")
 
     elif "mfc140" in dll_name:
-        suggestions.append("MFC 库，参考项目有 4.89 MB")
+        suggestions.append("MFC library; 4.89 MB in the reference project")
 
     return suggestions
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("用法: python analyze_dlls.py <dist目录路径>")
-        print("示例: python analyze_dlls.py dist/main.dist")
+        print("Usage: python analyze_dlls.py <dist directory path>")
+        print("Example: python analyze_dlls.py dist/main.dist")
         sys.exit(1)
 
     analyze_dlls(sys.argv[1])
 ```
 
-**使用方法**：
+**Usage**:
 ```bash
-python analyze_dlls.py dist/main.dist   # 目录名 = 主模块名 + .dist
+python analyze_dlls.py dist/main.dist   # directory name = main module name + .dist
 ```
 
 ---
 
-## 完整优化工作流
+## Complete Optimization Workflow
 
-### 步骤 1：修改编译脚本配置
+### Step 1: Edit the build script configuration
 
-编辑 `build_optimized.bat`，修改这 3 行：
+Edit `build_optimized.bat` and change these 3 lines:
 
 ```batch
-set APP_NAME=你的软件名      REM 改成实际名称
-set MAIN_FILE=main.py        REM 你的主程序文件
-set ICON_FILE=icon.ico       REM 你的图标文件
+REM change to the actual name
+set APP_NAME=YourAppName
+REM your main program file
+set MAIN_FILE=main.py
+REM your icon file
+set ICON_FILE=icon.ico
 ```
 
-### 步骤 2：一键编译+瘦身
+### Step 2: One-click build + slimming
 
 ```bash
-# 在项目根目录执行
+# Run in the project root
 build_optimized.bat
 ```
 
-### 步骤 3：分析 DLL 依赖
+### Step 3: Analyze DLL dependencies
 
 ```bash
-python analyze_dlls.py dist/main.dist   # 目录名 = 主模块名 + .dist
+python analyze_dlls.py dist/main.dist   # directory name = main module name + .dist
 ```
 
-### 步骤 4：根据分析结果优化
+### Step 4: Optimize based on the analysis
 
-**如果用了 OpenCV** → 改用无头版
+**If you use OpenCV** → switch to the headless build
 ```bash
 pip uninstall opencv-python
 pip install opencv-python-headless
 ```
 
-**如果用了 Qt** → 排除不需要的模块
+**If you use Qt** → exclude unneeded modules
 ```batch
-# 在编译命令中添加
+# Add to the build command
 --nofollow-import-to=PyQt5.QtWebEngine,PyQt5.Qt3D,PyQt5.QtCharts
 ```
 
-**删除软件渲染器**（如果不需要）
+**Delete the software renderer** (if not needed)
 ```powershell
-# 在 dist 目录执行
+# Run in the dist directory
 Remove-Item "opengl32sw.dll" -Force
 ```
 
 ---
 
-## VC++ 运行库处理方案
+## VC++ Runtime Handling Options
 
-### 方案一：静态链接 libpython（不能解决 VC++ 运行库）
+### Option 1: Statically link libpython (does not solve the VC++ runtime)
 ```bash
 nuitka --static-libpython=yes ...
 ```
-> 该选项只静态链接 Python 库本身（默认 `auto`，仅在已知可行时启用），**不会**把 VC++ 运行库打进程序。纯净系统缺 VC++ 运行库的问题请用方案二。
+> This option only statically links the Python library itself (default `auto`, enabled only when known to work); it does **not** bundle the VC++ runtime into the program. For a clean system missing the VC++ runtime, use Option 2.
 
-### 方案二：捆绑运行库安装（商业发布推荐）
-在 Inno Setup 脚本中添加：
+### Option 2: Bundle the runtime installer (recommended for commercial releases)
+Add to the Inno Setup script:
 
 ```iss
-; WARNING: VC++ 运行库架构必须与 Python/Nuitka 构建架构一致。
-; 本 skill 推荐 32 位 Python，故默认捆绑 vc_redist.x86.exe；
-; 若用 64 位 Python 编译，请把下面两处改为 vc_redist.x64.exe。
+; WARNING: The VC++ runtime architecture must match the Python/Nuitka build architecture.
+; This skill recommends 32-bit Python, so it bundles vc_redist.x86.exe by default;
+; if you compile with 64-bit Python, change both occurrences below to vc_redist.x64.exe.
+; Keep the redistributable outside dist\ (build_optimized.bat deletes dist\ on every build).
+; {#SourcePath} is the folder of the .iss script, with a trailing backslash.
 [Files]
-Source: "{#MySourceDir}\..\vc_redist.x86.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "{#SourcePath}redist\vc_redist.x86.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Run]
-Filename: "{tmp}\vc_redist.x86.exe"; Parameters: "/quiet /norestart"; StatusMsg: "正在安装运行库..."; Flags: waituntilterminated
+Filename: "{tmp}\vc_redist.x86.exe"; Parameters: "/quiet /norestart"; StatusMsg: "Installing runtime libraries..."; Flags: waituntilterminated
 ```
 
-> 下载地址：[Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+> Download: [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
 
 ---
 
-## Inno Setup 脚本模板（商业终极版）
+## Inno Setup Script Template (ultimate commercial edition)
 
 ```iss
 ; =====================================================================
-;  WARNING: 商业级 Python 安装脚本 (Inno Setup 6.x)
-;  特性：LZMA2 极限压缩 | 全中文 | 完整元数据 | 无残留卸载
-;  参考：参考项目(323 MB, LZMA2 压缩)
+;  WARNING: Commercial-grade Python installer script (Inno Setup 7.0.2+; see the [Languages] note for 6.x)
+;  Features: LZMA2 extreme compression | Simplified Chinese UI | Full metadata | Residue-free uninstall
+;  Reference: reference project (323 MB, LZMA2 compression)
 ; =====================================================================
 
-; --- 1. 参数定义 ---
+; --- 1. Parameter definitions ---
 #define MyAppName        "{{APP_NAME}}"
 #define MyAppVersion     "{{APP_VERSION}}"
 #define MyAppPublisher   "{{PUBLISHER}}"
@@ -698,8 +729,8 @@ Filename: "{tmp}\vc_redist.x86.exe"; Parameters: "/quiet /norestart"; StatusMsg:
 ;#define MyIconPath      "{{ICON_PATH}}"
 
 [Setup]
-; --- 身份识别 ---
-AppId={{GENERATE_RANDOM_GUID}}
+; --- Identity ---
+AppId={{APP_GUID}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
@@ -707,51 +738,53 @@ AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
 
-; --- 安装路径与权限 ---
+; --- Install path and privileges ---
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableDirPage=no
 DisableProgramGroupPage=no
 PrivilegesRequired=admin
 
-; --- 输出设置 ---
+; --- Output settings ---
 OutputDir={#MyOutputDir}
 OutputBaseFilename=Setup_{#MyAppName}_v{#MyAppVersion}
 
-; --- 视觉体验 ---
+; --- Visual experience ---
 WizardStyle=modern
 #ifdef MyIconPath
 SetupIconFile={#MyIconPath}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 #endif
 
-; ---  核心压缩 (参考 参考项目) ---
+; ---  Core compression (based on the reference project) ---
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 
-; --- 架构 ---
-; 注意：仅 64 位 Python 构建才设此项。本 skill 推荐 32 位 Python——
-; 32 位构建请保持注释，使应用按 32 位安装并与上面捆绑的 vc_redist.x86.exe 匹配。
-; 仅当用 64 位 Python 编译时才取消注释。
+; --- Architecture ---
+; Note: set this only for 64-bit Python builds. This skill recommends 32-bit Python —
+; for 32-bit builds keep it commented out, so the app installs as 32-bit and matches the vc_redist.x86.exe bundled above.
+; Uncomment only when compiling with 64-bit Python.
 ;ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
+; ChineseSimplified.isl ships with Inno Setup 7.0.2 and later. On 6.5.0 to 7.0.1, download it from
+; https://jrsoftware.org/files/istrans/ into the compiler's Languages folder first, or ISCC stops with a missing-file error.
 Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Files]
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [UninstallDelete]
-; 不要用 "{app}\*" 通配删除：用户若装到已有/共享目录会误删数据（Inno 官方明确反对）。
-; Inno 会自动卸载它安装的文件，这里只列程序运行时生成的目录。
+; Do not use a "{app}\*" wildcard delete: if the user installs into an existing/shared directory, data gets deleted by mistake (Inno officially advises against it).
+; Inno automatically uninstalls the files it installed; list only directories the program generates at runtime here.
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\cache"
 
 [Icons]
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -762,74 +795,74 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 
 ---
 
-## 占位符说明
+## Placeholder Reference
 
-| 占位符 | 说明 | 示例值 |
+| Placeholder | Description | Example value |
 |--------|------|--------|
-| `{{APP_NAME}}` | 软件显示名称 | `红墨批注` |
-| `{{APP_VERSION}}` | 版本号 | `1.0.0` |
-| `{{PUBLISHER}}` | 发布者/公司名 | `MyCompany` |
-| `{{APP_URL}}` | 官网地址 | `https://example.com` |
-| `{{EXE_NAME}}` | 主程序文件名 | `RedInk.exe` |
-| `{{SOURCE_DIR}}` | Nuitka dist 文件夹路径 | `D:\project\dist\RedInk.dist` |
-| `{{OUTPUT_DIR}}` | 安装包输出路径 | `D:\project\output` |
-| `{{ICON_PATH}}` | 图标文件路径 | `D:\project\icon.ico` |
-| `{{GENERATE_RANDOM_GUID}}` | **需生成唯一GUID** | 使用 Inno Setup "Tools > Generate GUID" |
+| `{{APP_NAME}}` | Display name of the software | `RedInk Annotator` |
+| `{{APP_VERSION}}` | Version number | `1.0.0` |
+| `{{PUBLISHER}}` | Publisher/company name | `MyCompany` |
+| `{{APP_URL}}` | Website URL | `https://example.com` |
+| `{{EXE_NAME}}` | Main program file name | `RedInk.exe` |
+| `{{SOURCE_DIR}}` | Nuitka dist folder path | `D:\project\dist\RedInk.dist` |
+| `{{OUTPUT_DIR}}` | Installer output path | `D:\project\output` |
+| `{{ICON_PATH}}` | Icon file path | `D:\project\icon.ico` |
+| `APP_GUID` | **Must be a newly generated unique GUID** (without braces); keep the leading double `{{` | `8F6A2D3B-...` (generate with Inno Setup "Tools > Generate GUID", then strip the surrounding braces) |
 
 ---
 
-## 常见问题 (FAQ)
+## FAQ
 
-### Q1: 安装后双击程序无反应？
-1. 打开 CMD，手动运行 exe 查看错误信息
-2. 检查是否缺少 VC++ 运行库
-3. 检查 Nuitka 编译是否成功
+### Q1: Nothing happens when double-clicking the program after installation?
+1. Open CMD and run the exe manually to see the error message
+2. Check whether the VC++ runtime is missing
+3. Check whether the Nuitka build succeeded
 
-### Q2: 安装包体积过大？
-**优化方法**：
-1. 使用 32 位 Python 编译（节省 20-30%）
-2. 应用 参考项目的模块排除清单
-3. 启用 Anti-Bloat 插件
-4. 执行 dist 文件夹瘦身脚本
-5. 分析 DLL，移除不必要的大文件
+### Q2: The installer is too large?
+**How to optimize**:
+1. Compile with 32-bit Python (saves 20-30%)
+2. Apply the reference project's module exclusion list
+3. Enable the Anti-Bloat plugin
+4. Run the dist folder slimming script
+5. Analyze DLLs and remove unnecessary large files
 
-### Q3: 杀毒软件误报？
-**解决方案**：
-- 提交到主流杀毒厂商进行白名单申请
-- 购买代码签名证书（推荐：Sectigo, DigiCert）
-- 避免使用 UPX 压缩
+### Q3: False positives from antivirus software?
+**Solutions**:
+- Submit to major antivirus vendors for whitelisting
+- Buy a code-signing certificate (recommended: Sectigo, DigiCert)
+- Avoid UPX compression
 
-### Q4: 安装时提示 Windows 已保护你的电脑？
-- 购买 EV 代码签名证书（可立即获得信任）
-- 普通代码签名证书需要积累安装量后逐渐获得信任
-
----
-
-## 实战问题处理记录（更新 2026-02-07）
-
-- **安装后提示缺少 python3xx.dll**：必须使用 Nuitka `--standalone`；确认 dist 内存在该 dll；不要打单文件版。
-- **安装后点击无反应**：GUI 启动期可能被重依赖阻塞；将重依赖延迟到"开始导出"再 import；添加日志排查。
-- **Nuitka + MinGW 在非 ASCII 路径报错**：把源码复制到 ASCII 目录再编译；设置 `PYTHONIOENCODING=utf-8`。
-- **Inno Setup 警告 `x64` 已弃用（仅 64 位构建需要 64 位安装模式时）**：改为 `ArchitecturesInstallIn64BitMode=x64compatible`；32 位构建无需此项。
-- **`--disable-console` 已废弃**：改用 `--windows-console-mode=disable`。
-- **dist 出现 `_nuitka_temp.exe`**：在 [Files] 中排除它。
+### Q4: "Windows protected your PC" appears during installation?
+- Both EV and OV certificates now need to build SmartScreen reputation gradually (EV no longer gets immediate trust)
+- Consider Azure Artifact Signing, or distribute through the Microsoft Store
 
 ---
 
-## 优化效果预期
+## Field Troubleshooting Log (updated 2026-02-07)
 
-| 优化组合 | 体积减少 | 启动提升 | 风险等级 |
+- **After installation, python3xx.dll is reported missing**: you must use Nuitka `--standalone`; confirm the dll exists in dist; do not build a single-file version.
+- **Nothing happens when clicked after installation**: GUI startup may be blocked by heavy dependencies; defer importing heavy dependencies until "start export"; add logging to investigate.
+- **Nuitka + MinGW errors on non-ASCII paths**: copy the source to an ASCII directory before compiling; set `PYTHONIOENCODING=utf-8`.
+- **Inno Setup warns that `x64` is deprecated (only when a 64-bit build needs 64-bit install mode)**: change it to `ArchitecturesInstallIn64BitMode=x64compatible`; 32-bit builds don't need this.
+- **`--disable-console` is deprecated**: use `--windows-console-mode=disable` instead.
+- **`_nuitka_temp.exe` appears in dist**: exclude it in [Files].
+
+---
+
+## Expected Optimization Results
+
+| Optimization combination | Size reduction | Startup improvement | Risk level |
 |----------|----------|----------|----------|
-| 基础编译 | 基准 | 基准 | 无 |
-| + `--lto=yes` | 5-10% | 10-20% | PASS: 无 |
-| + anti-bloat | 15-25% | - | PASS: 无 |
-| + 模块排除 | 20-35% | 5% | PASS: 无 |
-| + dist 瘦身 | 25-40% | - | PASS: 无 |
-| + 32 位编译 | 40-60% | - | PASS: 无 |
-| **全部组合** | **45-65%** | **15-25%** | PASS: **无风险** |
+| Basic build | Baseline | Baseline | None |
+| + `--lto=yes` | 5-10% | 10-20% | PASS: None |
+| + anti-bloat | 15-25% | - | PASS: None |
+| + module exclusion | 20-35% | 5% | PASS: None |
+| + dist slimming | 25-40% | - | PASS: None |
+| + 32-bit build | 40-60% | - | PASS: None |
+| **All combined** | **45-65%** | **15-25%** | PASS: **No risk** |
 
-> WARNING: **不建议使用 UPX 压缩**，虽然能进一步减小体积，但极易触发杀毒软件误报。
+> WARNING: **UPX compression is not recommended**: although it can shrink the size further, it very easily triggers antivirus false positives.
 
 ---
 
-**基于 参考项目实战经验优化，助你打造商业级安装包！**
+**Optimized from the reference project's real-world experience — helping you build commercial-grade installers!**

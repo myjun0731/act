@@ -55,12 +55,12 @@ Supported inputs: PDF, DOCX, XLSX, PPTX, DOC, XLS, PPT, PPS, PPSX, ODT, RTF, HTM
 ### Extract Text and Data
 
 ```bash
-# Extract plain text
+# Extract text (JSON content; use "output":{"type":"markdown"} with -o output.md for Markdown)
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"output":{"type":"text"}}' \
-  -o output.txt
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"output":{"type":"json-content","plainText":true}}' \
+  -o output.json
 
 # Extract tables as Excel
 curl -X POST https://api.nutrient.io/build \
@@ -111,7 +111,7 @@ Presets: `social-security-number`, `email-address`, `credit-card-number`, `inter
 curl -X POST https://api.nutrient.io/build \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "document.pdf=@document.pdf" \
-  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"watermark","text":"CONFIDENTIAL","fontSize":72,"opacity":0.3,"rotation":-45}]}' \
+  -F 'instructions={"parts":[{"file":"document.pdf"}],"actions":[{"type":"watermark","text":"CONFIDENTIAL","width":"100%","height":"100%","fontSize":72,"opacity":0.3,"rotation":-45}]}' \
   -o watermarked.pdf
 ```
 
@@ -119,7 +119,7 @@ curl -X POST https://api.nutrient.io/build \
 
 ```bash
 # Signing is a separate endpoint (POST /sign), not a /build action.
-# The `data` part is optional; omitting it (or sending {}) gives an invisible signature.
+# The `data` part is required; its fields are optional. Sending {} gives an invisible signature.
 curl -X POST https://api.nutrient.io/sign \
   -H "Authorization: Bearer $NUTRIENT_API_KEY" \
   -F "file=@document.pdf" \

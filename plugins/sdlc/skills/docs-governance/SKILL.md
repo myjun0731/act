@@ -36,7 +36,7 @@ truth and never create a second document merely to satisfy a default role.
 | Adopt or maintain a constitution, map, status, and history spine | `living-docs-governance` |
 | Record a hard-to-reverse architecture decision | `architecture-decision-records` |
 | Preserve an executable regression for an important defect | `ai-regression-testing` (dev-toolkit) |
-| Define a verifiable goal and feedback loop | `loop-design-check` (agentic) |
+| Define a verifiable goal and feedback loop | (if the agentic plugin is installed) `agentic:loop-design-check` |
 | Check mapped roles, local links, ADR indexes, TEST-IDs, or possible orphan docs | Run the bundled read-only audit |
 
 If no row fits, explain the ownership ambiguity instead of combining several

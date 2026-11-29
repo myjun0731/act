@@ -13,21 +13,32 @@ Options:
 
 Output files:
   <output_dir>/videodb_events.jsonl  - All WebSocket events (JSONL format)
-  <output_dir>/videodb_ws_id         - WebSocket connection ID
+  <output_dir>/videodb_ws_id         - WebSocket connection ID (removed when the connection
+                                       drops and when the listener exits; a hard kill such as
+                                       SIGKILL or TerminateProcess can leave it behind)
   <output_dir>/videodb_ws_pid        - Process ID for easy termination
 
-Output (first line, for parsing):
-  WS_ID=<connection_id>
+Output (stdout, for parsing):
+  WS_ID=<connection_id>   printed each time a connection is established. The first one is the
+                          first line of stdout (logs go to stderr), even when earlier connection
+                          attempts failed; a later one means the listener reconnected and the
+                          earlier ID is dead.
+
+Works on Python 3.8+ (the minimum the videodb SDK supports).
 
 Examples:
   python scripts/ws_listener.py &                                 # Run in background
   python scripts/ws_listener.py --clear                           # Clear events and start fresh
   python scripts/ws_listener.py --clear /tmp/mydir                # Custom dir with clear
-  kill "$(cat ~/.local/state/videodb/videodb_ws_pid)"             # Stop the listener
+  kill "$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/videodb/videodb_ws_pid")"  # Stop the listener
 """
+from __future__ import annotations
+
 import os
 import sys
 import json
+import time
+import atexit
 import signal
 import asyncio
 import logging
@@ -42,10 +53,22 @@ load_dotenv(find_dotenv(usecwd=True))
 import videodb
 from videodb.exceptions import AuthenticationError
 
+try:
+    # An abnormal drop surfaces from the receive loop as ConnectionClosedError,
+    # which is a websockets exception, not a ConnectionError.
+    from websockets.exceptions import ConnectionClosed
+except ImportError:
+    ConnectionClosed = ConnectionError
+
 # Retry config
 MAX_RETRIES = 10
 INITIAL_BACKOFF = 1  # seconds
 MAX_BACKOFF = 60     # seconds
+
+# Windows: deleting or replacing a file that another process has open fails with
+# PermissionError (CPython and most tools open files without FILE_SHARE_DELETE).
+FILE_OP_RETRIES = 20
+FILE_OP_RETRY_DELAY = 0.1  # seconds
 
 logging.basicConfig(
     level=logging.INFO,
@@ -54,8 +77,8 @@ logging.basicConfig(
 )
 LOGGER = logging.getLogger(__name__)
 
-# Parse arguments
-RETRYABLE_ERRORS = (ConnectionError, TimeoutError)
+# OSError covers ConnectionError, TimeoutError and socket errors.
+RETRYABLE_ERRORS = (OSError, ConnectionClosed)
 
 
 def default_output_dir() -> Path:
@@ -126,8 +149,50 @@ def write_pid():
     PID_FILE.write_text(str(os.getpid()))
 
 
+def _retry_file_op(op) -> bool:
+    """Run op(), retrying briefly while another process holds the file open."""
+    for attempt in range(FILE_OP_RETRIES):
+        try:
+            op()
+            return True
+        except PermissionError:
+            if attempt + 1 < FILE_OP_RETRIES:
+                time.sleep(FILE_OP_RETRY_DELAY)
+    return False
+
+
+def remove_ws_id():
+    """Remove the connection ID file so readers never pick up a dead ID."""
+    if _retry_file_op(lambda: WS_ID_FILE.unlink(missing_ok=True)):
+        return
+    # Still open elsewhere: an open file can usually still be written, so empty it.
+    try:
+        WS_ID_FILE.write_text("")
+        LOGGER.warning("Could not remove %s (in use); emptied it instead", WS_ID_FILE)
+    except OSError as exc:
+        LOGGER.warning("Could not remove %s; it may hold a dead ID: %s", WS_ID_FILE, exc)
+
+
+def write_ws_id(ws_id: str):
+    """Publish the live connection ID atomically (readers never see a partial ID)."""
+    tmp_id_file = WS_ID_FILE.with_suffix(".tmp")
+    tmp_id_file.write_text(ws_id)
+    if _retry_file_op(lambda: os.replace(tmp_id_file, WS_ID_FILE)):
+        return
+    try:
+        tmp_id_file.unlink(missing_ok=True)
+        WS_ID_FILE.write_text(ws_id)  # target still open elsewhere: write it in place
+        LOGGER.warning("%s was in use; wrote the ID in place", WS_ID_FILE)
+    except OSError as exc:
+        LOGGER.warning(
+            "Could not write %s (the live ID is the latest WS_ID= line on stdout): %s",
+            WS_ID_FILE, exc,
+        )
+
+
 def cleanup_pid():
-    """Remove PID file on exit."""
+    """Remove the PID file and the connection ID file on exit."""
+    remove_ws_id()
     try:
         PID_FILE.unlink(missing_ok=True)
     except OSError as exc:
@@ -153,6 +218,9 @@ async def listen_with_retry():
     backoff = INITIAL_BACKOFF
     
     while retry_count < MAX_RETRIES:
+        # Never leave a dead connection ID behind: readers wait for this file
+        # to appear, so it must only exist while a connection is live.
+        remove_ws_id()
         try:
             conn = videodb.connect()
             ws_wrapper = conn.connect_websocket()
@@ -186,17 +254,19 @@ async def listen_with_retry():
             log("Cleared events file")
         _first_connection = False
 
-        WS_ID_FILE.write_text(ws_id)
+        write_ws_id(ws_id)
 
-        if retry_count == 0:
-            print(f"WS_ID={ws_id}", flush=True)
+        # Every connection, not just the first attempt: if the first attempt failed, or after
+        # a reconnect, this is the only place a stdout reader learns the live ID.
+        print(f"WS_ID={ws_id}", flush=True)
         log(f"Connected (ws_id={ws_id})")
 
         receiver = ws.receive().__aiter__()
         while True:
             try:
-                msg = await anext(receiver)
+                msg = await receiver.__anext__()  # anext() is 3.10+
             except StopAsyncIteration:
+                remove_ws_id()  # the ID is dead from here on, including the backoff
                 # Counts as a failed attempt, so a server that accepts and then
                 # closes at once is retried with backoff, not in a tight loop.
                 retry_count += 1
@@ -217,6 +287,7 @@ async def listen_with_retry():
                     raise
                 if not isinstance(e, RETRYABLE_ERRORS):
                     raise
+                remove_ws_id()  # the ID is dead from here on, including the backoff
                 retry_count += 1
                 log(f"Connection error: {e}")
 
@@ -248,10 +319,20 @@ async def main_async():
         log("Received shutdown signal")
         shutdown_event.set()
     
-    # Register signal handlers
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        with contextlib.suppress(NotImplementedError):
+    # Register signal handlers. Windows event loops lack add_signal_handler, so fall
+    # back to signal.signal there (SIGBREAK is Ctrl+Break). A TerminateProcess kill
+    # (taskkill /F, os.kill(pid, SIGTERM) on Windows) cannot be caught by any handler.
+    signals = [signal.SIGINT, signal.SIGTERM]
+    if hasattr(signal, "SIGBREAK"):
+        signals.append(signal.SIGBREAK)
+    previous_handlers = {}
+    for sig in signals:
+        try:
             loop.add_signal_handler(sig, handle_signal)
+        except NotImplementedError:
+            previous_handlers[sig] = signal.signal(
+                sig, lambda _signum, _frame: loop.call_soon_threadsafe(handle_signal)
+            )
     
     # Run listener with cancellation support
     listen_task = asyncio.create_task(listen_with_retry())
@@ -273,18 +354,23 @@ async def main_async():
         except asyncio.CancelledError:
             pass
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        with contextlib.suppress(NotImplementedError):
-            loop.remove_signal_handler(sig)
+    for sig in signals:
+        if sig in previous_handlers:
+            signal.signal(sig, previous_handlers[sig])
+        else:
+            with contextlib.suppress(NotImplementedError):
+                loop.remove_signal_handler(sig)
     
     log("Shutdown complete")
 
 
 def main():
     write_pid()
+    atexit.register(cleanup_pid)  # backstop; the finally below normally runs it and unregisters it
     try:
         asyncio.run(main_async())
     finally:
+        atexit.unregister(cleanup_pid)
         cleanup_pid()
 
 

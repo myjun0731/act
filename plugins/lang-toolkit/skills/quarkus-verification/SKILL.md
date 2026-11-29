@@ -63,12 +63,64 @@ mvn clean test
 # Generate coverage report
 mvn jacoco:report
 
-# Enforce coverage threshold (80%)
-mvn jacoco:check
+# Enforce coverage threshold (80%): runs the `check` execution bound to `verify`
+# (see "JaCoCo Configuration" below; without it, verify checks nothing; a bare `mvn jacoco:check` runs as default-cli without the POM's <rules> and fails)
+mvn verify
 
 # Or with Gradle
 ./gradlew test jacocoTestReport jacocoTestCoverageVerification
 ```
+
+### JaCoCo Configuration (required for `mvn verify` to enforce coverage)
+
+`mvn verify` checks coverage only if the POM binds a JaCoCo `check` execution with `<rules>` to `verify`.
+Without it, `verify` passes whatever the coverage is. Add this to `<build><plugins>`:
+
+```xml
+<plugin>
+  <groupId>org.jacoco</groupId>
+  <artifactId>jacoco-maven-plugin</artifactId>
+  <version>0.8.13</version>
+  <executions>
+    <execution>
+      <id>prepare-agent</id>
+      <goals>
+        <goal>prepare-agent</goal>
+      </goals>
+    </execution>
+    <execution>
+      <id>report</id>
+      <phase>verify</phase>
+      <goals>
+        <goal>report</goal>
+      </goals>
+    </execution>
+    <execution>
+      <id>check</id>
+      <phase>verify</phase>
+      <goals>
+        <goal>check</goal>
+      </goals>
+      <configuration>
+        <rules>
+          <rule>
+            <element>BUNDLE</element>
+            <limits>
+              <limit>
+                <counter>LINE</counter>
+                <value>COVEREDRATIO</value>
+                <minimum>0.80</minimum>
+              </limit>
+            </limits>
+          </rule>
+        </rules>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+Below the threshold, `mvn verify` fails with `Coverage checks have not been met`. See the quarkus-tdd skill for a fuller configuration that also includes a branch limit.
 
 ### Test Categories
 
@@ -187,7 +239,9 @@ mvn quarkus:list-extensions
 ### OWASP ZAP (API Security Testing)
 
 ```bash
-docker run -t ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
+# --network host lets the container reach the app on the host's localhost (Linux);
+# on Docker Desktop drop --network host and use http://host.docker.internal:8080/q/openapi
+docker run --rm -t --network host ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
   -t http://localhost:8080/q/openapi \
   -f openapi
 ```
@@ -409,7 +463,7 @@ echo "=== Phase 2: Static Analysis ==="
 mvn checkstyle:check pmd:check spotbugs:check
 
 echo "=== Phase 3: Tests + Coverage ==="
-mvn test jacoco:report jacoco:check
+mvn verify  # tests + jacoco report + check executions bound to verify
 
 echo "=== Phase 4: Security Scan ==="
 mvn org.owasp:dependency-check-maven:check
@@ -455,7 +509,7 @@ jobs:
         run: mvn clean verify -DskipTests
 
       - name: Test with Coverage
-        run: mvn test jacoco:report jacoco:check
+        run: mvn verify
 
       - name: Security Scan
         run: mvn org.owasp:dependency-check-maven:check

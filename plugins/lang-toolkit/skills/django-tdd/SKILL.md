@@ -103,6 +103,8 @@ import pytest
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
+from tests.factories import CategoryFactory, ProductFactory
+
 User = get_user_model()
 
 @pytest.fixture(autouse=True)
@@ -145,6 +147,16 @@ def authenticated_api_client(api_client, user):
     """Return authenticated API client."""
     api_client.force_authenticate(user=user)
     return api_client
+
+@pytest.fixture
+def category(db):
+    """Create a test category."""
+    return CategoryFactory()
+
+@pytest.fixture
+def product(db):
+    """Create a test product."""
+    return ProductFactory()
 ```
 
 ## Factory Boy
@@ -256,7 +268,7 @@ def test_multiple_products():
 # tests/test_models.py
 import pytest
 from django.core.exceptions import ValidationError
-from tests.factories import UserFactory, ProductFactory
+from tests.factories import CategoryFactory, UserFactory, ProductFactory
 
 class TestUserModel:
     """Test User model."""
@@ -301,7 +313,9 @@ class TestProductModel:
 
     def test_product_price_validation(self, db):
         """Test price cannot be negative."""
-        product = ProductFactory(price=-10)
+        # build() does not save: saving would hit the price_non_negative CHECK constraint
+        # and raise IntegrityError before full_clean() runs
+        product = ProductFactory.build(price=-10, category=CategoryFactory(), created_by=UserFactory())
         with pytest.raises(ValidationError):
             product.full_clean()
 
@@ -610,8 +624,15 @@ class TestPaymentView:
 
 ```python
 # tests/test_email.py
+import pytest
 from django.core import mail
 from django.test import override_settings
+
+from tests.factories import OrderFactory  # add a factory for your Order model
+
+@pytest.fixture
+def order(db, user):
+    return OrderFactory(user=user)
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 def test_order_confirmation_email(db, order):

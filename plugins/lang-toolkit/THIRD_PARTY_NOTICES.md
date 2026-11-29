@@ -6,7 +6,7 @@
 - 라이선스: MIT (아래 원문)
 
 ### 가져온 파일
-- 스킬: skills/ 아래 40개 (ATTRIBUTION.md 목록)
+- 스킬: skills/ 아래 43개 (ATTRIBUTION.md 목록)
 - 변경 내용은 ATTRIBUTION.md
 
 - 에이전트(`agents/`, 0.2.0) — 목록과 변경 내용은 ATTRIBUTION.md

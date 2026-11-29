@@ -13,7 +13,7 @@
 | emil-design-eng | Emil Kowalski의 UI 완성도·컴포넌트·애니메이션 판단 원칙 | 자동 |
 | animation-vocabulary | 애매한 모션 묘사를 정확한 용어로 바꿔 줌 | 자동 |
 | find-animation-opportunities | 애니메이션이 필요한 곳과 필요 없는 곳을 구분해 제안 (읽기 전용) | 자동 |
-| improve-animations | 코드베이스의 모션을 감사하고 실행 계획을 만듦 (읽기 전용) | 자동 |
+| improve-animations | 코드베이스의 모션을 감사하고 실행 계획을 만듦 (읽기 전용, `execute <plan>`만 격리 워크트리에서 실행) | 자동 |
 | review-animations | 애니메이션 코드를 높은 기준으로 리뷰 | `/design-eng:review-animations` |
 | pick-ui-library | 작업에 맞는 프런트엔드 라이브러리 선택 | `/design-eng:pick-ui-library` |
 

@@ -91,7 +91,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 ## Extensions
 
 - **`pgcrypto`**: `crypt()` for password hashing.
-- **`uuid-ossp`**: alternative UUID functions; prefer `pgcrypto` for new projects.
+- **`uuid-ossp`**: legacy UUID functions; not needed on PG13+, where `gen_random_uuid()` is built in (`uuidv7()` on PG18+).
 - **`pg_trgm`**: fuzzy text search with `%` operator, `similarity()` function. Index with GIN for `LIKE '%pattern%'` acceleration.
 - **`citext`**: case-insensitive text type. Prefer expression indexes on `LOWER(col)` unless you need case-insensitive constraints.
 - **`btree_gin`/`btree_gist`**: enable mixed-type indexes (e.g., GIN index on both JSONB and text columns).
@@ -106,9 +106,9 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 - Prefer `JSONB` with **GIN** index.
 - Default: `CREATE INDEX ON tbl USING GIN (jsonb_col);` → accelerates:
   - **Containment** `jsonb_col @> '{"k":"v"}'`
-  - **Key existence** `jsonb_col ? 'k'`, **any/all keys** `?\|`, `?&`
+  - **Key existence** `jsonb_col ? 'k'`, **any/all keys** `?|`, `?&`
   - **Path containment** on nested docs
-  - **Disjunction** `jsonb_col @> ANY(ARRAY['{"status":"active"}', '{"status":"pending"}'])`
+  - **Disjunction** `jsonb_col @> '{"status":"active"}' OR jsonb_col @> '{"status":"pending"}'` (each branch can use the index; `jsonb_col @> ANY (ARRAY['{"status":"active"}', '{"status":"pending"}']::jsonb[])` also uses it — the `::jsonb[]` cast is required)
 - Heavy `@>` workloads: consider opclass `jsonb_path_ops` for smaller/faster containment-only indexes:
   - `CREATE INDEX ON tbl USING GIN (jsonb_col jsonb_path_ops);`
   - **Trade-off**: loses support for key existence (`?`, `?|`, `?&`) queries—only supports containment (`@>`)

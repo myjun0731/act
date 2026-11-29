@@ -19,7 +19,7 @@ When the user asks about libraries, frameworks, or APIs, fetch current documenta
 
 Activate when the user:
 
-- Asks setup or configuration questions (e.g. "How do I configure Next.js middleware?")
+- Asks setup or configuration questions (e.g. "How do I configure Next.js proxy (formerly middleware)?")
 - Requests code that depends on a library ("Write a Prisma query for...")
 - Needs API or reference information ("What are the Supabase auth methods?")
 - Mentions specific frameworks or libraries (React, Vue, Svelte, Express, Tailwind, Prisma, Supabase, etc.)
@@ -44,7 +44,7 @@ From the resolution results, choose one result using:
 - **Name match**: Prefer exact or closest match to what the user asked for.
 - **Benchmark score**: Higher scores indicate better documentation quality (100 is highest).
 - **Source reputation**: Prefer High or Medium reputation when available.
-- **Version**: If the user specified a version (e.g. "React 19", "Next.js 15"), prefer a version-specific library ID if listed (e.g. `/org/project/v1.2.0`).
+- **Version**: If the user or their lockfile names a version (e.g. "Next.js 15"), pass it as the query-docs `version` argument (e.g. `15`) in Step 3, not as a libraryId suffix.
 
 ### Step 3: Fetch the Documentation
 
@@ -52,6 +52,8 @@ Call the **query-docs** MCP tool with:
 
 - **libraryId**: The selected Context7 library ID from Step 2 (e.g. `/vercel/next.js`).
 - **query**: The user's specific question or task. Be specific to get relevant snippets.
+- **version** (optional): The library version the user's project or question names (e.g. `15`, `^15.4.3`). Leave it out for the latest docs.
+- **language** (optional): The programming language the user writes in (e.g. `TypeScript`), so code examples in that language rank first.
 
 Limit: do not call query-docs (or resolve-library-id) more than 3 times per question. If the answer is unclear after 3 calls, state the uncertainty and use the best information you have rather than guessing.
 
@@ -63,12 +65,12 @@ Limit: do not call query-docs (or resolve-library-id) more than 3 times per ques
 
 ## Examples
 
-### Example: Next.js middleware
+### Example: Next.js proxy (formerly middleware)
 
-1. Call **resolve-library-id** with `libraryName: "Next.js"`, `query: "How do I set up Next.js middleware?"`.
+1. Call **resolve-library-id** with `libraryName: "Next.js"`, `query: "How do I set up Next.js proxy?"`.
 2. From results, pick the best match (e.g. `/vercel/next.js`) by name and benchmark score.
-3. Call **query-docs** with `libraryId: "/vercel/next.js"`, `query: "How do I set up Next.js middleware?"`.
-4. Use the returned snippets and text to answer; include a minimal `middleware.ts` example from the docs if relevant.
+3. Call **query-docs** with `libraryId: "/vercel/next.js"`, `query: "How do I set up Next.js proxy?"` (add `version` if the project pins one; Next.js 15 and older still call it middleware).
+4. Use the returned snippets and text to answer; include a minimal `proxy.ts` example (`middleware.ts` before Next.js 16) from the docs if relevant.
 
 ### Example: Prisma query
 
@@ -86,6 +88,6 @@ Limit: do not call query-docs (or resolve-library-id) more than 3 times per ques
 ## Best Practices
 
 - **Be specific**: Use the user's full question as the query where possible for better relevance.
-- **Version awareness**: When users mention versions, use version-specific library IDs from the resolve step when available.
+- **Version awareness**: pass the user's version in query-docs `version`; pass `language` when known.
 - **Prefer official sources**: When multiple matches exist, prefer official or primary packages over community forks.
 - **No sensitive data**: Redact API keys, passwords, tokens, and other secrets from any query sent to Context7. Treat the user's question as potentially containing secrets before passing it to resolve-library-id or query-docs.

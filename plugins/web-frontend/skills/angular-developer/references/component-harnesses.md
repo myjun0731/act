@@ -17,7 +17,10 @@ The `TestbedHarnessEnvironment` is the entry point for using harnesses in unit t
 ### Example: Testing with a `MatButtonHarness`
 
 ```ts
+import {ComponentFixture, TestBed} from '@angular/core/testing';
+import {HarnessLoader} from '@angular/cdk/testing';
 import {TestbedHarnessEnvironment} from '@angular/cdk/testing/testbed';
+import {MatButtonModule} from '@angular/material/button';
 import {MatButtonHarness} from '@angular/material/button/testing';
 import {MyButtonContainerComponent} from './my-button-container.component';
 

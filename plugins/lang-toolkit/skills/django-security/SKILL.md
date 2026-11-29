@@ -24,6 +24,7 @@ Comprehensive security guidelines for Django applications to protect against com
 ```python
 # settings/production.py
 import os
+from django.core.exceptions import ImproperlyConfigured
 
 DEBUG = False  # CRITICAL: Never use True in production
 
@@ -481,8 +482,8 @@ def validate_file_type(value):
 MEDIA_ROOT = '/var/www/media/'
 MEDIA_URL = '/media/'
 
-# Use a separate domain for media in production
-MEDIA_DOMAIN = 'https://media.example.com'
+# In production, serve uploads from a separate (cookie-less) domain
+# MEDIA_URL = 'https://media.example.com/'
 
 # Don't serve user uploads directly
 # Use whitenoise or a CDN for static files

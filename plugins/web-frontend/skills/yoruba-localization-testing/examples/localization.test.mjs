@@ -16,7 +16,7 @@ test('Untranslated keys fall back to English', () => {
 });
 
 test('Canonically equivalent combining sequences compare equal', () => {
-  assert.equal(sameNormalizedText('ẹ́', 'ẹ\u0301'), true);
+  assert.equal(sameNormalizedText('ẹ́', 'e\u0323\u0301'), true); // precomposed underdot vs. fully decomposed
   assert.equal(sameNormalizedText('Ọ̀rọ̀', 'Ọ̀rọ̀'.normalize('NFD')), true);
 });
 

@@ -8,7 +8,7 @@ Output ONLY valid YAML in this exact format (no markdown fences, no commentary):
 
 id: <kebab-case-id>
 name: <Human readable name>
-source_rule: <file path provided>
+source_rule: <the skill file path given below>
 version: "1.0"
 
 steps:
@@ -40,6 +40,8 @@ Rules:
 - IMPORTANT: Quote all YAML string values containing colons with double quotes
   Good: description: "Use conventional commit format (type: description)"
   Bad: description: Use conventional commit format (type: description)
+
+Skill file path: {skill_path}
 
 Skill file to analyze:
 

@@ -37,6 +37,11 @@ const REQUIRED_TOOLLESS_FEATURES = Object.freeze([
   'unified_exec',
   'workspace_dependencies',
 ]);
+// Native binaries shipped by the npm package's per-platform optional dependency.
+const WINDOWS_CODEX_TARGETS = Object.freeze({
+  x64: { pkg: 'codex-win32-x64', triple: 'x86_64-pc-windows-msvc' },
+  arm64: { pkg: 'codex-win32-arm64', triple: 'aarch64-pc-windows-msvc' },
+});
 
 function usage() {
   return [
@@ -113,8 +118,65 @@ function buildCodexArgs(tempDir, outputFile) {
   ];
 }
 
-function probeCodex(spawn, args, options, label) {
-  const result = spawn('codex', args, options);
+function isFile(candidate) {
+  try {
+    return fs.statSync(candidate).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// Without a shell, Windows cannot run the codex.cmd / codex.ps1 shims that npm
+// puts on PATH, and a shell would re-parse the arguments. Resolve a real
+// executable instead: CODEX_BIN, a codex.exe on PATH, or the native codex.exe
+// that the npm package ships next to its codex.cmd shim.
+function resolveCodexCommand(dependencies = {}) {
+  const platform = dependencies.platform || process.platform;
+  if (platform !== 'win32') return 'codex';
+  const env = dependencies.env || process.env;
+  const exists = dependencies.isFile || isFile;
+  const winPath = path.win32;
+
+  if (env.CODEX_BIN) {
+    if (winPath.isAbsolute(env.CODEX_BIN) && /\.exe$/i.test(env.CODEX_BIN)
+        && exists(env.CODEX_BIN)) {
+      return env.CODEX_BIN;
+    }
+    throw new Error('CODEX_BIN must be the absolute path of an existing codex.exe');
+  }
+
+  const target = WINDOWS_CODEX_TARGETS[dependencies.arch || process.arch];
+  const dirs = (env.PATH || env.Path || '').split(';')
+    .map((dir) => dir.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean);
+  for (const dir of dirs) {
+    const direct = winPath.join(dir, 'codex.exe');
+    if (exists(direct)) return direct;
+    if (!target || !exists(winPath.join(dir, 'codex.cmd'))) continue;
+    // Global npm prefix: <dir>/node_modules/@openai/codex.
+    // Local install: <dir> is node_modules/.bin, so ../@openai/codex.
+    const roots = [
+      winPath.join(dir, 'node_modules', '@openai', 'codex'),
+      winPath.join(dir, '..', '@openai', 'codex'),
+    ];
+    for (const root of roots) {
+      const vendorDirs = [
+        winPath.join(root, 'node_modules', '@openai', target.pkg, 'vendor'),
+        winPath.join(root, '..', target.pkg, 'vendor'),
+        winPath.join(root, 'vendor'),
+      ];
+      for (const vendor of vendorDirs) {
+        const exe = winPath.join(vendor, target.triple, 'bin', 'codex.exe');
+        if (exists(exe)) return exe;
+      }
+    }
+  }
+  return null;
+}
+
+function probeCodex(spawn, command, args, options, label) {
+  if (!command) throw new Error('Codex CLI is not installed');
+  const result = spawn(command, args, options);
   if (result.error) {
     if (result.error.code === 'ENOENT') throw new Error('Codex CLI is not installed');
     throw new Error(`Codex ${label} probe failed: ${result.error.message}`);
@@ -128,6 +190,9 @@ function probeCodex(spawn, args, options, label) {
 
 function verifyToollessSupport(dependencies = {}) {
   const spawn = dependencies.spawnSync || spawnSync;
+  const command = 'command' in dependencies
+    ? dependencies.command
+    : resolveCodexCommand({ env: dependencies.env || process.env });
   const options = {
     cwd: os.tmpdir(),
     env: buildEnvironment(dependencies.env || process.env),
@@ -136,7 +201,7 @@ function verifyToollessSupport(dependencies = {}) {
     maxBuffer: 256 * 1024,
     windowsHide: true,
   };
-  const versionText = probeCodex(spawn, ['--version'], options, 'version');
+  const versionText = probeCodex(spawn, command, ['--version'], options, 'version');
   const versionMatch = versionText.match(/^codex-cli\s+([^\s]+)$/m);
   if (!versionMatch) {
     throw new Error('Codex version could not be verified for tool-less review');
@@ -148,7 +213,7 @@ function verifyToollessSupport(dependencies = {}) {
     );
   }
 
-  const featuresText = probeCodex(spawn, ['features', 'list'], options, 'feature');
+  const featuresText = probeCodex(spawn, command, ['features', 'list'], options, 'feature');
   const stages = new Map();
   for (const line of featuresText.split('\n')) {
     const match = line.trim().match(
@@ -189,9 +254,13 @@ function runReview(prompt, options, dependencies = {}) {
   }
 
   const spawn = dependencies.spawnSync || spawnSync;
-  const environment = buildEnvironment(dependencies.env || process.env);
+  const sourceEnv = dependencies.env || process.env;
+  const environment = buildEnvironment(sourceEnv);
+  const resolveCommand = dependencies.resolveCodexCommand || resolveCodexCommand;
+  const command = resolveCommand({ env: sourceEnv });
+  if (!command) throw new Error('Codex CLI is not installed');
   const verifySupport = dependencies.verifyToollessSupport || verifyToollessSupport;
-  verifySupport({ spawnSync: spawn, env: environment });
+  verifySupport({ spawnSync: spawn, env: environment, command });
   const makeTemp = dependencies.mkdtempSync || fs.mkdtempSync;
   const readFile = dependencies.readFileSync || fs.readFileSync;
   const remove = dependencies.rmSync || fs.rmSync;
@@ -199,7 +268,7 @@ function runReview(prompt, options, dependencies = {}) {
   const outputFile = path.join(tempDir, 'last-message.txt');
 
   try {
-    const result = spawn('codex', buildCodexArgs(tempDir, outputFile), {
+    const result = spawn(command, buildCodexArgs(tempDir, outputFile), {
       cwd: tempDir,
       env: environment,
       input: prompt,
@@ -299,6 +368,7 @@ module.exports = {
   buildEnvironment,
   parseArgs,
   providerLabel,
+  resolveCodexCommand,
   runStdinReview,
   runReview,
   verifyToollessSupport,

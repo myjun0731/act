@@ -17,7 +17,7 @@ Interactive menu for browsing and composing agent teams on demand. Works with fl
 
 ## Prerequisites
 
-Agent files must be markdown files containing a persona prompt (identity, rules, workflow, deliverables). The first `# Heading` is used as the agent name and the first paragraph as the description.
+Agent files must be markdown files containing a persona prompt (identity, rules, workflow, deliverables). Read `name`/`description` from YAML frontmatter when present (Claude Code subagent files define them there); fall back to the first `# Heading` and first paragraph for plain persona files.
 
 Both flat and subdirectory layouts are supported:
 
@@ -69,8 +69,9 @@ Glob the locations listed under Configuration:
 For user agents loaded from markdown files:
 - **Subdirectory layout:** extract the domain from the parent folder name
 - **Flat layout:** collect all filename prefixes (text before the first `-`). A prefix qualifies as a domain only if it appears in 2 or more filenames (e.g., `engineering-security-engineer.md` and `engineering-software-architect.md` both start with `engineering` → Engineering domain). Files with unique prefixes (e.g., `release-checker.md`, `test-writer.md`) are grouped under "General"
-- Extract the agent name from the first `# Heading`. If no heading is found, derive the name from the filename (strip `.md`, replace hyphens with spaces, title-case)
-- Extract a one-line summary from the first paragraph after the heading
+- Take the agent name and description from the YAML frontmatter (`name`, `description`) when the file has one; dedupe by that `name`
+- Otherwise extract the agent name from the first `# Heading`. If no heading is found, derive the name from the filename (strip `.md`, replace hyphens with spaces, title-case)
+- Otherwise extract a one-line summary from the first paragraph after the heading (never from the frontmatter block)
 
 If no agents are found after probing these locations, inform the user: "No agents found. Run `/agents` to verify your setup." Then stop.
 
@@ -108,8 +109,8 @@ What should they work on? (describe the task):
 1. Read each selected agent's markdown file
 2. Prompt for the task description if not already provided
 3. Spawn all agents in parallel using the Agent tool:
-   - `subagent_type: "general-purpose"`
-   - `prompt: "{agent file content}\n\nTask: {task description}"`
+   - For a definition Claude Code has loaded (shown in `/agents`), dispatch with `subagent_type: "<name>"` (plugin: `"<plugin>:<name>"`) and `prompt: "Task: {task description}"`, so its own `tools`/`model` apply
+   - For a plain persona file Claude Code has not loaded, use `subagent_type: "general-purpose"` and `prompt: "{agent file content}\n\nTask: {task description}"`
    - Each agent runs independently — no inter-agent communication needed
 4. If an agent fails (error, timeout, or empty output), note the failure inline (e.g., "Security Engineer: failed — [reason]") and continue with results from agents that succeeded
 

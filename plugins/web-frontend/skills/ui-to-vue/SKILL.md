@@ -77,28 +77,26 @@ ui-to-vue --input ./screenshots --ui vant --output ./src
 | `--input` | Design image directory | `./screenshots` |
 | `--ui` | UI library: `vant`, `element-plus`, or `antd-vue` | `vant` |
 | `--output` | Output directory | `./src` |
-| `--config` | Config file path | `./.ui-to-vue.config.json` |
+| `--config` | Accepted but unused in 1.0.2 (the CLI never reads it); the key is read only from `ui-to-vue.config.json` / `.ui-to-vue.config.json` in the working directory, then `DASHSCOPE_API_KEY` | — |
 
 ## API Key Handling
 
-The converter can read DashScope credentials from a config file or from the environment. Prefer an environment variable in repositories:
+The converter can read DashScope credentials from a config file or from the environment. Prefer an environment variable in repositories. In 1.0.2 a config-file `apiKey` (`ui-to-vue.config.json` or `.ui-to-vue.config.json` in the working directory) overrides `DASHSCOPE_API_KEY`.
 
 ```bash
 export DASHSCOPE_API_KEY=your_key
 ```
 
-If a local config file is required, keep it out of version control:
+If a local config file is required, keep it out of version control. In 1.0.2 only `apiKey` is read from it; input directory, UI library and output directory come from the `--input` / `--ui` / `--output` flags alone:
 
 ```json
 {
-  "apiKey": "your_dashscope_key",
-  "input": "./designs",
-  "ui": "vant",
-  "output": "./src"
+  "apiKey": "your_dashscope_key"
 }
 ```
 
 ```gitignore
+ui-to-vue.config.json
 .ui-to-vue.config.json
 ```
 
@@ -108,7 +106,7 @@ If a local config file is required, keep it out of version control:
 - Do not run this flow on private customer designs without permission.
 - Pin the converter version in repeatable workflows instead of using `@latest`.
 - Review generated Vue code before committing it.
-- Do not commit `.ui-to-vue.config.json`, API keys, generated secrets, or customer screenshots.
+- Do not commit `ui-to-vue.config.json` / `.ui-to-vue.config.json`, API keys, generated secrets, or customer screenshots.
 
 ## Output Review Checklist
 

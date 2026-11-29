@@ -383,6 +383,6 @@ Show sprint assignment when relevant.
 - `architect` (agent) — design the architecture before creating stories for a new system
 - `test-driven-development` — the test-first lane used inside `implement`
 - `verification-before-completion` — the verification gate used before a story reaches `review`
-- `council` — use when stories surface a genuine design tradeoff before implementation
+- (if the agentic plugin is installed) `agentic:council` — use when stories surface a genuine design tradeoff before implementation
 - GitHub issues (via the `gh` CLI) — issue-backed coordination; use for the handoff
   described above instead of syncing `.stories/`

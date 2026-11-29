@@ -15,7 +15,7 @@ This document provides Node/TypeScript-specific best practices and examples for 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import express from "express";
+import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js"; // SDK >= 1.25
 import { z } from "zod";
 ```
 
@@ -265,6 +265,7 @@ Error Handling:
       };
     } catch (error) {
       return {
+        isError: true, // tell the client the call failed
         content: [{
           type: "text",
           text: handleApiError(error)
@@ -546,11 +547,13 @@ async function getUser(id: string): Promise<any> {
     "node": ">=18"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.6.1",
+    "@modelcontextprotocol/sdk": "^1.25.0",
     "axios": "^1.7.9",
-    "zod": "^3.23.8"
+    "express": "^5.1.0",
+    "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
@@ -596,6 +599,8 @@ async function getUser(id: string): Promise<any> {
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
 import { z } from "zod";
 import axios, { AxiosError } from "axios";
 
@@ -701,7 +706,8 @@ function createServer(): McpServer {
       }
     },
     async (params: UserSearchInput) => {
-      // Implementation as shown above
+      // Implementation as shown above; the handler must return a tool result
+      return { content: [{ type: "text", text: `Results for "${params.query}"` }] };
     }
   );
 
@@ -728,8 +734,16 @@ async function runHTTP() {
     process.exit(1);
   }
 
-  const app = express();
-  app.use(express.json());
+  const app = createMcpExpressApp(); // express.json() plus Host checks for localhost (SDK >= 1.25)
+  // Also reject browser requests from other origins (the SDK checks only Host)
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) {
+      res.status(403).json({ jsonrpc: "2.0", error: { code: -32000, message: "Forbidden origin" }, id: null });
+      return;
+    }
+    next();
+  });
 
   app.post('/mcp', async (req, res) => {
     // Stateless: a fresh server and transport for every request
@@ -747,8 +761,11 @@ async function runHTTP() {
   });
 
   const port = parseInt(process.env.PORT || '3000');
-  app.listen(port, () => {
-    console.error(`MCP server running on http://localhost:${port}/mcp`);
+  // Localhost only. To expose it beyond localhost, change the listen address, put bearer auth in front,
+  // pass createMcpExpressApp({ host, allowedHosts: [<your hostnames>] }) (the default Host check accepts
+  // only localhost names) and widen the Origin check above
+  app.listen(port, "127.0.0.1", () => {
+    console.error(`MCP server running on http://127.0.0.1:${port}/mcp`);
   });
 }
 
@@ -829,10 +846,18 @@ The TypeScript SDK supports two main transport mechanisms:
 
 ```typescript
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import express from "express";
+import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
 
-const app = express();
-app.use(express.json());
+const app = createMcpExpressApp(); // express.json() plus Host checks for localhost (SDK >= 1.25)
+// Also reject browser requests from other origins (the SDK checks only Host)
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) {
+    res.status(403).json({ jsonrpc: "2.0", error: { code: -32000, message: "Forbidden origin" }, id: null });
+    return;
+  }
+  next();
+});
 
 app.post('/mcp', async (req, res) => {
   // Stateless: build a fresh server and transport for each request.
@@ -852,7 +877,10 @@ app.post('/mcp', async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.listen(3000);
+// Localhost only. To expose it beyond localhost, change the listen address, put bearer auth in front,
+// pass createMcpExpressApp({ host, allowedHosts: [<your hostnames>] }) (the default Host check accepts
+// only localhost names) and widen the Origin check above
+app.listen(3000, "127.0.0.1");
 ```
 
 #### stdio (For Local Integrations)
@@ -973,6 +1001,6 @@ Before finalizing your Node/TypeScript MCP server implementation, ensure:
 ### Testing and Build
 - [ ] `npm run build` completes successfully without errors
 - [ ] dist/index.js created and executable
-- [ ] Server runs: `node dist/index.js --help`
+- [ ] Server starts: `EXAMPLE_API_KEY=test npx @modelcontextprotocol/inspector node dist/index.js`
 - [ ] All imports resolve correctly
 - [ ] Sample tool calls work as expected

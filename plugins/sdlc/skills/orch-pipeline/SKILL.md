@@ -154,7 +154,7 @@ The pipeline carries no hidden state — the planning docs *are* the handoff:
 
 - size tier was stated and matched the work
 - Gate 1 (plan) and Gate 2 (commit) were both honored
-- `security-reviewer` ran iff a security trigger was touched
+- `security-reviewer` ran: always inside `sdlc:review`; on the inline trivial/small path, whenever a security trigger was touched
 - commits are conventional and scoped to one logical change
 - new / changed behavior has tests; coverage ≥ 80% (or the repo's own threshold)
 - nothing was committed before the user confirmed at Gate 2

@@ -674,7 +674,7 @@ fun Application.configureDI() {
 
     install(Koin) {
         modules(module {
-            single { DatabaseConfig(dbUrl, dbDriver, maxPoolSize) }
+            single { DatabaseConfig(url = dbUrl, driver = dbDriver, maxPoolSize = maxPoolSize) }
             single { DatabaseFactory.create(get()) }
         })
     }

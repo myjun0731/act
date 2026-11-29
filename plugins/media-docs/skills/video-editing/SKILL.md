@@ -26,8 +26,8 @@ AI video editing is useful when you stop asking it to create the whole video and
 
 ## The Pipeline
 
-For measured reference-driven work, distill the reference style first, then return here for the editor and final-output review.
-The standalone taste skills can use existing footage; generation is optional.
+For reference-driven work, first write down the target style (pacing, framing, typography, colour) from the reference footage, then use this pipeline.
+Existing footage is enough; generation is optional.
 
 Before live editor or DAW changes, save a versioned project checkpoint and
 verify the file exists. Save and verify another checkpoint after the changes.
@@ -215,6 +215,7 @@ resp = requests.post(
         "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
     }
 )
+resp.raise_for_status()  # otherwise an error body is saved as voiceover.mp3
 with open("voiceover.mp3", "wb") as f:
     f.write(resp.content)
 ```
@@ -223,7 +224,7 @@ with open("voiceover.mp3", "wb") as f:
 
 Use the `fal-ai-media` skill for:
 - Background music generation
-- Sound effects (ThinkSound model for video-to-audio)
+- Sound effects (MMAudio for video-to-audio)
 - Transition sounds
 
 ### Generated visuals with fal.ai
@@ -292,7 +293,8 @@ reframed = video.reframe(start=0, end=60, target="vertical", mode=ReframeMode.sm
 
 ```bash
 # Detect scene changes (threshold 0.3 = moderate sensitivity)
-ffmpeg -i input.mp4 -vf "select='gt(scene,0.3)',showinfo" -vsync vfr -f null - 2>&1 | grep showinfo
+# -fps_mode needs FFmpeg 5.1+; FFmpeg 9.0 removed the old -vsync. On FFmpeg 5.0 or older use -vsync vfr
+ffmpeg -i input.mp4 -vf "select='gt(scene,0.3)',showinfo" -fps_mode vfr -f null - 2>&1 | grep showinfo
 ```
 
 ### Silence detection for auto-cut
@@ -332,9 +334,9 @@ identify the 5 most engaging 30-second clips for social media."
 
 ## Native Fusion Presets
 
-[ITO Production v1](assets/fusion/ito-production-v1/README.md) provides restrained highlight bloom, opposing RGB spatial offsets and a luminance/edge halo. The exact files passed prior native import, save/reopen and short motion-render checks after two-source visual review. These are starting values requiring shot-specific review; the halo does not detect or track subjects.
+[ITO Production v1](assets/fusion/ito-production-v1/README.md) (macOS installer) provides restrained highlight bloom, opposing RGB spatial offsets and a luminance/edge halo. The exact files passed prior native import, save/reopen and short motion-render checks after two-source visual review. These are starting values requiring shot-specific review; the halo does not detect or track subjects.
 
-[ITO V28](assets/fusion/ito-v28/README.md) contains preserved, native-verified Fusion graph snippets and an idempotent Lua installer. These are technical compatibility examples, **not recommended production defaults**: their documented visual limitations require tuning and taste review before use. See the bundle provenance for the scope of prior import and render checks.
+[ITO V28](assets/fusion/ito-v28/README.md) (macOS installer) contains preserved, native-verified Fusion graph snippets and an idempotent Lua installer. These are technical compatibility examples, **not recommended production defaults**: their documented visual limitations require tuning and taste review before use. See the bundle provenance for the scope of prior import and render checks.
 
 ## Related Skills
 

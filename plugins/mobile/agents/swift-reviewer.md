@@ -102,7 +102,7 @@ swift build
 if command -v swiftlint >/dev/null 2>&1; then swiftlint lint --quiet; else echo "[info] swiftlint not installed - skipping lint (install via 'brew install swiftlint')"; fi
 swift test
 swift package resolve
-if command -v swift-format >/dev/null 2>&1; then swift-format lint -r . 2>&1 | head -30; else echo "[info] swift-format not installed - skipping format check"; fi
+if swift format --version >/dev/null 2>&1; then swift format lint -r . 2>&1 | head -30; elif command -v swift-format >/dev/null 2>&1; then swift-format lint -r . 2>&1 | head -30; else echo "[info] swift-format not available - skipping format check"; fi
 ```
 
 ## Approval Criteria

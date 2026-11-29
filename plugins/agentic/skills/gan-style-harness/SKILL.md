@@ -23,14 +23,14 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 - Frontend design tasks requiring high visual quality
 - Full-stack projects that need working features, not just code
 - Any task where "AI slop" aesthetics are unacceptable
-- Projects where you want to invest $50-200 for production-quality output
+- Projects where you want to invest USD 50-200 for production-quality output
 
 ## When NOT to Use
 
 - Quick single-file fixes (use standard `claude -p`)
-- Tasks with tight budget constraints (<$10)
+- Tasks with tight budget constraints (under USD 10)
 - Simple refactoring (use de-sloppify pattern instead)
-- Tasks that are already well-specified with tests (use the `test-driven-development` skill)
+- Tasks that are already well-specified with tests — use (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development`
 
 ## Architecture
 
@@ -76,7 +76,7 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 - Is deliberately **ambitious** — conservative planning leads to underwhelming results
 - Produces evaluation criteria that the Evaluator will use later
 
-**Model:** Sonnet by default; raise via `GAN_PLANNER_MODEL=opus` for deeper spec expansion
+**Model:** Sonnet by default; pass `--model opus` in the planner step (Step 1 below) for deeper spec expansion
 
 ### 2. Generator Agent
 
@@ -89,7 +89,7 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 - Manages git for version control between iterations
 - Reads Evaluator feedback and incorporates it in next iteration
 
-**Model:** Sonnet by default; raise via `GAN_GENERATOR_MODEL=opus` for maximum coding capability
+**Model:** Sonnet by default; pass `--model opus` in the generator steps (Steps 2 and 4 below) for maximum coding capability
 
 ### 3. Evaluator Agent
 
@@ -106,7 +106,7 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 - Returns structured feedback with scores and specific issues
 - Is engineered to be **ruthlessly strict** — never praises mediocre work
 
-**Model:** Sonnet by default; raise via `GAN_EVALUATOR_MODEL=opus` for stronger judgment + tool use
+**Model:** Sonnet by default; pass `--model opus` in the evaluator step (Step 3 below) for stronger judgment + tool use
 
 ## Evaluation Criteria
 
@@ -148,30 +148,91 @@ The default four criteria, each scored 1-10:
 
 ## Usage
 
+### Files to Create First
+
+The manual loop below reads three files from the project directory. Nothing bundled provides them; create them once.
+
+`PLANNER_PROMPT.md`:
+
+```markdown
+# Planner
+You are a product manager. Expand the one-line brief into an ambitious product spec.
+Write spec.md with: features (user stories + acceptance criteria), sprints (ordered, each shippable),
+visual design direction (palette, typography, layout, tone), and the evaluation criteria the
+Evaluator will score against (use the rubric in EVALUATOR_PROMPT.md). Do not write code.
+```
+
+`EVALUATOR_PROMPT.md`:
+
+```markdown
+# Evaluator
+You are a ruthlessly strict QA engineer. Never praise mediocre work; never fix code yourself.
+Test the live app with the Playwright MCP tools: click through every feature in spec.md, fill forms,
+trigger error states. Score each criterion 1-10 with the rubric below and compute the weighted score
+(pass threshold 7.0).
+
+<paste the Evaluation Rubric block from this skill>
+
+Write scores, the weighted total and every issue found (steps to reproduce, expected vs actual)
+to the feedback file named in your instructions (feedback-NNN.md).
+```
+
+`playwright-mcp.json`:
+
+```json
+{"mcpServers": {"playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.85"]}}}
+```
+
 ### Via Claude Code (Manual)
 
 ```bash
 # In a Manual-mode `claude -p` run, calls that need approval are denied, so
 # every writing step needs permission flags. playwright-mcp.json defines a
 # Playwright MCP server named "playwright" for the evaluator.
+#
+# This script runs the dev server, not the generator: a `claude -p` run waits
+# for a background command it started (such as a dev server) until that
+# command exits or reaches its time limit, so a generator that starts the
+# server stalls its step and the server is gone before the evaluator runs.
+start_server() {  # call after every generator step so the evaluator sees fresh code
+  set -m  # job control for this launch only: the server gets its own process group, so stop_server can end npm and its children
+  npm run dev -- --port 3000 > dev-server.log 2>&1 &  # adjust to your dev script's port flag
+  echo $! > .dev-server.pid
+  set +m  # off again, so each `claude -p` step stays in the script's process group and Ctrl-C stops the whole script
+  for _ in $(seq 60); do
+    curl -sf -o /dev/null http://localhost:3000 && return 0
+    sleep 1
+  done
+  echo "dev server did not come up; see dev-server.log" >&2
+  return 1
+}
+stop_server() {
+  [ -f .dev-server.pid ] && kill -- "-$(cat .dev-server.pid)" 2>/dev/null
+  rm -f .dev-server.pid
+}
+trap stop_server EXIT
+trap 'exit 130' INT  # Ctrl-C: exit (the EXIT trap stops the server) instead of going on to the next step
+trap 'exit 143' TERM
 
 # Step 1: Plan
 claude -p --model sonnet "You are a Product Planner. Read PLANNER_PROMPT.md. Expand this brief into a full product spec: 'Build a Kanban board app'. Write spec to spec.md" \
   --permission-mode acceptEdits
 
 # Step 2: Generate (iteration 1)
-claude -p --model sonnet "You are a Generator. Read spec.md. Implement Sprint 1. Start the dev server on port 3000." \
+claude -p --model sonnet "You are a Generator. Read spec.md. Implement Sprint 1. Do not start the dev server; the harness starts it." \
   --permission-mode acceptEdits --allowedTools "Bash(npm *)" "Bash(npx *)" "Bash(git *)"
 
-# Step 3: Evaluate (iteration 1)
+# Step 3: Evaluate (iteration 1) against a freshly started server
+start_server || exit 1
 claude -p --model sonnet "You are an Evaluator. Read EVALUATOR_PROMPT.md. Test the live app at http://localhost:3000. Score against the rubric. Write feedback to feedback-001.md" \
   --mcp-config ./playwright-mcp.json --allowedTools "Read" "Write" "Bash" "mcp__playwright__*"
+stop_server
 
 # Step 4: Generate (iteration 2 — reads feedback)
-claude -p --model sonnet "You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores." \
+claude -p --model sonnet "You are a Generator. Read spec.md and feedback-001.md. Address all issues. Improve the scores. Do not start the dev server; the harness starts it." \
   --permission-mode acceptEdits --allowedTools "Bash(npm *)" "Bash(npx *)" "Bash(git *)"
 
-# Repeat steps 3-4 until pass threshold met
+# Repeat steps 3-4 (start_server, evaluate, stop_server, generate) until pass threshold met
 ```
 
 ## Evolution Across Model Capabilities
@@ -242,12 +303,12 @@ Nothing bundled reads these variables. They are suggested names for the knobs to
 
 ## Results: What to Expect
 
-Based on Anthropic's published results. The solo run and the 6-hour/$200 harness run used Claude Opus 4.5 for every role; the ~4-hour/$125 figure is from a later run on Opus 4.6. Neither is representative of the Sonnet defaults above:
+Based on Anthropic's published results. The solo run and the 6-hour/USD 200 harness run used Claude Opus 4.5 for every role; the ~4-hour/USD 124 figure is from a later run on Opus 4.6. Neither is representative of the Sonnet defaults above:
 
 | Metric | Solo Agent | GAN Harness | Improvement |
 |--------|-----------|-------------|-------------|
 | Time | 20 min | 4-6 hours | 12-18x longer |
-| Cost | $9 | $125-200 | 14-22x more |
+| Cost | USD 9 | USD 124-200 | 14-22x more |
 | Quality | Barely functional | Production-ready | Phase change |
 | Core features | Broken | All working | N/A |
 | Design | Generic AI slop | Distinctive, polished | N/A |

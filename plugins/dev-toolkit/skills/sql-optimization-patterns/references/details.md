@@ -43,8 +43,11 @@ results = db.query("""
 # Or batch load
 users = db.query("SELECT * FROM users LIMIT 10")
 user_ids = [u.id for u in users]
+# Drivers do not expand a list into a single "?": generate one placeholder per id
+# (PostgreSQL drivers can instead bind an array: WHERE user_id = ANY(%s))
+placeholders = ", ".join("?" * len(user_ids))
 orders = db.query(
-    "SELECT * FROM orders WHERE user_id IN (?)",
+    f"SELECT * FROM orders WHERE user_id IN ({placeholders})",
     user_ids
 )
 # Group orders by user_id
@@ -270,7 +273,7 @@ CREATE TABLE orders_2024_q2 PARTITION OF orders
 
 -- Queries automatically use appropriate partition
 SELECT * FROM orders
-WHERE created_at BETWEEN '2024-02-01' AND '2024-02-28';
+WHERE created_at >= '2024-02-01' AND created_at < '2024-03-01';
 -- Only scans orders_2024_q1 partition
 ```
 

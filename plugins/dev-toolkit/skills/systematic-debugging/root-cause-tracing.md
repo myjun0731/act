@@ -98,10 +98,10 @@ npm test 2>&1 | grep 'DEBUG git init'
 
 If something appears during tests but you don't know which test:
 
-Use the bisection script `find-polluter.sh` in this directory:
+Use the bisection script `find-polluter.sh` in this skill's directory. Run it from the project root, because it searches for tests and runs `npm test` relative to the current directory:
 
 ```bash
-bash ./find-polluter.sh '.git' 'src/**/*.test.ts'
+bash /path/to/systematic-debugging/find-polluter.sh 'packages/core/.git' 'src/**/*.test.ts'   # run from the project root
 ```
 
 Runs tests one-by-one, stops at first polluter. See script for usage.
@@ -138,11 +138,11 @@ digraph principle {
     "Fix at source" [shape=box];
     "Add validation at each layer" [shape=box];
     "Bug impossible" [shape=doublecircle];
-    "NEVER fix just the symptom" [shape=octagon, style=filled, fillcolor=red, fontcolor=white];
+    "Fix at symptom + add defense-in-depth" [shape=box];
 
     "Found immediate cause" -> "Can trace one level up?";
     "Can trace one level up?" -> "Trace backwards" [label="yes"];
-    "Can trace one level up?" -> "NEVER fix just the symptom" [label="no"];
+    "Can trace one level up?" -> "Fix at symptom + add defense-in-depth" [label="no - dead end"];
     "Trace backwards" -> "Is this the source?";
     "Is this the source?" -> "Trace backwards" [label="no - keeps going"];
     "Is this the source?" -> "Fix at source" [label="yes"];

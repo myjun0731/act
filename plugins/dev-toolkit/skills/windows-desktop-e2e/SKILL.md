@@ -52,7 +52,7 @@ Your test (Python)
 
 ```bash
 # Python 3.8+, Windows only
-pip install pywinauto pytest pytest-html Pillow pytest-timeout
+pip install pywinauto pytest pytest-html Pillow pytest-timeout pyautogui
 # Optional: screen recording
 # Install ffmpeg and add to PATH: https://ffmpeg.org/download.html
 ```
@@ -359,9 +359,11 @@ import pyautogui
 pyautogui.screenshot("artifacts/fullscreen.png")
 
 # Screen recording with ffmpeg (start before test, stop after)
+import os
 import subprocess
 
 def start_recording(name):
+    os.makedirs("artifacts/videos", exist_ok=True)
     return subprocess.Popen([
         "ffmpeg", "-f", "gdigrab", "-framerate", "10",
         "-i", "desktop", "-y", f"artifacts/videos/{name}.mp4"
@@ -522,8 +524,12 @@ def pytest_runtest_makereport(item, call):
 ### Tier 2 — Windows Job Object (optional: process-lifetime containment)
 
 Attach the process to a Job Object so it is **automatically terminated** when
-the test fixture's job handle is GC'd. Also prevents the app from spawning
-child processes that escape fixture cleanup.
+the job handle is closed (explicit `CloseHandle(job)` in fixture teardown, or
+automatically when the pytest process exits). Child processes the app spawns
+after the assignment join the job by default. A child started in the moment
+between `Popen` and the assignment is not covered, so assign the job right after
+`Popen`; if the app spawns helpers immediately at startup, launch it through a small
+launcher process that is itself already in the job.
 
 > **Scope of isolation:** Job Objects do NOT virtualize filesystem access or
 > block network traffic. File-write and network isolation require AppContainer,
@@ -537,19 +543,22 @@ import ctypes, ctypes.wintypes as wt
 
 def restrict_process(pid: int):
     """
-    Attach the process to a Job Object that prevents it from:
-    - spawning processes outside the job (LIMIT_KILL_ON_JOB_CLOSE)
+    Attach the process to a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE:
+    closing the job handle kills the process and every child it spawned.
     Does NOT block network — use Windows Firewall rules for that.
     """
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+    JobObjectExtendedLimitInformation  = 9   # KILL_ON_JOB_CLOSE needs the extended struct
     # Minimal rights: SET_QUOTA (0x0100) | TERMINATE (0x0001)
     PROCESS_SET_QUOTA_AND_TERMINATE    = 0x0101
 
-    kernel32 = ctypes.windll.kernel32
-    job   = kernel32.CreateJobObjectW(None, None)
-    hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wt.HANDLE
+    kernel32.OpenProcess.restype = wt.HANDLE
+    kernel32.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD]
+    kernel32.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]
+    kernel32.CloseHandle.argtypes = [wt.HANDLE]
 
-    # Correct struct layout — LimitFlags is at offset +16, not +44
     class JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
         _fields_ = [
             ("PerProcessUserTimeLimit", wt.LARGE_INTEGER),
@@ -563,14 +572,37 @@ def restrict_process(pid: int):
             ("SchedulingClass",        wt.DWORD),
         ]
 
-    info = JOBOBJECT_BASIC_LIMIT_INFORMATION()
-    info.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-    ok = kernel32.SetInformationJobObject(job, 2, ctypes.byref(info), ctypes.sizeof(info))
-    if not ok:
-        raise ctypes.WinError()
-    kernel32.AssignProcessToJobObject(job, hproc)
+    class IO_COUNTERS(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ulonglong) for n in (
+            "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+            "ReadTransferCount", "WriteTransferCount", "OtherTransferCount")]
+
+    class JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", JOBOBJECT_BASIC_LIMIT_INFORMATION),
+            ("IoInfo",                IO_COUNTERS),
+            ("ProcessMemoryLimit",    ctypes.c_size_t),
+            ("JobMemoryLimit",        ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed",     ctypes.c_size_t),
+        ]
+
+    job   = kernel32.CreateJobObjectW(None, None)
+    hproc = kernel32.OpenProcess(PROCESS_SET_QUOTA_AND_TERMINATE, False, pid)
+    if not job or not hproc:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    ok = kernel32.SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                          ctypes.byref(info), ctypes.sizeof(info))
+    ok = ok and kernel32.AssignProcessToJobObject(job, hproc)
+    err = ctypes.get_last_error()
     kernel32.CloseHandle(hproc)
-    return job  # keep alive — job closes (kills proc) when GC'd
+    if not ok:
+        kernel32.CloseHandle(job)
+        raise ctypes.WinError(err)
+    return job  # int handle: call ctypes.windll.kernel32.CloseHandle(job) in teardown to kill the tree; Windows also closes it when pytest exits
 
 # After proc = subprocess.Popen(...):  job = restrict_process(proc.pid)
 ```
@@ -606,17 +638,22 @@ Create `e2e-sandbox.wsb` in your project root:
       Windows Sandbox starts with no Python and no WinGet. Put the python.org
       installer (python-3.11.x-amd64.exe) in the mapped e2e_test folder and
       install it silently, then install deps and run tests. Artifacts are
-      written back to the host via the MappedFolder above.
+      written back to the host via the MappedFolder above. The steps live in
+      run-e2e.ps1 (below) so the command stays on one line.
     -->
-    <Command>powershell -Command "
-      Start-Process -Wait C:\e2e_test\python-3.11.9-amd64.exe -ArgumentList '/quiet InstallAllUsers=1 PrependPath=1';
-      $env:PATH = 'C:\Program Files\Python311;C:\Program Files\Python311\Scripts;' + $env:PATH;
-      cd C:\e2e_test;
-      pip install -r requirements.txt;
-      pytest tests\ -v
-    "</Command>
+    <Command>powershell -ExecutionPolicy Bypass -File C:\e2e_test\run-e2e.ps1</Command>
   </LogonCommand>
 </Configuration>
+```
+
+`run-e2e.ps1` (in the mapped `e2e_test` folder):
+
+```powershell
+Start-Process -Wait C:\e2e_test\python-3.11.9-amd64.exe -ArgumentList '/quiet InstallAllUsers=1 PrependPath=1'
+$env:PATH = 'C:\Program Files\Python311;C:\Program Files\Python311\Scripts;' + $env:PATH
+cd C:\e2e_test
+pip install -r requirements.txt
+pytest tests\ -v
 ```
 
 Launch: `WindowsSandbox.exe e2e-sandbox.wsb`
@@ -634,7 +671,7 @@ Launch: `WindowsSandbox.exe e2e-sandbox.wsb`
 
 ### Prevent hanging tests
 
-Add `pytest-timeout` to cap any single test. In `pytest.ini` set `timeout = 60` and `timeout_method = thread`. Note: `thread` method cannot kill Qt app subprocesses on Windows — add `atexit.register(lambda: [p.kill() for p in psutil.Process().children(recursive=True)])` in `conftest.py` to reap orphans.
+Add `pytest-timeout` to cap any single test. In `pytest.ini` set `timeout = 60` and `timeout_method = thread`. Note: on timeout the `thread` method calls `os._exit()`, so teardown and `atexit` handlers do not run. To reap the app (and its children) on a hard timeout, attach it to a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` (Tier 2): Windows closes the job handle when the pytest process exits and kills everything in the job.
 
 ## CI/CD Integration
 
@@ -647,13 +684,13 @@ jobs:
   e2e:
     runs-on: windows-latest   # real GUI environment, no Xvfb needed
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
 
       - name: Install deps
-        run: pip install pywinauto pytest pytest-html Pillow
+        run: pip install pywinauto pytest pytest-html Pillow pytest-timeout pyautogui
 
       - name: Build app
         run: cmake --build build --config Release  # adjust to your build system
@@ -665,7 +702,7 @@ jobs:
           CI: "true"
         run: pytest tests/ --html=artifacts/report.html --self-contained-html --junitxml=artifacts/results.xml -v
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-artifacts
@@ -728,9 +765,12 @@ from pywinauto import Desktop
 def select_combo_item(page, combo_spec, item_text):
     page.click(combo_spec)
     # Dropdown appears as a new root-level window
-    # class_name varies by Qt version — verify with Accessibility Insights
-    # Qt 5.x: "Qt5QWindowIcon"  |  Qt 6.x: "Qt6QWindowIcon" — verify with Accessibility Insights
-    popup = Desktop(backend="uia").window(class_name_re="Qt[56]QWindowIcon")
+    # UIA ClassName is the Qt class of the popup ("QComboBoxPrivateContainer") when Qt's UIA
+    # provider answers, or the Win32 popup class when it does not: "Qt" + version digits +
+    # "QWindowPopup..." (e.g. "Qt5152QWindowPopupDropShadowSaveBits"). "...QWindowIcon" is a
+    # normal top-level window, not the popup. Verify with Accessibility Insights.
+    popup = Desktop(backend="uia").window(
+        class_name_re=r"QComboBoxPrivateContainer|Qt[56]\d*QWindowPopup.*")
     popup.wait("visible", timeout=5)
     popup.child_window(title=item_text).click_input()
 ```
@@ -889,5 +929,5 @@ pytest tests/test_login.py --count=5 -v
 ## Related Skills
 
 - `e2e-testing` — Playwright E2E for web applications
-- `cpp-testing` — C++ unit/integration testing with GoogleTest
-- `cpp-coding-standards` — C++ code style and patterns
+- `cpp-testing` — C++ unit/integration testing with GoogleTest (lang-toolkit plugin, if installed)
+- `cpp-coding-standards` — C++ code style and patterns (lang-toolkit plugin, if installed)

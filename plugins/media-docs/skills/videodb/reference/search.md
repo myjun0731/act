@@ -15,7 +15,7 @@ Index the transcribed speech content of a video for semantic and keyword search:
 ```python
 video = coll.get_video(video_id)
 
-# force=True makes indexing idempotent — skips if already indexed
+# force=True avoids the "already exists" error (the server may re-index, which can incur cost)
 video.index_spoken_words(force=True)
 ```
 
@@ -27,7 +27,7 @@ This transcribes the audio track and builds a searchable index over the spoken c
 |-----------|------|---------|-------------|
 | `language_code` | `str\|None` | `None` | Language code of the video |
 | `segmentation_type` | `SegmentationType` | `SegmentationType.sentence` | Segmentation type (`sentence` or `llm`) |
-| `force` | `bool` | `False` | Set to `True` to skip if already indexed (avoids "already exists" error) |
+| `force` | `bool` | `False` | `force=True` avoids the "already exists" error (the server may re-index, which can incur cost) |
 | `callback_url` | `str\|None` | `None` | Webhook URL for async notification |
 
 ### Scene Index
@@ -229,4 +229,4 @@ print(stream_url)
 - **Use keyword search for precision**: When you need exact term matches, keyword search avoids semantic drift.
 - **Handle "No results found"**: `video.search()` raises `InvalidRequestError` when no results match. Always wrap search calls in try/except and treat `"No results found"` as an empty result set.
 - **Filter scene search noise**: Semantic scene search can return low-relevance results for vague queries. Use `score_threshold=0.3` (or higher) to filter noise.
-- **Idempotent indexing**: Use `index_spoken_words(force=True)` to safely re-index. `index_scenes()` has no `force` parameter — wrap it in try/except and extract the existing `scene_index_id` from the error message with `re.search(r"id\s+([a-f0-9]+)", str(e))`.
+- **Repeat-safe indexing**: Use `index_spoken_words(force=True)` so a second call does not fail; the server may re-index, which can incur cost. `index_scenes()` has no `force` parameter — wrap it in try/except and extract the existing `scene_index_id` from the error message with `re.search(r"id\s+([a-f0-9]+)", str(e))`.

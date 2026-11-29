@@ -150,7 +150,7 @@ Task: "Fix the authentication token expiry bug"
 
 Cycle 1:
   DISPATCH: Search for "token", "auth", "expiry" in src/**
-  EVALUATE: Found auth.ts (0.9), tokens.ts (0.8), user.ts (0.3)
+  EVALUATE: Found auth.ts (0.9), tokens.ts (0.8), user.ts (0.1)
   REFINE: Add "refresh", "jwt" keywords; exclude user.ts
 
 Cycle 2:

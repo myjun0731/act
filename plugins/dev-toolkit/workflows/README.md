@@ -35,7 +35,10 @@
 
 ## 구조
 
-둘 다 **팬아웃 → 검증 → 요약** 파이프라인이다(단계 간 배리어 없음).
+리프는 모두 **팬아웃 → (검증) → 요약** 골격이지만 세부는 다르다. 지적을 반박 검증하는 단계는
+review-changes·sql-db-audit·migration-verify·impact-analysis에만 있고, codebase-map·design-approaches·db-diff에는 없다
+(test-coverage-boost의 검증은 빌드·테스트 1회 실행). review-changes·sql-db-audit·migration-verify는 리뷰(점검)→검증 사이에
+배리어가 없는 파이프라인이고, codebase-map(통합 전)·impact-analysis(중복 제거 전)는 배리어가 있다. 자세한 흐름은 아래 각 항목 참조.
 
 - `review-changes`: 분류 1개 → 파일별 리뷰 → 지적별 반박 검증 → 요약 1개.
   라우팅: java→`java-reviewer`, sql_mapper→`sql-pro`(+5방언·이관함정 프롬프트), react/vue/ts→각 리뷰어,
@@ -71,5 +74,6 @@
   실제 변경 규모에서는 `/config`의 **Dynamic workflow size**를 `medium`/`large`로 올려야 한다.
   변경이 크면 경로·PR로 범위를 좁혀 호출하는 편이 좋다.
 - **실행 승인**: 동적 워크플로우는 명시적 opt-in에서만 실행된다(프롬프트에서 요청하거나 커맨드로 실행).
-  권한 규칙 `Workflow` 또는 `Workflow(review-changes)`로 허용할 수 있다.
+  권한 규칙 `Workflow`(모든 워크플로) 또는 `Workflow(dev-toolkit:review-changes)`(이 워크플로 하나)로 허용할 수 있다.
+  플러그인 워크플로는 플러그인 이름으로 네임스페이스가 붙어 `/dev-toolkit:review-changes`로 실행된다.
 - 자체 저작물(외부 내재화 아님).

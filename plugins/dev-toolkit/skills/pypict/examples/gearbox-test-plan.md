@@ -49,7 +49,6 @@ IF [CurrentGear] = "Neutral" AND [ShiftRequest] <> "None" THEN [VehicleSpeed] = 
 
 # Constraint 2: Reverse requires vehicle stopped
 IF [CurrentGear] = "Reverse" AND [ShiftRequest] = "None" THEN [VehicleSpeed] IN {"Stopped", "Low"};
-IF [ShiftRequest] = "PaddleDown" AND [CurrentGear] = "1st" THEN [VehicleSpeed] = "Stopped";
 
 # Constraint 3: Engine RPM correlates with vehicle speed and gear
 IF [VehicleSpeed] = "Stopped" THEN [EngineRPM] IN {"Idle", "Low"};
@@ -104,116 +103,138 @@ IF [Incline] = "DownHill" AND [BrakeStatus] IN {"Light", "Hard"} THEN [EngineRPM
 
 ## Generated Test Cases
 
+This table was produced from the model above with a greedy pairwise generator, not with the PICT binary. Rows 1-9 are seed rows for specific safety features (Park, leaving Reverse, hill start assist, mode-specific automatic shifts, overrun protection, paddle upshift, stall prevention). They play the same role as a PICT `/e:` seeding file. Rows 10-58 complete the pairwise coverage. Every row satisfies all 29 constraint statements, and together the rows cover all 1,126 allowed value pairs. Running `pict` on the same model produces a different but equally valid suite, so the row count and order will differ.
+
+Expected outputs apply the checks in this order, and the first one that fires decides the result: critical hydraulic pressure, multiple sensor failures, critical temperature, speed sensor failure, then the shift logic of Section 4 of the specification. Degraded conditions (low hydraulic pressure, warm gearbox, RPM or throttle sensor failure) turn a success into a warning; wet or icy roads add a note. Pairwise packs several fault values into one row, so many generated rows stop at an early check (input masking).
+
 | Test # | Mode | Gear | Speed | RPM | Throttle | Brake | ShiftReq | Temp | Road | Incline | Sensor | Hydraulic | Expected Output |
 |--------|------|------|-------|-----|----------|-------|----------|------|------|---------|--------|-----------|-----------------|
-| 1 | Manual | Park | Stopped | Idle | Closed | NotApplied | None | Normal | Dry | Flat | AllOK | Normal | Success: Vehicle parked, engine idling |
-| 2 | Sport | 3rd | Medium | High | Medium | NotApplied | Automatic | Normal | Wet | Flat | AllOK | Normal | Success: Upshift to 4th at 5500 RPM |
-| 3 | Eco | 2nd | Low | Low | Light | NotApplied | Automatic | Normal | Dry | UpHill | AllOK | Normal | Success: Hold 2nd gear, insufficient RPM for upshift |
-| 4 | Manual | 4th | High | Normal | Medium | NotApplied | PaddleUp | Normal | Dry | Flat | AllOK | Normal | Success: Upshift to 5th gear via paddle |
-| 5 | Sport | 5th | VeryHigh | High | Medium | NotApplied | None | Normal | Dry | DownHill | AllOK | Normal | Success: Hold 5th gear, RPM in range |
-| 6 | Eco | 3rd | Medium | Low | Closed | Light | None | Normal | Wet | Flat | AllOK | Normal | Success: Downshift to 2nd, low RPM + closed throttle |
-| 7 | Manual | 1st | Stopped | Idle | Closed | Hard | None | Cold | Dry | Flat | AllOK | Normal | Success: Stationary in 1st with brake applied |
-| 8 | Sport | 2nd | Low | Normal | Heavy | NotApplied | Automatic | Normal | Dry | UpHill | AllOK | Normal | Success: Hold 2nd gear for power uphill |
-| 9 | Eco | 6th | VeryHigh | Normal | Light | NotApplied | None | Normal | Dry | Flat | AllOK | Normal | Success: Cruising in 6th gear |
-| 10 | Manual | Reverse | Stopped | Low | Closed | NotApplied | None | Normal | Wet | Flat | AllOK | Normal | Success: In reverse, vehicle stopped |
-| 11 | Sport | 3rd | Medium | RedLine | Heavy | NotApplied | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Upshift to 4th to prevent over-rev |
-| 12 | Eco | 1st | Low | Normal | Medium | NotApplied | Automatic | Normal | Ice | Flat | AllOK | Normal | Success: Smooth upshift to 2nd |
-| 13 | Manual | 4th | Medium | Low | Closed | Light | PaddleDown | Normal | Dry | DownHill | AllOK | Normal | Success: Downshift to 3rd for engine braking |
-| 14 | Sport | 3rd | Low | High | Light | Hard | None | Normal | Ice | Flat | AllOK | Normal | Warning: Reduce shift aggressiveness on ice |
-| 15 | Eco | 2nd | Medium | Normal | Light | NotApplied | None | Warm | Dry | Flat | AllOK | Normal | Success: Upshift to 3rd (or 4th skip-shift) |
-| 16 | Manual | Neutral | Stopped | Idle | Closed | NotApplied | None | Normal | Dry | Flat | AllOK | Normal | Success: Neutral, engine idling |
-| 17 | Sport | 5th | High | High | Medium | NotApplied | PaddleDown | Normal | Dry | Flat | AllOK | Normal | Success: Downshift to 4th |
-| 18 | Eco | 3rd | Medium | Normal | Closed | NotApplied | Automatic | Normal | Wet | UpHill | AllOK | Normal | Success: Hold 3rd gear for uphill |
-| 19 | Manual | 1st | Low | High | Heavy | NotApplied | PaddleUp | Normal | Dry | Flat | AllOK | Normal | Success: Upshift to 2nd |
-| 20 | Sport | 4th | VeryHigh | RedLine | Medium | NotApplied | None | Normal | Dry | Flat | AllOK | Normal | Warning: Prevent downshift, would over-rev |
-| 21 | Eco | 3rd | Stopped | Idle | Closed | Hard | None | Normal | Dry | UpHill | AllOK | Normal | Success: Hill start assist activated |
-| 22 | Manual | 2nd | Medium | Normal | Light | NotApplied | None | Cold | Dry | Flat | AllOK | Normal | Success: Hold 2nd, cold mode conservative |
-| 23 | Sport | 6th | VeryHigh | Normal | Light | NotApplied | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Hold 6th, optimal cruising |
-| 24 | Eco | 1st | Stopped | Low | Closed | NotApplied | Automatic | Normal | Dry | Flat | SpeedFail | Normal | Error: Limit to current gear, speed sensor failed |
-| 25 | Manual | 3rd | Medium | Normal | Medium | NotApplied | PaddleUp | Normal | Dry | Flat | RPMFail | Normal | Success: Upshift using speed-based logic fallback |
-| 26 | Sport | 3rd | Low | Low | Closed | NotApplied | None | Critical | Dry | Flat | AllOK | Normal | Error: Limp-home mode, critical temperature |
-| 27 | Eco | 3rd | Medium | Normal | Light | NotApplied | None | Normal | Dry | Flat | MultipleFail | Normal | Error: Limp-home mode, multiple sensor failures |
-| 28 | Manual | 4th | High | High | Medium | NotApplied | None | Normal | Dry | Flat | AllOK | Low | Warning: Reduced shift speed, low hydraulic pressure |
-| 29 | Sport | 3rd | Medium | Normal | Medium | NotApplied | None | Normal | Dry | Flat | AllOK | Critical | Error: Lock in current gear, critical hydraulic failure |
-| 30 | Eco | 2nd | Low | Low | Light | NotApplied | Automatic | Normal | Ice | Flat | AllOK | Normal | Success: Gentle upshift, ice mode active |
-| 31 | Manual | 5th | VeryHigh | Normal | Medium | NotApplied | PaddleDown | Normal | Wet | Flat | AllOK | Normal | Success: Downshift to 4th |
-| 32 | Sport | 1st | Stopped | Idle | Closed | Hard | None | Normal | Dry | DownHill | AllOK | Normal | Success: Holding brake on downhill |
-| 33 | Eco | 4th | High | Low | Closed | Light | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Downshift to 3rd, low RPM |
-| 34 | Manual | 6th | VeryHigh | High | Heavy | NotApplied | None | Normal | Dry | Flat | AllOK | Normal | Success: Maximum speed in top gear |
-| 35 | Sport | 2nd | Medium | RedLine | Medium | NotApplied | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Emergency upshift to prevent damage |
-| 36 | Eco | 1st | Low | Normal | Light | NotApplied | Automatic | Warm | Dry | Flat | ThrottleFail | Normal | Success: Conservative shift points, throttle sensor failed |
-| 37 | Manual | Park | Stopped | Idle | Closed | Hard | None | Normal | Ice | Flat | AllOK | Normal | Success: Park brake, ice condition noted |
-| 38 | Sport | 4th | High | High | Medium | Light | None | Normal | Dry | DownHill | AllOK | Normal | Success: Engine braking with downshift |
-| 39 | Eco | 5th | VeryHigh | Normal | Closed | NotApplied | None | Normal | Wet | Flat | AllOK | Normal | Success: Coasting in 5th gear |
-| 40 | Manual | 3rd | Medium | High | Heavy | NotApplied | PaddleUp | Cold | Dry | UpHill | AllOK | Normal | Success: Upshift to 4th, cold mode allows manual override |
+| 1 | Manual | Park | Stopped | Idle | Closed | NotApplied | None | Normal | Dry | Flat | AllOK | Normal | Success: Vehicle parked |
+| 2 | Manual | Reverse | Stopped | Idle | Closed | Hard | PaddleUp | Normal | Dry | Flat | AllOK | Normal | Success: Shift from Reverse to 1st accepted (vehicle stopped) |
+| 3 | Eco | 1st | Stopped | Idle | Closed | NotApplied | None | Normal | Dry | UpHill | AllOK | Normal | Success: Stopped in 1st - hill start assist holds brake pressure for 2 s |
+| 4 | Eco | 2nd | Medium | Normal | Light | NotApplied | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Auto-upshift to 3rd |
+| 5 | Sport | 3rd | Medium | RedLine | Medium | NotApplied | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Auto-upshift to 4th |
+| 6 | Sport | 4th | Medium | Normal | Closed | Hard | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Auto-downshift to 3rd |
+| 7 | Manual | 3rd | Medium | RedLine | Medium | NotApplied | PaddleDown | Normal | Dry | Flat | AllOK | Normal | Warning: Shift Not Possible - downshift would over-rev (overrun protection) |
+| 8 | Manual | 4th | High | Normal | Medium | NotApplied | PaddleUp | Normal | Dry | Flat | AllOK | Normal | Success: Upshift to 5th via paddle |
+| 9 | Eco | 3rd | Medium | Idle | Closed | Light | Automatic | Normal | Dry | Flat | AllOK | Normal | Success: Auto-downshift to 2nd (stall prevention) |
+| 10 | Sport | 5th | High | Low | Medium | Light | None | Warm | Ice | UpHill | SpeedFail | Critical | Error: Lock in current gear (5th), critical hydraulic pressure |
+| 11 | Eco | 6th | VeryHigh | High | Light | Light | PaddleDown | Normal | Dry | Flat | RPMFail | Normal | Warning: Shift Not Possible - downshift would over-rev (overrun protection) (RPM sensor failed: speed-based shift logic) |
+| 12 | Eco | 3rd | Stopped | Low | Heavy | NotApplied | PaddleUp | Critical | Dry | DownHill | SpeedFail | Normal | Error: Limp-home mode (3rd gear only), critical temperature |
+| 13 | Eco | 4th | Low | Idle | Heavy | NotApplied | PaddleDown | Warm | Dry | DownHill | SpeedFail | Normal | Error: Speed sensor failed - hold 4th, PaddleDown request ignored |
+| 14 | Sport | Reverse | Low | Normal | Light | Light | None | Normal | Dry | DownHill | AllOK | Critical | Error: Lock in current gear (Reverse), critical hydraulic pressure |
+| 15 | Manual | Reverse | High | RedLine | Closed | NotApplied | Automatic | Normal | Ice | DownHill | RPMFail | Normal | Warning: Shift Not Possible - vehicle must stop before leaving Reverse (RPM sensor failed: speed-based shift logic; ice road: reduced shift aggressiveness) |
+| 16 | Manual | 3rd | Medium | Low | Heavy | NotApplied | None | Normal | Wet | UpHill | MultipleFail | Normal | Error: Limp-home mode (3rd gear only), multiple sensor failures |
+| 17 | Manual | Neutral | Low | Normal | Closed | Hard | None | Critical | Ice | UpHill | ThrottleFail | Normal | Error: Limp-home mode (3rd gear only), critical temperature |
+| 18 | Eco | Reverse | VeryHigh | High | Medium | NotApplied | PaddleUp | Warm | Wet | UpHill | ThrottleFail | Normal | Warning: Shift Not Possible - vehicle must stop before leaving Reverse (high temperature: reduced shift frequency; throttle sensor failed: conservative shift points; wet road: reduced shift aggressiveness) |
+| 19 | Sport | Park | Stopped | Low | Light | Hard | None | Warm | Dry | Flat | RPMFail | Critical | Error: Lock in current gear (Park), critical hydraulic pressure |
+| 20 | Sport | 3rd | High | Idle | Light | Hard | PaddleDown | Critical | Dry | UpHill | ThrottleFail | Normal | Error: Limp-home mode (3rd gear only), critical temperature |
+| 21 | Sport | 6th | High | High | Closed | Hard | PaddleUp | Normal | Dry | DownHill | AllOK | Normal | Warning: Shift Not Possible - already in top gear |
+| 22 | Sport | 3rd | VeryHigh | High | Closed | Hard | None | Critical | Dry | DownHill | AllOK | Critical | Error: Lock in current gear (3rd), critical hydraulic pressure |
+| 23 | Manual | 1st | Low | RedLine | Light | Hard | None | Cold | Wet | Flat | SpeedFail | Critical | Error: Lock in current gear (1st), critical hydraulic pressure |
+| 24 | Manual | 5th | VeryHigh | High | Heavy | NotApplied | Automatic | Normal | Wet | Flat | AllOK | Low | Warning: Hold 5th (no Manual shift point reached) (low hydraulic pressure: reduced shift speed; wet road: reduced shift aggressiveness) |
+| 25 | Sport | 2nd | High | RedLine | Heavy | NotApplied | None | Normal | Dry | DownHill | ThrottleFail | Critical | Error: Lock in current gear (2nd), critical hydraulic pressure |
+| 26 | Manual | 1st | Medium | Low | Closed | NotApplied | PaddleUp | Normal | Dry | DownHill | RPMFail | Normal | Warning: Upshift to 2nd via paddle (RPM sensor failed: speed-based shift logic) |
+| 27 | Manual | 2nd | Low | Low | Medium | Light | Automatic | Warm | Dry | UpHill | RPMFail | Normal | Warning: Hold 2nd (no Manual shift point reached) (high temperature: reduced shift frequency; RPM sensor failed: speed-based shift logic) |
+| 28 | Manual | 6th | Medium | Low | Heavy | NotApplied | Automatic | Warm | Wet | UpHill | AllOK | Normal | Warning: Hold 6th (no Manual shift point reached) (high temperature: reduced shift frequency; wet road: reduced shift aggressiveness) |
+| 29 | Eco | 5th | VeryHigh | RedLine | Light | NotApplied | PaddleUp | Normal | Dry | DownHill | ThrottleFail | Normal | Warning: Upshift to 6th via paddle (throttle sensor failed: conservative shift points) |
+| 30 | Eco | Park | Stopped | Idle | Medium | Light | PaddleUp | Cold | Ice | UpHill | ThrottleFail | Normal | Warning: Shift from Park to 1st accepted (vehicle stopped) (throttle sensor failed: conservative shift points; ice road: reduced shift aggressiveness) |
+| 31 | Eco | Neutral | Medium | Idle | Heavy | NotApplied | None | Normal | Dry | Flat | RPMFail | Critical | Error: Lock in current gear (Neutral), critical hydraulic pressure |
+| 32 | Manual | 6th | Medium | Normal | Medium | NotApplied | None | Normal | Ice | DownHill | ThrottleFail | Critical | Error: Lock in current gear (6th), critical hydraulic pressure |
+| 33 | Eco | 4th | Stopped | Low | Light | Light | None | Cold | Dry | UpHill | ThrottleFail | Critical | Error: Lock in current gear (4th), critical hydraulic pressure |
+| 34 | Eco | 5th | Medium | Normal | Closed | Hard | PaddleDown | Cold | Dry | DownHill | RPMFail | Normal | Warning: Downshift to 4th via paddle (RPM sensor failed: speed-based shift logic) |
+| 35 | Eco | 3rd | Low | High | Medium | Light | None | Critical | Dry | Flat | MultipleFail | Low | Error: Limp-home mode (3rd gear only), multiple sensor failures |
+| 36 | Manual | Reverse | Low | Normal | Heavy | NotApplied | PaddleUp | Cold | Dry | DownHill | AllOK | Low | Warning: Shift Not Possible - vehicle must stop before leaving Reverse (low hydraulic pressure: reduced shift speed) |
+| 37 | Manual | 2nd | Stopped | Idle | Closed | Hard | PaddleDown | Normal | Wet | UpHill | AllOK | Low | Warning: Downshift to 1st via paddle (low hydraulic pressure: reduced shift speed; wet road: reduced shift aggressiveness) |
+| 38 | Sport | 3rd | VeryHigh | Normal | Light | Hard | None | Warm | Dry | DownHill | MultipleFail | Critical | Error: Lock in current gear (3rd), critical hydraulic pressure |
+| 39 | Eco | 4th | VeryHigh | RedLine | Medium | Light | Automatic | Normal | Wet | UpHill | RPMFail | Low | Warning: Hold 4th (no Eco shift point reached) (low hydraulic pressure: reduced shift speed; RPM sensor failed: speed-based shift logic; wet road: reduced shift aggressiveness) |
+| 40 | Eco | 3rd | High | RedLine | Closed | Light | None | Normal | Dry | UpHill | MultipleFail | Normal | Error: Limp-home mode (3rd gear only), multiple sensor failures |
+| 41 | Eco | Reverse | Medium | Low | Heavy | NotApplied | PaddleDown | Normal | Dry | UpHill | SpeedFail | Normal | Error: Speed sensor failed - hold Reverse, PaddleDown request ignored |
+| 42 | Sport | Neutral | VeryHigh | Normal | Medium | Light | None | Normal | Dry | DownHill | SpeedFail | Normal | Error: Speed sensor failed - hold Neutral, automatic shifting disabled |
+| 43 | Sport | 3rd | Medium | RedLine | Medium | Light | None | Critical | Dry | UpHill | RPMFail | Normal | Error: Limp-home mode (3rd gear only), critical temperature |
+| 44 | Eco | 1st | Medium | High | Closed | NotApplied | Automatic | Normal | Dry | Flat | AllOK | Low | Warning: Auto-upshift to 2nd (low hydraulic pressure: reduced shift speed) |
+| 45 | Sport | 1st | Medium | Normal | Heavy | NotApplied | Automatic | Normal | Wet | Flat | ThrottleFail | Normal | Warning: Hold 1st (no Sport shift point reached) (throttle sensor failed: conservative shift points; wet road: reduced shift aggressiveness) |
+| 46 | Manual | Neutral | Stopped | Low | Light | Hard | PaddleUp | Normal | Dry | UpHill | AllOK | Normal | Success: Shift from Neutral to 1st accepted (vehicle stopped) |
+| 47 | Sport | Neutral | Stopped | Idle | Light | NotApplied | PaddleDown | Critical | Wet | DownHill | AllOK | Normal | Error: Limp-home mode (3rd gear only), critical temperature |
+| 48 | Manual | Park | Stopped | Low | Heavy | NotApplied | PaddleDown | Normal | Dry | DownHill | SpeedFail | Low | Error: Speed sensor failed - hold Park, PaddleDown request ignored |
+| 49 | Manual | 1st | Stopped | Low | Medium | Light | PaddleDown | Normal | Ice | UpHill | AllOK | Normal | Warning: Shift Not Possible - already in lowest gear (ice road: reduced shift aggressiveness) |
+| 50 | Manual | 6th | High | RedLine | Light | Light | PaddleDown | Cold | Dry | Flat | SpeedFail | Low | Error: Speed sensor failed - hold 6th, PaddleDown request ignored |
+| 51 | Manual | 2nd | VeryHigh | High | Closed | Light | PaddleUp | Cold | Ice | DownHill | SpeedFail | Normal | Error: Speed sensor failed - hold 2nd, PaddleUp request ignored |
+| 52 | Eco | Neutral | High | Idle | Closed | Light | None | Cold | Dry | Flat | AllOK | Normal | Success: Neutral held, no drive |
+| 53 | Manual | 1st | High | RedLine | Closed | Hard | PaddleUp | Warm | Wet | Flat | ThrottleFail | Low | Warning: Upshift to 2nd via paddle (low hydraulic pressure: reduced shift speed; high temperature: reduced shift frequency; throttle sensor failed: conservative shift points; wet road: reduced shift aggressiveness) |
+| 54 | Eco | 4th | High | High | Medium | NotApplied | Automatic | Normal | Ice | UpHill | AllOK | Normal | Success: Hold 4th (no Eco shift point reached) (ice road: reduced shift aggressiveness) |
+| 55 | Manual | Park | Stopped | Idle | Heavy | NotApplied | Automatic | Normal | Wet | DownHill | AllOK | Normal | Warning: Shift Not Possible - brake pedal required to leave Park (wet road: reduced shift aggressiveness) |
+| 56 | Eco | 3rd | Stopped | Idle | Light | Light | None | Cold | Ice | Flat | MultipleFail | Low | Error: Limp-home mode (3rd gear only), multiple sensor failures |
+| 57 | Eco | 1st | VeryHigh | RedLine | Medium | Light | PaddleUp | Normal | Dry | Flat | AllOK | Normal | Success: Upshift to 2nd via paddle |
+| 58 | Manual | Neutral | Stopped | Low | Closed | Light | Automatic | Warm | Dry | Flat | AllOK | Low | Warning: Shift from Neutral to 1st accepted (vehicle stopped) (low hydraulic pressure: reduced shift speed; high temperature: reduced shift frequency) |
 
 ## Test Case Summary
 
-- **Total Possible Combinations**: 12 parameters with 3-13 values each = ~159 billion combinations
-- **PICT Generated Test Cases**: 40
-- **Test Reduction**: 99.999999975% reduction
-- **Coverage**: All pairwise (2-way) parameter interactions
-- **Constraints Applied**: 14 business rules and safety constraints
+- **Total Possible Combinations**: 12 parameters with 3-9 values each = 17,496,000 combinations
+- **Generated Test Cases**: 58 (9 seed rows + 49 generated rows)
+- **Test Reduction**: 99.9997% reduction
+- **Coverage**: All 1,126 2-way (pairwise) value pairs that the constraints allow
+- **Constraints Applied**: 14 business rules and safety constraints (29 constraint statements)
 
 ## Test Execution Priority
 
-### Priority 1: Critical Safety Tests (Tests 7, 10, 21, 26, 27, 29, 32, 37)
+### Priority 1: Critical Safety Tests (Tests 1-3, 7, 9-20, 22-23, 25, 30-33, 35-36, 38, 40-43, 46-48, 50-52, 55-56, 58)
 - Park/Neutral safety
 - Reverse lockout
 - Hill start assist
+- Overrun and stall protection
 - Critical temperature handling
 - Sensor failure modes
 - Hydraulic failures
 
-### Priority 2: Core Functionality (Tests 1-6, 8-9, 11-20, 23-25, 30-31, 33-36, 38-40)
+### Priority 2: Core Functionality (Tests 4-6, 8, 21, 49, 54, 57)
 - Normal shifting in all modes
 - Paddle shift operations
 - Automatic shift logic
-- RPM protection
-- Speed-based logic
 
-### Priority 3: Edge Cases (Tests 22, 28)
-- Cold temperature operation
+### Priority 3: Degraded Operation (Tests 24, 26-29, 34, 37, 39, 44-45, 53)
 - Low hydraulic pressure
-- Environmental conditions
+- Warm gearbox
+- RPM or throttle sensor fallback
 
 ## Coverage Analysis
 
 ### Operating Modes Coverage
-- **Manual**: 15 tests (37.5%)
-- **Sport**: 13 tests (32.5%)
-- **Eco**: 12 tests (30%)
+- **Manual**: 23 tests (39.7%)
+- **Sport**: 14 tests (24.1%)
+- **Eco**: 21 tests (36.2%)
 
 ### Gear Range Coverage
-- All gears (Park, N, R, 1-6) tested
-- Emphasis on mid-range gears (2nd-4th) for common scenarios
+- All gears (Park, N, R, 1-6) tested: Park 5, Neutral 7, Reverse 6, 1st 8, 2nd 5, 3rd 12, 4th 6, 5th 4, 6th 5
 
 ### Error Scenarios Coverage
-- Sensor failures: 4 tests (10%)
-- Temperature extremes: 3 tests (7.5%)
-- Hydraulic issues: 2 tests (5%)
-- Environmental conditions: 8 tests (20%)
+- Sensor failures (any SensorStatus other than AllOK): 33 tests (56.9%)
+- Temperature extremes (Cold or Critical): 16 tests (27.6%)
+- Hydraulic issues (Low or Critical): 21 tests (36.2%)
+- Environmental conditions (wet/icy road or incline): 41 tests (70.7%)
 
 ### Shift Request Coverage
-- **None** (steady state): 18 tests (45%)
-- **Automatic**: 12 tests (30%)
-- **PaddleUp**: 5 tests (12.5%)
-- **PaddleDown**: 5 tests (12.5%)
+- **None** (steady state): 20 tests (34.5%)
+- **Automatic**: 14 tests (24.1%)
+- **PaddleUp**: 13 tests (22.4%)
+- **PaddleDown**: 11 tests (19%)
 
 ## Traceability Matrix
 
+A test case is listed only where its expected output exercises the requirement.
+
 | Requirement Section | Test Cases | Coverage |
 |---------------------|------------|----------|
-| 4.1.1 Upshift Conditions | 2, 4, 8, 12, 15, 19, 30, 35 | 100% |
-| 4.1.2 Downshift Conditions | 3, 6, 13, 33, 38 | 100% |
-| 4.1.3 Prohibited Shifts | 10, 20, 35 | 100% |
-| 4.2.1 Hill Start Assist | 21 | 100% |
-| 4.2.2 Overrun Protection | 11, 20, 35 | 100% |
-| 4.2.3 Stall Prevention | 3, 33 | 100% |
-| 4.2.4 Neutral Safety | 1, 7, 10, 16, 32, 37 | 100% |
-| 4.3.1 Sensor Failures | 24, 25, 27, 36 | 100% |
-| 4.3.2 Actuator Failures | 29 | 100% |
-| 4.3.3 Temperature Management | 22, 26 | 100% |
+| 4.1.1 Upshift Conditions | 4-5, 8, 21, 26, 29, 44, 53, 57 | Covered |
+| 4.1.2 Downshift Conditions | 6, 34, 37, 49 | Covered |
+| 4.1.3 Prohibited Shifts | 2, 7, 11, 15, 18, 36 | Covered |
+| 4.2.1 Hill Start Assist | 3 | Covered |
+| 4.2.2 Overrun Protection | 7, 11 | Covered |
+| 4.2.3 Stall Prevention | 9 | Covered |
+| 4.2.4 Neutral Safety | 1-2, 15, 18, 30, 36, 46, 52, 55, 58 | Covered |
+| 4.3.1 Sensor Failures | 11, 13, 15-16, 18, 26-27, 29-30, 34-35, 39-42, 45, 48, 50-51, 53, 56 | Covered |
+| 4.3.2 Actuator Failures | 10, 14, 19, 22-25, 31-33, 36-39, 44, 53, 58 | Covered |
+| 4.3.3 Temperature Management | 12, 17-18, 20, 27-28, 43, 47, 53, 58 | Covered |
 
 ## Test Environment Setup
 
@@ -245,9 +266,9 @@ IF [Incline] = "DownHill" AND [BrakeStatus] IN {"Light", "Hard"} THEN [EngineRPM
 ## Expected Test Duration
 
 - **Setup**: 2 hours
-- **Execution**: ~30 minutes (40 tests × 45 seconds average)
+- **Execution**: ~44 minutes (58 tests × 45 seconds average)
 - **Data Analysis**: 1 hour
-- **Total**: ~3.5 hours
+- **Total**: ~3.7 hours
 
 ## Success Criteria
 
@@ -266,23 +287,23 @@ IF [Incline] = "DownHill" AND [BrakeStatus] IN {"Light", "Hard"} THEN [EngineRPM
 ## Risk Assessment
 
 ### High Risk Areas
-- Reverse to forward gear transitions (Test 10)
-- Critical temperature handling (Test 26)
-- Multiple sensor failures (Test 27)
-- Hydraulic pressure critical (Test 29)
+- Reverse to forward gear transitions (Tests 2, 15, 18, 36, 41)
+- Critical temperature handling (Tests 12, 17, 20, 22, 35, 43, 47)
+- Multiple sensor failures (Tests 16, 35, 38, 40, 56)
+- Hydraulic pressure critical (Tests 10, 14, 19, 22-23, 25, 31-33, 38)
 
 ### Medium Risk Areas
-- Sensor failure fallback logic (Tests 24, 25, 36)
-- Ice condition handling (Tests 12, 14, 30)
-- Over-rev protection (Tests 11, 20, 35)
+- Sensor failure fallback logic (Tests 10-13, 15, 17-20, 23, 25-27, 29-34, 39, 41-43, 45, 48, 50-51, 53)
+- Ice condition handling (Tests 10, 15, 17, 30, 32, 49, 51, 54, 56)
+- Over-rev protection (Tests 7, 11)
 
 ### Low Risk Areas
-- Normal mode operation (Tests 1-9)
-- Standard upshift/downshift (Tests 2, 4, 6, 13, 17, 31)
+- Nominal operation: normal temperature, dry road, all sensors OK, normal hydraulic pressure (Tests 1-9, 21, 46, 57)
+- Standard upshift/downshift (Tests 4-6, 8, 57)
 
 ## Notes and Recommendations
 
-1. **Test Automation**: Automate all 40 tests for regression testing
+1. **Test Automation**: Automate all 58 tests for regression testing
 2. **Real-World Validation**: Follow up with road testing for selected scenarios
 3. **Expanded Coverage**: Consider 3-way interactions for critical safety features
 4. **Performance Testing**: Add load testing for shift actuator endurance

@@ -7,10 +7,9 @@ Reference material for the VideoDB skill. For usage guidance and workflow select
 ```python
 import videodb
 
-conn = videodb.connect(
-    api_key="your-api-key",      # or set VIDEO_DB_API_KEY env var
-    base_url=None,                # custom API endpoint (optional)
-)
+conn = videodb.connect()  # reads VIDEO_DB_API_KEY from the environment
+# base_url defaults to "https://api.videodb.io"; pass it only for a custom endpoint.
+# Never pass base_url=None: it overrides the default and every request URL becomes "None/...".
 ```
 
 **Returns:** `Connection` object
@@ -172,7 +171,7 @@ video = coll.get_video(video_id)
 |--------|---------|-------------|
 | `video.generate_stream(timeline=None)` | `str` | Generate stream URL (optional timeline of `[(start, end)]` tuples) |
 | `video.play()` | `str` | Open stream in browser, returns player URL |
-| `video.index_spoken_words(language_code=None, force=False)` | `None` | Index speech for search. Use `force=True` to skip if already indexed. |
+| `video.index_spoken_words(language_code=None, force=False)` | `None` | Index speech for search. `force=True` avoids the "already exists" error (the server may re-index, which can incur cost). |
 | `video.index_scenes(extraction_type, prompt, extraction_config, metadata, model_name, name, scenes, callback_url)` | `str` | Index visual scenes (returns scene_index_id) |
 | `video.index_visuals(prompt, batch_config, ...)` | `str` | Index visuals (returns scene_index_id) |
 | `video.index_audio(prompt, model_name, ...)` | `str` | Index audio with LLM (returns scene_index_id) |

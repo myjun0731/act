@@ -112,7 +112,7 @@ class OrderRepositoryIT {
 ```
 
 For Spring Boot integration tests, see skill: `springboot-tdd`.
-For Quarkus integration tests, see skill: `quarkus-tdd`.
+For Quarkus integration tests, see (if the lang-toolkit plugin is installed) `lang-toolkit:quarkus-tdd`.
 
 ## Test Naming
 
@@ -129,5 +129,5 @@ Use descriptive names with `@DisplayName`:
 ## References
 
 See skill: `springboot-tdd` for Spring Boot TDD patterns with MockMvc and Testcontainers.
-See skill: `quarkus-tdd` for Quarkus TDD patterns with REST Assured and Dev Services.
+See (if the lang-toolkit plugin is installed) `lang-toolkit:quarkus-tdd` for Quarkus TDD patterns with REST Assured and Dev Services.
 See skill: `java-coding-standards` for testing expectations.

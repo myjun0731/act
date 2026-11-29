@@ -96,7 +96,10 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/council-multi-model/scripts/review-with-codex
 
 Choose `openai`, `anthropic`, or `unknown` for `--host-provider`. The adapter:
 
-- uses the installed `codex` CLI; it installs nothing;
+- uses the installed `codex` CLI; it installs nothing. It never starts a
+  shell. On Windows it runs a real `codex.exe`: `CODEX_BIN` (an absolute path
+  to `codex.exe`) if set, else a `codex.exe` on `PATH`, else the native
+  binary that the npm package ships next to its `codex.cmd` shim;
 - runs in a new empty temporary directory, not the project;
 - ignores user configuration and project rules;
 - accepts only the exactly tested Codex CLI 0.146.0 boundary, verifies every
@@ -133,8 +136,8 @@ match a newer CLI without retesting: the 0.168.0 release deprecated the
 `agents.enabled`). Checked against real 0.146.0 and 0.172.0 binaries
 (2026-11-29): 0.146.0 passes the adapter's check; on 0.172.0 `codex features
 list` reports `multi_agent` as `deprecated`, so the stable-toggle check would
-fail even with the pin loosened, and 0.172.0 adds about 30 new features that are
-on by default — including tool-giving ones such as `sleep_tool`, `view_image`,
+fail even with the pin loosened, and 0.172.0 adds 126 new feature flags, 36 of
+them on by default — including tool-giving ones such as `sleep_tool`, `view_image`,
 `write_stdin_approval` and `in_app_local_automation` — that the adapter's
 `--disable` list does not cover. Moving to a newer CLI therefore means
 re-auditing the whole feature list, not just changing the version string.
@@ -176,4 +179,4 @@ truth. Do not create a running review log.
 
 - `council` - required base workflow.
 - `santa-method` - verification rather than decision critique.
-- `architecture-decision-records` - preserve a durable decision when warranted.
+- (if the dev-toolkit plugin is installed) `dev-toolkit:architecture-decision-records` - preserve a durable decision when warranted.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Claude Code status line — 모델 · 폴더 · git 브랜치 · 컨텍스트."""
+"""Claude Code status line: model, folder, git branch, context."""
 import sys, json, os, subprocess
 
 try:
@@ -13,9 +13,11 @@ def main():
         d = json.load(sys.stdin)
     except Exception:
         print("claude"); return
-    model = (d.get("model") or {}).get("display_name") or "?"
-    ws = d.get("workspace") or {}
-    cwd = ws.get("current_dir") or d.get("cwd") or os.getcwd()
+    obj = lambda v: v if isinstance(v, dict) else {}  # odd-typed input must not blank the status line
+    d = obj(d)
+    model = obj(d.get("model")).get("display_name") or "?"
+    ws = obj(d.get("workspace"))
+    cwd = next((c for c in (ws.get("current_dir"), d.get("cwd")) if isinstance(c, str) and c), None) or os.getcwd()
     base = os.path.basename(cwd.rstrip("/\\")) or cwd
     branch = ""
     try:
@@ -25,18 +27,16 @@ def main():
             branch = r.stdout.strip()
     except Exception:
         pass
-    # context 사용률(있으면)
+    # context window usage (when present; null early in the session)
     ctx = ""
     try:
-        used = (d.get("context") or {}).get("used_percent")
-        if used is None:
-            used = (d.get("context_window") or {}).get("used_percentage")
+        used = obj(d.get("context_window")).get("used_percentage")
         if used is not None:
             ctx = f"🧠 {int(used)}%"
     except Exception:
         pass
-    # 비용·변경 라인(있으면)
-    cost = d.get("cost") or {}
+    # cost and changed lines (when present)
+    cost = obj(d.get("cost"))
     money = ""
     try:
         usd = cost.get("total_cost_usd")

@@ -3,7 +3,7 @@ name: inherit-legacy-style
 description: Prevent AI style drift on legacy projects by scanning the codebase for implicit conventions, resolving conflicts with the operator one at a time, and writing an enforceable .ai-style-rules.md (Golden Files, naming rules, DONTs) plus an optional CLAUDE.md hook. Use when onboarding an AI agent onto a hand-written legacy codebase or extracting a project's unwritten coding rules.
 metadata:
   origin: community
-allowed-tools: Read, Glob, Grep, Bash, Edit, Write, AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(git ls-files *), Bash(git diff *), Bash(git log *), AskUserQuestion
 ---
 
 # Inherit Legacy Style
@@ -12,7 +12,7 @@ Prevents AI code style drift in legacy projects by scanning the codebase for imp
 
 ## When to Activate
 
-- User types `/inherit-legacy-style`
+- User types `/dev-toolkit:inherit-legacy-style`
 - User mentions onboarding AI onto a hand-written legacy project
 - User is worried about AI-generated code "drifting" from existing project conventions
 - User wants to extract and codify their project's implicit coding rules
@@ -90,7 +90,7 @@ Ask the user for enforcement strength (use `AskUserQuestion`):
 | Option | Mechanism |
 |---|---|
 | **1** Soft hook (recommended) | Write `@.ai-style-rules.md` reference into project `CLAUDE.md` |
-| **2** Hard hook | Soft hook + `PreToolUse[Write\|Edit\|MultiEdit]` Hook in `settings.json` |
+| **2** Hard hook | Soft hook + a `PreToolUse` hook (matcher `Write\|Edit`) whose command checks the pending edit against the `[DONTs]` section and exits 2 with the violated rule on stderr to block; show the user the exact hooks JSON before merging it into `settings.json` |
 | **3** No hook | Keep the rules file; user references manually |
 
 ### Branch B — Incremental Sniff

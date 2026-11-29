@@ -29,6 +29,5 @@
 
 ## 에이전트 (ECC 내재화, 0.2.0)
 react-build-resolver — 출처 ECC@`4adeee6`(`agents/`), MIT
-- description의 "Use for all … code changes. MUST BE USED for … projects." → "Use when reviewing … code changes."로 바꿨다(모든 변경에 자동 위임되지 않게 — dev-toolkit java-reviewer와 같은 규칙).
 - 각 파일의 "Prompt Defense Baseline"(간접 프롬프트 주입 방어) 섹션은 그대로 둔다.
-- "MUST BE USED when a React build fails." → "Use when a React build fails.", 관련 항목의 ECC 규칙 파일·`/react-build`·`/react-review` 커맨드를 지우고 act 위치(`react-reviewer`는 dev-toolkit, 스킬은 web-frontend)로 고쳤다.
+- "MUST BE USED when a React build fails." → "Use when a React build fails.", 관련 항목의 ECC 규칙 파일·`/react-build`·`/react-review` 커맨드를 지우고 act 위치(`react-reviewer`는 dev-toolkit, 스킬은 web-frontend)로 고쳤다. 순수 TypeScript 오류는 없는 `typescript-build-resolver` 대신 dev-toolkit `build-error-resolver`로 넘기고, Bun 감지를 `bun.lock`·`bun.lockb`·`bunfig.toml` 중 하나만 있어도 되게, Tailwind 점검을 v4(`@tailwindcss/postcss`·`@import "tailwindcss"`)와 v3로 나눴다.

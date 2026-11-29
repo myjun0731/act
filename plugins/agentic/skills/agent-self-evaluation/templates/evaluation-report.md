@@ -51,6 +51,8 @@ VERDICT: [Deliver as-is / Fix N issues then deliver / Redo from scratch]
 
 ## Quick Reference: Scoring Triggers
 
+These caps are for scoring by hand. `scripts/evaluate.py` uses lighter keyword heuristics (for example, one TODO lowers only Accuracy, by one point), so its scores can be higher than this table gives.
+
 | If you see this... | Accuracy | Completeness | Clarity | Actionability | Conciseness |
 |---|---|---|---|---|---|
 | "should work" / "probably fine" | ≤4 | — | — | — | — |

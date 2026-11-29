@@ -385,9 +385,10 @@ def test_database_connection(connect_mock):
     connect_mock.return_value = MockConnection()
 
     db = Database()
-    db.connect()
+    conn = db.connect("localhost")
 
     connect_mock.assert_called_once_with("localhost")
+    assert isinstance(conn, MockConnection)
 ```
 
 ### Mocking Exceptions

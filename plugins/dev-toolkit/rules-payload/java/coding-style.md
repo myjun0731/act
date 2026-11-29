@@ -29,6 +29,11 @@ public class Order {
     private final Long id;
     private final List<LineItem> items;
 
+    public Order(Long id, List<LineItem> items) {
+        this.id = id;
+        this.items = List.copyOf(items);
+    }
+
     public List<LineItem> getItems() {
         return List.copyOf(items);
     }

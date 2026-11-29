@@ -36,7 +36,7 @@ go vet ./...
 staticcheck ./... 2>/dev/null || echo "staticcheck not installed"
 golangci-lint run 2>/dev/null || echo "golangci-lint not installed"
 go mod verify
-go mod tidy -v
+go mod tidy -diff                  # Go 1.23+: show what tidy would change, without writing
 ```
 
 ## Resolution Workflow
@@ -69,9 +69,11 @@ go mod tidy -v
 
 ```bash
 grep "replace" go.mod              # Check local replaces
-go mod why -m package              # Why a version is selected
+go mod why -m module               # Why the module is needed
+go mod graph | grep module         # Which requirement selects the version
 go get package@v1.2.3              # Pin specific version
-go clean -modcache && go mod download  # Fix checksum issues
+go mod verify                       # Checksum issues: find which cached modules changed
+# go clean -modcache && go mod download   # Deletes the module cache shared by all projects: ask the user first
 ```
 
 ## Key Principles

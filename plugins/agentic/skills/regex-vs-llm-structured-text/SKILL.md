@@ -145,7 +145,8 @@ def validate_with_llm(
     """Use LLM to fix low-confidence extractions."""
     response = client.messages.create(
         model="claude-haiku-5-5",  # Cheapest current model for validation
-        max_tokens=500,
+        max_tokens=2048,  # Haiku 5.5 thinks by default; thinking counts toward max_tokens
+        output_config={"effort": "low"},  # short validation; keep thinking small
         messages=[{
             "role": "user",
             "content": (

@@ -68,6 +68,8 @@ func _test_inventory_clamps_to_stack() -> void:
 
 func _test_health_never_negative() -> void:
 	var health := Health.new()          # a Node, so we free it ourselves at the end
+	add_child(health)                   # enters the tree, so Health._ready() sets current = maximum
+	_check(health.current == health.maximum, "health starts full")
 	health.damage(health.maximum + 50)
 	_check(health.current == 0, "health floors at zero")
 	health.free()
@@ -156,7 +158,9 @@ extends GutTest   # GUT discovers methods starting with test_
 
 
 func test_health_floors_at_zero() -> void:
-	var health := autofree(Health.new())    # autofree = freed after the test
+	# add_child_autofree = added to the tree (so _ready() runs) and freed after the test
+	var health: Health = add_child_autofree(Health.new())
+	assert_eq(health.current, health.maximum, "health starts full")
 	health.damage(999)
 	assert_eq(health.current, 0, "health floors at zero")
 ```
@@ -222,5 +226,5 @@ Cache the `.godot/` import folder between runs to keep CI fast.
 ## Related
 
 - Skill: `godot-patterns` for structuring code so layer 1 tests are possible
-- Skill: `test-driven-development` (dev-toolkit) for the red-green-refactor loop and test-first guidance
+- Skill: (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development` for the red-green-refactor loop and test-first guidance
 - Review: a GDScript-focused review pass for test quality

@@ -127,7 +127,7 @@ struct RecipeSearchTool: Tool {
             term: arguments.searchTerm,
             limit: arguments.numberOfResults
         )
-        return recipes.map { "- \($0.name): \($0.description)" }.joined(separator: "\n")
+        return recipes.map { recipe in "- \(recipe.name): \(recipe.description)" }.joined(separator: "\n")
     }
 }
 ```

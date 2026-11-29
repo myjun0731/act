@@ -11,7 +11,7 @@ Production-grade Kubernetes patterns for deploying, managing, and debugging work
 
 ## When to Activate
 
-- Writing Kubernetes manifests (Deployments, Services, Ingress, Jobs)
+- Writing Kubernetes manifests (Deployments, Services, Gateway API/Ingress, Jobs)
 - Configuring resource requests/limits, liveness/readiness probes
 - Setting up RBAC, namespaces, or ServiceAccounts
 - Managing configuration and secrets in K8s
@@ -30,7 +30,7 @@ This skill provides **copy-pasteable, production-grade YAML patterns** and **kub
 
 1. **Deployment template** — A fully configured production `Deployment` with security context, rolling update strategy, all three probe types, resource limits, and environment injection from ConfigMap/Secret.
 2. **Probes** — Decision table for startup vs liveness vs readiness, with correct `failureThreshold × periodSeconds` math.
-3. **Services & Ingress** — ClusterIP, LoadBalancer, and TLS Ingress patterns with cert-manager annotations.
+3. **Services, Gateway API & Ingress** — ClusterIP, LoadBalancer, Gateway API (Gateway + HTTPRoute) with cert-manager, and legacy TLS Ingress.
 4. **ConfigMaps & Secrets** — `envFrom`, file-mount, and external secrets guidance.
 5. **Resource management** — Requests vs limits rules of thumb by workload type (web API, JVM, worker, sidecar).
 6. **RBAC** — Least-privilege ServiceAccount → Role → RoleBinding chain.
@@ -542,7 +542,7 @@ spec:
 
 ## PodDisruptionBudget (PDB)
 
-Prevent too many pods going down during node drains or rolling updates:
+Limit voluntary evictions (node drains, descheduler, cluster upgrades). Rolling updates are governed by the Deployment's maxUnavailable/maxSurge, not by the PDB:
 
 ```yaml
 apiVersion: policy/v1
@@ -551,7 +551,7 @@ metadata:
   name: my-app-pdb
   namespace: my-namespace
 spec:
-  minAvailable: 2           # OR use maxUnavailable: 1
+  maxUnavailable: 1         # stays drainable at any replica count (minAvailable: 2 with HPA minReplicas: 2 allows 0 disruptions)
   selector:
     matchLabels:
       app: my-app
@@ -832,7 +832,7 @@ spec:
 
 ## Related Skills
 
-- `docker-patterns` — Multi-stage Dockerfiles and image security
-- `deployment-patterns` — CI/CD pipelines, rollback strategy, health check endpoints
-- `security-review` — Broader security hardening context
-- `git-workflow` — GitOps integration with K8s (ArgoCD / Flux patterns)
+- (if the dev-toolkit plugin is installed) `dev-toolkit:docker-patterns` — Multi-stage Dockerfiles and image security
+- (if the dev-toolkit plugin is installed) `dev-toolkit:deployment-patterns` — CI/CD pipelines, rollback strategy, health check endpoints
+- (if the security plugin is installed) `security:security-review` — Broader security hardening context
+- (if the dev-toolkit plugin is installed) `dev-toolkit:git-workflow` — Branching, commit and PR workflow for the manifests repo

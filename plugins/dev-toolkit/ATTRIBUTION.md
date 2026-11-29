@@ -27,7 +27,7 @@ codebase-onboarding, dashboard-builder, benchmark, config-health — 출처 ECC,
 스킬: coding-standards, error-handling, content-hash-cache-pattern, latency-critical-systems, code-tour, terminal-opener (출처 ECC@`4adeee6`, MIT)
 - terminal-opener: ECC 기여자 haelyra (원본에 origin 없음 → `community`로 기록)
 - 변경: coding-standards — ECC 규칙 파일 안내 삭제, `frontend-patterns`를 web-frontend 플러그인 조건부 안내로, "narrower ECC skill" → "narrower skill".
-  code-tour — 관련 목록에서 `council`(act 미보유) 삭제. latency-critical-systems — 스킬 frontmatter에 무의미한 `tools:` 삭제.
+  code-tour — 관련 목록에서 `council`(act 미보유) 삭제. latency-critical-systems — 스킬 frontmatter에 무의미한 `tools:` 삭제. error-handling — Go 예시를 pgx v5(`QueryRow(...).Scan`, `pgx.ErrNoRows`)로, fetch 재시도 예시가 HTTP 오류 상태를 `AppError`로 바꿔 5xx도 재시도하게. content-hash-cache-pattern — 캐시 파일 이름에 `EXTRACTOR_VERSION`을 넣어 추출기가 바뀌면 무효화되게, 읽기 오류(`OSError`·`TypeError`)도 캐시 미스로.
   terminal-opener — Codex 메타(`agents/openai.yaml`) 삭제, 스크립트 경로를 `${CLAUDE_PLUGIN_ROOT}` 기준으로, 환경변수 `ECC_TERMINAL` → `TERMINAL_OPENER`, description의 "Codex" → "you".
 
 ## 7차 추가 (ECC 내재화 W5 — 외부 MCP·API 필요, 0.11.0에 포함)
@@ -40,7 +40,7 @@ codebase-onboarding, dashboard-builder, benchmark, config-health — 출처 ECC,
 ## config-health 스크립트 동봉 (0.12.1)
 `skills/config-health/scripts/`: `config-health.py`, `config_health_constants.py`, `config_health_paths.py`, `config_health_scan.py` — 출처 ECC@`4adeee6` 저장소 루트 `scripts/`, MIT.
 - 스킬만 있고 실행 스크립트가 빠져 있어 act 에서 동작하지 않던 것을 고쳤다. 설치 안내의 ECC 설치기(`npx ecc-universal install …`)는 스킬 폴더 기준 실행·수동 훅 연결 안내로 바꿨다.
-- 스크립트 주석의 ECC 표현(delivery-gate, `rules/ecc/` 예시)만 일반화했다. 동작은 원본 그대로(읽기 전용, 항상 exit 0).
+- 스크립트 주석의 ECC 표현(delivery-gate, `rules/ecc/` 예시)을 일반화했다. 읽기 전용·항상 exit 0이라는 동작 계약은 원본 그대로다. 그 뒤 오탐·누락을 고쳤다: `config-health.py`는 CLAUDE.md의 규칙 참조를 프로젝트 상대 경로만 보고 가져오는 파일 기준으로도 찾으며, 숫자가 아니거나 객체가 아닌 기록은 건너뛰고, 보조 모듈이 없으면 `--check`에서 아무것도 검사하지 않았다고 알린다. `config_health_paths.py`는 BOM이 있는 UTF-8 파일을 읽고(`utf-8-sig`), `config_health_scan.py`는 node의 `-p`/`--print`도 프로그램 인자로 본다. `--pretool` 경고는 stderr 대신 stdout의 JSON `systemMessage` 한 개로 내보내고(종료 코드 0, 차단 없음), 프로젝트 안에서 찾은 상대 경로는 "다른 루트에서 찾음" 카운트에서 뺀다.
 - docker-patterns: ECC 저장소의 `docker/plugin-setup/` 파일을 전제로 한 "ECC Plugin Setup Harness" 세 하위 섹션을 걷어내고 일반 지침으로 바꿨다.
 
 ---
@@ -51,5 +51,6 @@ codebase-onboarding, dashboard-builder, benchmark, config-health — 출처 ECC,
 ## 6차 추가 (스택 심화 — wshobson/agents, MIT)
 에이전트: java-pro, sql-pro, database-architect, database-optimizer, legacy-modernizer, test-automator
 스킬: postgresql-table-design, sql-optimization-patterns, database-migration
-- 에이전트의 `name:`에서 플러그인 접두사만 제거(예: `database-design-database-architect` → `database-architect`), 본문은 원본 그대로.
+- 에이전트의 `name:`에서 플러그인 접두사를 제거(예: `database-design-database-architect` → `database-architect`).
+- 본문을 고친 에이전트: database-architect(서비스가 끝난 FaunaDB를 빼는 등 제품 목록 갱신, act에 없는 에이전트 참조를 `architect`·`database-reviewer`·`sql-pro`로), java-pro(Spring Boot 4.x·Spring Security 7 기준으로, 철회된 String Templates와 보관된 Spring Native 안내 정정), sql-pro(MemSQL·VoltDB를 현재 이름으로), test-automator(없는 "TDD orchestrator"를 dev-toolkit `test-driven-development` 스킬로). database-optimizer·legacy-modernizer 본문은 원본 그대로.
 - 스킬은 `references/details.md`까지 함께 가져왔고, frontmatter에 `metadata.origin: wshobson/agents`를 추가.

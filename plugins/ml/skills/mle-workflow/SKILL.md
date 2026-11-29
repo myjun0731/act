@@ -29,11 +29,13 @@ Use only the lanes that fit the system in front of you. This skill is useful for
 
 ## Related Skills
 
-- `python-patterns` and `python-testing` for Python implementation and pytest coverage
+`pytorch-patterns` is in this ml plugin; the others come from other act plugins, so use the ones that are installed.
+
+- (if the lang-toolkit plugin is installed) `lang-toolkit:python-patterns` and `lang-toolkit:python-testing` for Python implementation and pytest coverage
 - `pytorch-patterns` for deep learning models, data loaders, device handling, and training loops
-- `eval-harness` and `ai-regression-testing` for promotion gates and agent-assisted regression checks
-- `database-migrations`, `postgres-patterns`, and `clickhouse-io` for data storage and analytics surfaces
-- `deployment-patterns`, `docker-patterns`, and `security-review` for serving, secrets, containers, and production hardening
+- (if the agentic / dev-toolkit plugins are installed) `agentic:eval-harness` and `dev-toolkit:ai-regression-testing` for promotion gates and agent-assisted regression checks
+- (if the dev-toolkit / data-db plugins are installed) `dev-toolkit:database-migrations`, `dev-toolkit:postgres-patterns`, and `data-db:clickhouse-io` for data storage and analytics surfaces
+- (if the dev-toolkit / security plugins are installed) `dev-toolkit:deployment-patterns`, `dev-toolkit:docker-patterns`, and `security:security-review` for serving, secrets, containers, and production hardening
 
 ## Reuse the SWE Surface
 

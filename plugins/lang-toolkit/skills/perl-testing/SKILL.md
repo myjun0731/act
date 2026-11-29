@@ -364,14 +364,22 @@ cover
 
 # HTML report
 cover -report html
-open cover_db/coverage.html
+# macOS: open cover_db/coverage.html   Linux: xdg-open cover_db/coverage.html   Windows (cmd): start cover_db\coverage.html
 
 # Specific thresholds
 cover -test -report text | grep 'Total'
 
 # CI-friendly: fail under threshold
-cover -test && cover -report text -select '^lib/' \
-  | perl -ne 'if (/Total.*?(\d+\.\d+)/) { exit 1 if $1 < 80 }'
+cover -test && cover -report text -select_re '^(blib/)?lib/' \
+  | perl -lane '@h = @F if !@h && $F[0] eq "File";
+      if (!$seen && $F[0] eq "Total") { $seen = 1; my %c; @c{@h} = @F; $low = 1 unless ($c{total} // "") =~ /^\d/ && $c{total} >= 80 }
+      END { exit(!$seen || $low ? 1 : 0) }'
+# -select takes file names or globs; -select_re takes a regex. Makefile.PL/Build.PL dists
+# record files under blib/lib/, plain layouts under lib/, so the regex accepts both.
+# The summary table comes first: a "File stmt bran cond sub pod ... total" header, then one row per
+# file and a "Total" row. The gate reads the "total" column by its header, not the first number
+# (that is stmt), and ignores the source lines the text report prints after the table.
+# (also fails when no Total row is found, e.g. an empty cover_db or a -select_re that matches nothing)
 ```
 
 ### Integration Testing
@@ -415,7 +423,7 @@ done_testing;
 
 - **Don't test implementation**: Test behavior and output, not internals
 - **Don't share state between subtests**: Each subtest should be independent
-- **Don't skip `done_testing`**: Ensures all planned tests ran
+- **Don't skip `done_testing`**: Without a plan or `done_testing` the file fails with "No plan found"
 - **Don't over-mock**: Mock boundaries only, not the code under test
 - **Don't use `Test::More` for new projects**: Prefer Test2::V0
 - **Don't ignore test failures**: All tests must pass before merge
@@ -443,10 +451,11 @@ done_testing;
 ### Forgetting `done_testing`
 
 ```perl
-# Bad: Test file runs but doesn't verify all tests executed
+# Bad: no plan and no done_testing — the file exits 255 and the harness
+# reports "No plan found in TAP output", and a test that dies half-way
+# cannot be told apart from one that finished
 use Test2::V0;
 is(1, 1, 'works');
-# Missing done_testing — silent bugs if test code is skipped
 
 # Good: Always end with done_testing
 use Test2::V0;

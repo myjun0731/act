@@ -446,7 +446,7 @@ final class Post extends Model
 
 ```php
 // Laravel CSRF is enabled by default for the `web` middleware group
-// (ValidateCsrfToken middleware, configured in bootstrap/app.php)
+// (ValidateCsrfToken on Laravel 11/12; PreventRequestForgery on Laravel 13+, configured in bootstrap/app.php)
 
 // All POST/PUT/PATCH/DELETE forms must include @csrf
 ```
@@ -464,6 +464,7 @@ final class Post extends Model
 ```php
 // bootstrap/app.php, inside ->withMiddleware()
 // Only exclude routes that have external CSRF protection (webhooks, etc.)
+// Laravel 13+: $middleware->preventRequestForgery(except: [...]); validateCsrfTokens() still works there but is deprecated
 $middleware->validateCsrfTokens(except: [
     'stripe/*', // Stripe webhooks use their own signature verification
     // Avoid blanket 'api/*' — stateful Sanctum routes need CSRF.
@@ -780,6 +781,7 @@ $path = $request->file('document')->store('documents', 's3');
 // Never use the 'public' disk for sensitive documents.
 
 // Use signed URLs for temporary file access
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 public function download(Document $document)
@@ -787,7 +789,7 @@ public function download(Document $document)
     // Requires route-model binding for Document, a persisted $document->path,
     // and a DocumentPolicy::download rule registered with Laravel.
     // Authorize against the model that owns the file, never a path taken from the request
-    $this->authorize('download', $document);
+    Gate::authorize('download', $document);
 
     // Generate the temporary signed URL (expires in 15 minutes) only after authorization
     $url = Storage::disk('s3')->temporaryUrl($document->path, now()->addMinutes(15));
@@ -952,5 +954,5 @@ SecurityLogger::log('suspicious_activity', ['reason' => 'multiple_attempts_from_
 ## Related Skills
 
 - `laravel-patterns` — Laravel architecture, routing, Eloquent, and API patterns
-- `backend-patterns` — General backend API and database patterns
+- (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — General backend API and database patterns
 - `laravel-tdd` — Laravel testing with PHPUnit and Pest

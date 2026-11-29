@@ -522,6 +522,8 @@ python scripts/evaluation.py evaluation.xml \
   -o evaluation_report.md
 ```
 
+The report file is written as UTF-8 on every platform.
+
 ## Complete Example Workflow
 
 Here's a complete example of creating and running an evaluation:
@@ -576,7 +578,8 @@ python scripts/evaluation.py my_evaluation.xml \
 If you get connection errors:
 - **STDIO**: Verify the command and arguments are correct
 - **SSE/HTTP**: Check the URL is accessible and headers are correct
-- Ensure any required API keys are set in environment variables or headers
+- **STDIO**: the server process does not inherit your shell's variables (only a fixed set of system ones such as PATH) — pass every key it needs with `-e KEY=VALUE`
+- **SSE/HTTP**: pass credentials with `-H`
 
 ### Low Accuracy
 

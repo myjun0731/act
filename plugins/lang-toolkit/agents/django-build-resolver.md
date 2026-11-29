@@ -186,17 +186,17 @@ User = apps.get_model('users', 'User')
 # Test database connection
 python manage.py dbshell
 
-# Check DATABASES setting
-python -c "from django.conf import settings; print(settings.DATABASES)"
+# Check DATABASES setting (PASSWORD redacted; never print credentials)
+python manage.py shell -c "from django.conf import settings; print({k: {kk: vv for kk, vv in v.items() if kk != 'PASSWORD'} for k, v in settings.DATABASES.items()})"
 ```
 
 ### collectstatic / Static Files Errors
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `staticfiles.E001: The STATICFILES_DIRS...` | Dir in both `STATICFILES_DIRS` and `STATIC_ROOT` | Remove from `STATICFILES_DIRS` |
+| `staticfiles.E002: The STATICFILES_DIRS setting should not contain the STATIC_ROOT setting.` | Dir in both `STATICFILES_DIRS` and `STATIC_ROOT` | Remove from `STATICFILES_DIRS` |
 | `FileNotFoundError` during collectstatic | Missing static file referenced in template | Remove or create the referenced file |
-| `AttributeError: 'str' object has no attribute 'path'` | `STORAGES` not configured for Django 4.2+ | Update `STORAGES` dict in settings |
+| `InvalidStorageError: Could not find config for 'staticfiles' in settings.STORAGES.` | `STORAGES` overridden (Django 4.2+) without a `staticfiles` entry | Add `"staticfiles": {"BACKEND": ...}` alongside `"default"` |
 
 ```bash
 # Dry run to find issues
@@ -209,9 +209,9 @@ python manage.py collectstatic --clear --noinput
 ### runserver Failures
 
 ```bash
-# Port already in use
-lsof -ti:8000 | xargs kill -9
-python manage.py runserver
+# Port already in use: identify the owner first (read-only), and ask the user before stopping it
+lsof -i :8000                    # macOS/Linux
+netstat -ano | findstr :8000     # Windows
 
 # Use alternate port
 python manage.py runserver 8080

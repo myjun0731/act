@@ -134,7 +134,7 @@ scan_dir_to_json() {
     name=$(extract_field "$file" "name")
     desc=$(extract_field "$file" "description")
     mtime=$(date -u -r "$file" +%Y-%m-%dT%H:%M:%SZ)
-    dp="${file/#$HOME/~}"
+    if [[ "$file" == "$HOME"/* ]]; then dp="~${file#"$HOME"}"; else dp="$file"; fi  # bash 5.2+ expands ~ in ${x/#a/~}
 
     # Zero-pad record names so the "$tmpdir"/*.json glob below keeps the sorted
     # discovery order past nine records (unpadded, 10.json sorts before 2.json).
@@ -185,7 +185,20 @@ project_path=""
 project_count=0
 project_skills="[]"
 
-if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]]; then
+# Running from $HOME makes the project skills dir the same folder as the global one: scan it once.
+# -ef compares device+inode, so it also catches aliases (junctions, C:\... vs /c/..., MSYS mounts like /tmp)
+# whose `pwd -P` strings differ; the pwd -P compare is the fallback where -ef cannot tell. Keep in sync with quick-diff.sh.
+same_dir() {
+  [[ -d "$1" && -d "$2" ]] || return 1
+  [[ "$1" -ef "$2" ]] && return 0
+  local a b
+  a=$(CDPATH= cd -- "$1" 2>/dev/null && pwd -P) || return 1
+  b=$(CDPATH= cd -- "$2" 2>/dev/null && pwd -P) || return 1
+  [[ "$a" == "$b" ]]
+}
+if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" && -d "$GLOBAL_DIR" ]] && same_dir "$CWD_SKILLS_DIR" "$GLOBAL_DIR"; then
+  echo "Note: project skills dir is the same folder as $GLOBAL_DIR; scanned once" >&2
+elif [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]]; then
   project_found="true"
   project_path="$CWD_SKILLS_DIR"
   project_skills=$(scan_dir_to_json "$CWD_SKILLS_DIR")

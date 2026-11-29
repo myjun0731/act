@@ -45,10 +45,17 @@ Each check is PASS or FAIL unless marked WARN. Report FAILs separately from WARN
    outside a plugin's `skills/`. Any other `CLAUDE_*` variable not in the documented set
    (`SESSION_ID`, `PROJECT_DIR`, `PLUGIN_DATA`, `EFFORT`, `SKILL_DIR`, `PLUGIN_ROOT`)
    FAILs. To mention a variable without expanding it, write its bare name, as this file
-   does. WARN on shell positionals (`\$1`) in fences: Claude Code substitutes `$N`
-   (0-based) with arguments, so put a backslash before the `$` of a literal shell
-   positional (a backslash does work for these). WARN on every exclamation mark placed
-   directly before a backtick-quoted command: that command runs before the content
+   does. WARN on any dollar sign followed by a digit, in prose or fences (shell
+   positionals, awk fields, Perl captures, Swift closure shorthand, SQL placeholders,
+   prices): when the skill is invoked with arguments, Claude Code replaces it with the
+   argument at that 0-based index, even when a period follows, as in a price. A backslash
+   before the dollar sign is not a reliable escape: the loader removes it whenever it
+   passes an argument string, even an empty one, but leaves it when the skill is loaded
+   with no argument value, and then the reader sees the backslash. Avoid the form: write `${1}`
+   in shell, `$(1)` in awk, `${1}` or named captures in Perl, a named closure parameter in Swift,
+   a driver's named placeholders in SQL, and a currency code for prices; move a snippet
+   that needs the literal form into `references/`, which is not substituted. WARN on
+   every exclamation mark placed directly before a backtick-quoted command: that command runs before the content
    reaches Claude, and the skill fails to load if it errors or Bash is denied.
 7. **Location and precedence.** Enterprise beats personal (`~/.claude/skills/<name>/`),
    personal beats project (`.claude/skills/<name>/`), and a skill beats
@@ -80,7 +87,7 @@ awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {exit} f' "$F" \
 # 5. Approximate listing length (upper bound: includes key names and indentation)
 awk 'NR==1 {next} /^---$/ {exit} /^[A-Za-z_-]+:/ {k=/^(description|when_to_use):/} k' "$F" | wc -c
 # 6. Substitution tokens and load-time commands to review (\x60 is a backtick)
-grep -nE '[$][{]CLAUDE_[A-Z_]+[}]|[$]ARGUMENTS|(^|[^\\])[$][0-9]' "$F"
+grep -nE '[$][{]CLAUDE_[A-Z_]+[}]|[$]ARGUMENTS|[$][0-9]' "$F"
 grep -nP '(^|\s)!\x60[^\x60]+\x60' "$F"
 # 7. Same-name copies that shadow or are shadowed
 ls -d ~/.claude/skills/"$(basename "$SKILL_PATH")" .claude/skills/"$(basename "$SKILL_PATH")" \
@@ -122,5 +129,5 @@ parse fine and are ignored.
 ## Related Skills
 
 - `skill-comply` - runtime behavioral traces, not static compatibility
-- `skill-stocktake` (core) - holistic audit of installed skills
-- `skill-scout` (core) - search existing skills before creating a new one
+- (if the core plugin is installed) `core:skill-stocktake` - holistic audit of installed skills
+- (if the core plugin is installed) `core:skill-scout` - search existing skills before creating a new one

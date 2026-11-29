@@ -26,11 +26,15 @@ The actor model guarantees serialized access — no data races, enforced by the 
 public actor LocalRepository<T: Codable & Identifiable> where T.ID == String {
     private var cache: [String: T] = [:]
     private let fileURL: URL
+    private let loadFailure: Error?  // set when a corrupt file could not be moved aside
 
     public init(directory: URL = .documentsDirectory, filename: String = "data.json") {
-        self.fileURL = directory.appendingPathComponent(filename)
+        let url = directory.appendingPathComponent(filename)
+        self.fileURL = url
         // Synchronous load during init (actor isolation not yet active)
-        self.cache = Self.loadSynchronously(from: fileURL)
+        let loaded = LocalRepository.loadSynchronously(from: url)
+        self.cache = loaded.cache
+        self.loadFailure = loaded.failure
     }
 
     // MARK: - Public API
@@ -56,16 +60,30 @@ public actor LocalRepository<T: Codable & Identifiable> where T.ID == String {
     // MARK: - Private
 
     private func persistToFile() throws {
+        // The corrupt file is still at fileURL: refuse to write over the only copy.
+        if let failure = loadFailure { throw failure }
         let data = try JSONEncoder().encode(Array(cache.values))
         try data.write(to: fileURL, options: .atomic)
     }
 
-    private static func loadSynchronously(from url: URL) -> [String: T] {
-        guard let data = try? Data(contentsOf: url),
-              let items = try? JSONDecoder().decode([T].self, from: data) else {
-            return [:]
+    private static func loadSynchronously(from url: URL) -> (cache: [String: T], failure: Error?) {
+        // No file yet: start empty. An unreadable or undecodable file is moved aside first,
+        // then the store starts empty. If the move fails, the store still starts empty but
+        // every save/delete throws that error, so nothing overwrites the only copy of the data.
+        guard FileManager.default.fileExists(atPath: url.path) else { return ([:], nil) }
+        do {
+            let data = try Data(contentsOf: url)
+            let items = try JSONDecoder().decode([T].self, from: data)
+            return (Dictionary(uniqueKeysWithValues: items.map { item in (item.id, item) }), nil)
+        } catch {
+            let backup = url.appendingPathExtension("corrupt-\(Int(Date().timeIntervalSince1970))")
+            do {
+                try FileManager.default.moveItem(at: url, to: backup)
+                return ([:], nil)
+            } catch {
+                return ([:], error)
+            }
         }
-        return Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
     }
 }
 ```
@@ -116,6 +134,7 @@ final class QuestionListViewModel {
 | Actor (not class + lock) | Compiler-enforced thread safety, no manual synchronization |
 | In-memory cache + file persistence | Fast reads from cache, durable writes to disk |
 | Synchronous init loading | Avoids async initialization complexity |
+| Corrupt file moved aside, not ignored | A missing file means an empty store; an unreadable or undecodable one is renamed to `*.corrupt-<time>` before starting empty. If that rename fails, the store starts empty but every `save`/`delete` throws the rename error, so the original file is never overwritten |
 | Dictionary keyed by ID | O(1) lookups by identifier |
 | Generic over `Codable & Identifiable` | Reusable across any model type |
 | Atomic file writes (`.atomic`) | Prevents partial writes on crash |

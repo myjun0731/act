@@ -20,7 +20,8 @@ Use Manim for technical explainers where motion, structure, and clarity matter m
 
 - `manim` CLI for scene rendering
 - `ffmpeg` for post-processing if needed
-- a video editor or compositing tool (for example Remotion) for final assembly, captions, or additional motion layers
+- `video-editing` for final assembly or polish
+- a video editor or compositing tool (for example Remotion) for composited UI, captions, or additional motion layers
 
 ## Default Output
 
@@ -84,4 +85,5 @@ Return:
 
 ## Related Skills
 
+- `video-editing` for final polish
 - `ui-demo` when the explainer needs a recorded product walkthrough alongside it

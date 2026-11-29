@@ -290,8 +290,10 @@ skip_before_action :verify_authenticity_token
 If an endpoint genuinely cannot carry the token — a third-party webhook, say — authenticate
 it another way (signature verification) and scope the exemption to that action alone.
 
-API-only controllers inheriting from `ActionController::API` have no cookie session, so CSRF
-does not apply; token or session-cookie APIs still need it.
+API-only controllers inheriting from `ActionController::API` do not include CSRF protection.
+That is fine for header-token authentication, because the browser does not attach that token on
+its own. An API that authenticates with session cookies still needs it: include
+`ActionController::RequestForgeryProtection` and call `protect_from_forgery`.
 
 ## File Uploads
 
@@ -335,7 +337,9 @@ upload explicitly first, and attach only what passed:
 
 ```ruby
 # Form upload
-blob = ActiveStorage::Blob.create_and_upload!(io: params[:file], filename: params[:file].original_filename)
+# service_name: must match the attachment's service, or the blob lands on the default service
+blob = ActiveStorage::Blob.create_and_upload!(io: params[:file], filename: params[:file].original_filename,
+                                              service_name: :private_documents)
 document.file.attach(Uploads.verified!(blob))
 
 # Direct upload: the client already stored the object, so verify before the record
@@ -522,4 +526,4 @@ confidence threshold.
 ## Related Skills
 
 - `rails-patterns` — the architectural patterns these controls sit inside
-- `security-review` — secure-by-default review patterns across languages
+- (if the security plugin is installed) `security:security-review` — secure-by-default review patterns across languages

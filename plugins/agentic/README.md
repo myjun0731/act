@@ -23,26 +23,26 @@ claude plugin install agentic@act
 | `agent-payment-x402` | Add x402 payment execution to AI agents with per-task budgets, spending controls, and non-custodial wallets. |
 | `agent-runtime-gateway-smoke-test` | Verify a local agent API, temporary gateway tunnel, and remote sandbox callback with a tool-free task, then restore the original app connection. |
 | `agent-security-hardening` | Security hardening guidance for AI agent frameworks that process untrusted content, invoke tools, write workspace files, manage runtime identifiers, … |
-| `agent-self-evaluation` | Use after completing any non-trivial task. |
+| `agent-self-evaluation` | Self-rates a completed task's output on 5 axes — accuracy, completeness, clarity, actionability, conciseness — with concrete evidence per criterion. |
 | `agentic-engineering` | Operate as an agentic engineer using eval-first execution, decomposition, and cost-aware model routing. |
 | `agentic-os` | Build persistent multi-agent operating systems on Claude Code. |
 | `ai-first-engineering` | Engineering operating model for teams where AI agents generate a large share of implementation output. |
 | `autonomous-loops` | Patterns and architectures for autonomous Claude Code loops — from simple sequential pipelines to RFC-driven multi-agent DAG systems. |
 | `benchmark-optimization-loop` | Turn a user's improvement goal into a bounded benchmark-guided loop: define success and hard constraints, establish a baseline, test one-hypothesis v… |
 | `blueprint` | Turn a one-line objective into a step-by-step construction plan for multi-session, multi-agent engineering projects: one-PR-sized steps with self-con… |
-| `context-budget` | Routes live context checks to Claude Code's /context, /usage and /skill-doctor (or status line context_window fields), with a bounded static audit only on explicit request. |
+| `context-budget` | Routes live context checks to Claude Code's /context, /usage and /skill-doctor (or status line context_window fields) without scanning files, and runs a bounded static audit of CLAUDE.md, rules, skills, MCP and agents only when explicitly asked. |
 | `continuous-agent-loop` | Patterns for continuous autonomous agent loops with quality gates, evals, and recovery controls. |
 | `cost-aware-llm-pipeline` | Cost optimization patterns for LLM API usage — model routing by task complexity, budget tracking, retry logic, and prompt caching. |
 | `council` | Convene a four-voice council for ambiguous decisions, tradeoffs, and go/no-go calls. |
 | `council-multi-model` | Add one optional external Codex critique after the existing council has produced a decision draft. |
-| `data-scraper-agent` | Build a fully automated AI-powered data collection agent for any public source — job boards, prices, news, GitHub, sports, anything. |
+| `data-scraper-agent` | Build a scheduled AI data collection agent for any public source (jobs, prices, news). |
 | `dev-team` | Simulate a collaborative dev team session where multiple role-based personas (PM, Architect, Developer, QA) respond to the same problem together in o… |
-| `dmux-workflows` | Parallel Claude Code sessions with dmux panes (a worktree per pane), compared with native worktree sessions, worktree subagents, background sessions and agent teams. |
-| `dynamic-workflow-mode` | Design task-local harnesses, eval gates, and reusable skill extraction for Claude dynamic workflow mode and other adaptive agent harnesses. |
+| `dmux-workflows` | Parallel Claude Code sessions with dmux (a tmux pane manager that gives each pane its own git worktree), compared with Claude Code's native options - worktree sessions, worktree subagents, background sessions and agent teams. |
+| `dynamic-workflow-mode` | Design task-local harnesses, eval gates, and reusable skill extraction for adaptive agent harnesses (not Claude Code's built-in dynamic workflows runtime). |
 | `enterprise-agent-ops` | Operational controls for long-lived or cloud-hosted agent systems — runtime lifecycle (start, pause, stop, restart), observability (logs, metrics, tr… |
 | `eval-harness` | Eval-driven development (EDD) framework for AI coding sessions — define capability and regression evals before coding, grade with code-based, model-b… |
 | `gan-style-harness` | GAN-inspired Generator-Evaluator agent harness for building high-quality applications autonomously. |
-| `hookify-rules` | Create and configure hookify rules — markdown files with YAML frontmatter that match bash, file, prompt, or stop events by regex or conditions and sh… |
+| `hookify-rules` | Create and configure hookify rules — markdown files with YAML frontmatter that match bash, file, prompt, or stop events by regex or conditions and wa… |
 | `iterative-retrieval` | Pattern for progressively refining context retrieval to solve the subagent context problem. |
 | `loop-design-check` | Design a goal-oriented agent loop or review one for failure modes: spinning, Goodhart-gaming the verifier, or running a wrong answer to completion. |
 | `parallel-execution-optimizer` | Speed up a task by turning it into a dependency graph of parallel lanes with a lane matrix, batched reads and checks, write surfaces isolated by file… |
@@ -53,8 +53,8 @@ claude plugin install agentic@act
 | `rules-distill` | Scan skills to extract cross-cutting principles and distill them into rules — append, revise, or create new rule files. |
 | `santa-method` | Multi-agent adversarial verification: two independent reviewers with the same rubric must both pass before output ships, with a fix-and-re-review con… |
 | `skill-comply` | Visualize whether skills, rules, and agent definitions are actually followed — auto-generates scenarios at 3 prompt strictness levels, runs agents, c… |
-| `skill-host-compat` | Read-only Claude Code compatibility check for a skill: frontmatter fields, name, listing length, substitutions, location/precedence, invocation flags, context fork and plugin namespacing. |
-| `team-agent-orchestration` | Team orchestration for Claude Code squads (named subagents, agent teams, worktree sessions) with agent Kanban cards, owners, and merge gates. |
-| `team-builder` | Interactive picker that discovers available agent personas via the claude agents command and agents/ markdown globs, groups them into domains, has th… |
+| `skill-host-compat` | Read-only Claude Code compatibility check for a skill - frontmatter fields, name, listing length, substitutions, location/precedence, invocation flags, context fork and plugin namespacing. |
+| `team-agent-orchestration` | Run team-based orchestration for Claude Code squads (named subagents, agent teams, worktree sessions): work items with owners and scope, agent Kanban state, branch isolation, control pane visibility, and merge gates. |
+| `team-builder` | Interactive picker that discovers available agent personas from .claude/agents/, ~/.claude/agents/ and plugin agents/ markdown globs, groups them into domains, has the user select up to five, dispatches them in parallel on one task, and synthesizes agreements and conflicts into a unified report. |
 | `token-budget-advisor` | Offer a choice of response depth (25%/50%/75%/100%) with token estimates before answering, then answer at that level. |
 <!-- inventory:end -->

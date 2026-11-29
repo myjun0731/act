@@ -269,11 +269,11 @@ var (
 
 // Wrap errors with context — never lose the original
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*User, error) {
-    // r.db is *sql.DB; the error comes from Scan (with pgx, use pgx.ErrNoRows)
+    // r.db is a pgx v5 *pgxpool.Pool; pgx.NamedArgs binds @id, and the error comes from Scan
     var user User
-    err := r.db.QueryRowContext(ctx, "SELECT id, email FROM users WHERE id = $1", id).
+    err := r.db.QueryRow(ctx, "SELECT id, email FROM users WHERE id = @id", pgx.NamedArgs{"id": id}).
         Scan(&user.ID, &user.Email)
-    if errors.Is(err, sql.ErrNoRows) {
+    if errors.Is(err, pgx.ErrNoRows) {
         return nil, fmt.Errorf("user %s: %w", id, ErrNotFound)
     }
     if err != nil {

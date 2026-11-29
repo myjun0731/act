@@ -113,6 +113,48 @@ class Settings(BaseSettings):
 settings = Settings()
 ```
 
+`database_url` and `secret_key` have no defaults, so `Settings()` fails at import time unless they are set in the environment or `.env` (the test `conftest.py` below sets test values).
+
+---
+
+## Database and Models
+
+```python
+# app/database.py
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase
+
+from app.config import settings
+
+engine = create_async_engine(settings.database_url)
+AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
+
+
+class Base(DeclarativeBase):
+    pass
+```
+
+```python
+# app/models/user.py
+from datetime import datetime
+
+from sqlalchemy import String, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    hashed_password: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+```
+
 ---
 
 ## Pydantic Schemas (v2)
@@ -394,6 +436,13 @@ class UserService:
 
 ```python
 # tests/conftest.py
+import os
+
+TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+# Settings() reads these at import time; set test values before importing the app.
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -401,8 +450,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.database import Base
 from app.dependencies import get_db
 from app.main import create_app
-
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
 engine = create_async_engine(TEST_DATABASE_URL)
 TestingSessionLocal = async_sessionmaker(engine, expire_on_commit=False)

@@ -18,23 +18,23 @@ Use these when `motion-patterns` is not enough.
 ## When to Activate
 
 - Building drag-to-dismiss sheets, swipe gestures, or reorderable lists
-- Animating text word-by-word, character-by-character, or as a live counter
-- Drawing SVG paths, morphing icons, or animating circular progress
-- Writing a custom animation hook (`useScrollReveal`, magnetic button, cursor follower)
+- Animating text word-by-word or as a live counter
+- Drawing SVG paths or animating circular progress
+- Writing a custom animation hook (`useScrollReveal`, `useLongPress`, cursor follower)
 - Sequencing multi-step animations imperatively with `useAnimate`
-- Building spinners, shimmer skeletons, pulse indicators, or loading button states
+- Building shimmer skeletons, pulse indicators, or loading button states
 
 ## Outputs
 
 This skill produces:
 
 - Drag interactions: draggable cards, drag-to-dismiss sheets, `Reorder.Group` lists
-- Gesture hooks: swipe detection, long press, pinch outline
-- Text animation components: word reveal, character typewriter, number counter
-- SVG animation: path draw-on, icon morph, stroke progress ring
-- Custom hooks: `useScrollReveal`, `useHoverScale`, `useNavigationDirection`, `useInViewOnce`
+- Gesture hooks: swipe detection, long press
+- Text animation components: word reveal, number counter
+- SVG animation: path draw-on, stroke progress ring
+- Custom hooks: `useScrollReveal`, `useLongPress`, cursor follower
 - Imperative sequences via `useAnimate` with interrupt-safe `async/await`
-- Loader components: spinner, shimmer, pulse dot, progress bar, button loading state
+- Loader components: shimmer, pulse dot, button loading state
 
 ## Principles
 
@@ -164,6 +164,7 @@ export function BottomSheet({ onClose }: { onClose: () => void }) {
 
 ```tsx
 "use client"
+import { useState } from "react"
 import { Reorder } from "motion/react"
 
 export function SortableList() {
@@ -206,7 +207,9 @@ const VELOCITY_THRESHOLD = 300
 ```tsx
 import { useRef } from "react"
 
-export function useLongPress(callback: () => void, ms = 600) {
+const LONG_PRESS_MS = 600 // gesture threshold (like the swipe thresholds), not an animation token
+
+export function useLongPress(callback: () => void, ms = LONG_PRESS_MS) {
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   return {
     onPointerDown:  () => { timerRef.current = setTimeout(callback, ms) },
@@ -221,12 +224,12 @@ export function useLongPress(callback: () => void, ms = 600) {
 ```tsx
 "use client"
 import { motion } from "motion/react"
-import { springs } from "@/lib/motion-tokens"
+import { motionTokens, springs } from "@/lib/motion-tokens"
 
 export function AnimatedText({ text }: { text: string }) {
   return (
     <motion.p
-      variants={{ visible: { transition: { staggerChildren: 0.05 } } }}
+      variants={{ visible: { transition: { staggerChildren: motionTokens.stagger.interval } } }}
       initial="hidden"
       animate="visible"
     >
@@ -235,7 +238,7 @@ export function AnimatedText({ text }: { text: string }) {
           key={i}
           className="inline-block mr-1"
           variants={{
-            hidden:  { opacity: 0, y: 12 },
+            hidden:  { opacity: 0, y: motionTokens.distance.sm },
             visible: { opacity: 1, y: 0, transition: springs.gentle },
           }}
         >

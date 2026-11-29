@@ -116,6 +116,8 @@ func damage(amount: int) -> void:
 		died.emit()
 ```
 
+`current` is set only once the node enters the scene tree. A test that creates `Health.new()` must add it to the tree first (`add_child(health)`), or `current` stays 0. See `godot-testing`.
+
 ### Wiring siblings without hard paths
 
 Avoid `get_node("../../UI/Label")`. It breaks whenever the tree changes. Prefer, in order:

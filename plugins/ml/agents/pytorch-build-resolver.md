@@ -63,7 +63,7 @@ python -c "import torch; x = torch.randn(2,3).cuda(); print('CUDA tensor test: O
 | `RuntimeError: stack expects each tensor to be equal size` | Inconsistent tensor sizes in DataLoader | Add padding/truncation in Dataset `__getitem__` or custom `collate_fn` |
 | `RuntimeError: cuDNN error: CUDNN_STATUS_INTERNAL_ERROR` | cuDNN incompatibility or corrupted state | Set `torch.backends.cudnn.enabled = False` to test, update drivers |
 | `IndexError: index out of range in self` | Embedding index >= num_embeddings | Fix vocabulary size or clamp indices |
-| `RuntimeError: Trying to reuse a freed autograd graph` | Reused computation graph | Add `retain_graph=True` or restructure forward pass |
+| `RuntimeError: Trying to backward through the graph a second time` | Reused computation graph | Add `retain_graph=True` or restructure forward pass |
 
 ## Shape Debugging
 
@@ -93,8 +93,8 @@ print(f'Max allocated: {torch.cuda.max_memory_allocated()/1e9:.2f} GB')
 Common memory fixes:
 - Wrap validation in `with torch.no_grad():`
 - Use `del tensor; torch.cuda.empty_cache()`
-- Enable gradient checkpointing: `model.gradient_checkpointing_enable()`
-- Use `torch.cuda.amp.autocast()` for mixed precision
+- Enable gradient checkpointing: `torch.utils.checkpoint.checkpoint(block, x, use_reentrant=False)` (Hugging Face models: `model.gradient_checkpointing_enable()`)
+- Use `torch.autocast("cuda", dtype=torch.float16)` (or `torch.amp.autocast("cuda")`) for mixed precision
 
 ## Key Principles
 

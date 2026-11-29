@@ -973,8 +973,15 @@ class TestSandboxRemoteAndGh:
         from scripts.runner import _install_gh_stub
 
         bin_dir = _install_gh_stub(tmp_path)
+        command = [str(bin_dir / "gh"), "pr", "create", "--title", "x"]
+        if os.name == "nt":
+            # Windows cannot exec an extensionless #!/bin/sh script directly.
+            sh = shutil.which("sh")
+            if sh is None:
+                pytest.skip("POSIX shell stub needs sh on Windows")
+            command = [sh, *command]
         out = subprocess.run(
-            [str(bin_dir / "gh"), "pr", "create", "--title", "x"],
+            command,
             capture_output=True, text=True,
         )
         assert out.returncode == 0
@@ -1022,3 +1029,82 @@ class TestRunScenarioTimeout:
             run = run_scenario(scenario, model="haiku")
 
         assert [o.tool for o in run.observations] == ["Bash"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only retry only exists on Windows")
+class TestRmtreeReadOnlyRetry:
+    def _read_only_tree(self, tmp_path: Path) -> tuple[Path, Path]:
+        tree = tmp_path / "tree"
+        tree.mkdir()
+        leaf = tree / "obj"
+        leaf.write_text("x", encoding="utf-8")
+        os.chmod(leaf, stat.S_IREAD)
+        return tree, leaf
+
+    def test_plain_read_only_file_is_removed(self, tmp_path: Path) -> None:
+        from scripts.runner import _rmtree
+
+        tree, _leaf = self._read_only_tree(tmp_path)
+        _rmtree(tree)
+        assert not tree.exists()
+
+    def test_link_entry_is_chmodded_without_following(self, tmp_path: Path, monkeypatch) -> None:
+        from scripts import runner
+
+        tree, leaf = self._read_only_tree(tmp_path)
+        calls: list[tuple[str, dict]] = []
+        real_chmod = os.chmod
+        supported = real_chmod in os.supports_follow_symlinks
+
+        def record(p, mode, **kw):
+            calls.append((os.path.basename(p), kw))
+            return real_chmod(p, mode, **kw)
+
+        monkeypatch.setattr(runner.os, "chmod", record)
+        monkeypatch.setattr(runner.os, "supports_follow_symlinks", {record} if supported else set())
+        monkeypatch.setattr(runner.os.path, "islink", lambda p: os.path.basename(p) == leaf.name)
+        if not supported:
+            with pytest.raises(PermissionError):
+                runner._rmtree(tree)
+            assert calls == []
+            return
+        runner._rmtree(tree)
+        assert calls == [(leaf.name, {"follow_symlinks": False})]
+        assert not tree.exists()
+
+    def test_link_without_follow_symlinks_support_is_not_chmodded(self, tmp_path: Path, monkeypatch) -> None:
+        from scripts import runner
+
+        tree, leaf = self._read_only_tree(tmp_path)
+        calls: list[str] = []
+        monkeypatch.setattr(runner.os, "chmod", lambda p, *a, **k: calls.append(p))
+        monkeypatch.setattr(runner.os, "supports_follow_symlinks", set())
+        monkeypatch.setattr(runner.os.path, "islink", lambda p: os.path.basename(p) == leaf.name)
+        with pytest.raises(PermissionError):
+            runner._rmtree(tree)
+        assert calls == []
+        os.chmod(leaf, stat.S_IWRITE)
+
+    def test_read_only_junction_is_removed_and_target_untouched(self, tmp_path: Path) -> None:
+        import _winapi
+        from scripts.runner import _rmtree
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        keep = outside / "keep.txt"
+        keep.write_text("x", encoding="utf-8")
+        os.chmod(keep, stat.S_IREAD)
+        tree = tmp_path / "tree"
+        tree.mkdir()
+        import ctypes
+
+        junction = tree / "j"
+        _winapi.CreateJunction(str(outside), str(junction))
+        set_attrs = ctypes.windll.kernel32.SetFileAttributesW
+        get_attrs = ctypes.windll.kernel32.GetFileAttributesW
+        assert set_attrs(str(junction), get_attrs(str(junction)) | 0x1), "mark the junction entry read-only"
+        _rmtree(tree)
+        assert not tree.exists()
+        assert keep.read_text(encoding="utf-8") == "x"
+        assert not os.stat(keep).st_mode & stat.S_IWRITE, "target's read-only bit left alone"
+        os.chmod(keep, stat.S_IWRITE)

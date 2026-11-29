@@ -51,14 +51,14 @@ require_value() {
     fi
 }
 
-# python3 이 없는 환경(Windows 등)에서는 python 으로 대체한다
+# Fall back to python where python3 is absent (e.g. Windows).
 PY="$(command -v python3 || command -v python || true)"
 require_python() {
     [[ -n "$PY" ]] || { echo "ERROR: python3 (or python) is required for this command" >&2; exit 1; }
 }
 
-# sips 는 macOS 전용이다. 없으면 다운로드 전에 멈춘다 — 전에는 변환 실패를 경고만 하고 SVG 를 지운 뒤
-# 존재하지 않는 PNG 를 가리키는 Contents.json 을 쓰고 성공(exit 0)으로 끝났다.
+# sips is macOS-only. Stop before downloading if it is missing: previously a failed conversion only warned,
+# deleted the SVG, wrote a Contents.json pointing at PNGs that did not exist, and exited 0.
 require_sips() {
     command -v sips >/dev/null 2>&1 || { echo "ERROR: sips (built into macOS) is required to convert SVG to PNG; run this on macOS" >&2; exit 1; }
 }
@@ -115,7 +115,9 @@ search_icons() {
     require_python
     local encoded_query
     encoded_query="$("$PY" -c "import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1]))" "$query")"
-    local url="${API_BASE}/search?query=${encoded_query}&limit=${LIMIT}"
+    # The API clamps limit to at least 32, so request at least 32 and trim to LIMIT locally.
+    local api_limit=$(( LIMIT < 32 ? 32 : LIMIT ))
+    local url="${API_BASE}/search?query=${encoded_query}&limit=${api_limit}"
     if [[ -n "$prefix" ]]; then
         url="${url}&prefix=${prefix}"
     fi
@@ -131,15 +133,16 @@ search_icons() {
     echo "$response" | "$PY" -c "
 import sys, json
 data = json.load(sys.stdin)
-for icon in data.get('icons', []):
+for icon in data.get('icons', [])[:int(sys.argv[1])]:
     print(f'  {icon}')
-"
+" "$LIMIT"
     echo ""
     echo "Generate with: iconify_gen.sh <icon-id> <asset-name>"
     echo "Preview with:  iconify_gen.sh preview <icon-id>"
 }
 
 list_collections() {
+    require_python
     echo "Popular Iconify collections:"
     echo ""
     local resp

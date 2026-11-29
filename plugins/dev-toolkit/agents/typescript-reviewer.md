@@ -65,7 +65,7 @@ You DO NOT refactor or rewrite code — you report findings only.
 ### HIGH -- Idiomatic Patterns
 - **Mutable shared state**: Module-level mutable variables — prefer immutable data and pure functions
 - **`var` usage**: Use `const` by default, `let` when reassignment is needed
-- **Implicit `any` from missing return types**: Public functions should have explicit return types
+- **Missing return types on exported functions**: Inferred return types can silently become `any` (e.g. returning `JSON.parse(...)`) and `noImplicitAny` does not flag it — public functions should have explicit return types
 - **Callback-style async**: Mixing callbacks with `async/await` — standardise on promises
 - **`==` instead of `===`**: Use strict equality throughout
 
@@ -117,7 +117,7 @@ jest --ci                           # Tests (Jest)
 
 ## Reference
 
-For detailed TypeScript and JavaScript patterns, use the `typescript-patterns` skill, plus `coding-standards` and `frontend-patterns` or `backend-patterns` based on the code being reviewed.
+For detailed TypeScript and JavaScript patterns, use (if the lang-toolkit plugin is installed) `lang-toolkit:typescript-patterns`, plus `coding-standards` and either (if the web-frontend plugin is installed) `web-frontend:frontend-patterns` or `backend-patterns`, based on the code being reviewed.
 
 ---
 

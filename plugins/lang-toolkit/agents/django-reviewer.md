@@ -51,7 +51,7 @@ When invoked:
       print(order.user.email)
   ```
 - **Missing `atomic()` for multi-step writes**: Use `transaction.atomic()` for any sequence of DB writes
-- **`bulk_create` without `update_conflicts`**: Silent data loss on duplicate keys
+- **`bulk_create(..., ignore_conflicts=True)` without justification**: Conflicting rows are silently skipped (and PKs are not set); use `update_conflicts=True` with `unique_fields`/`update_fields` when an upsert is intended (plain `bulk_create` raises `IntegrityError` on duplicates)
 - **`get()` without `DoesNotExist` handling**: Unhandled exception risk
 - **Queryset used after `delete()`**: Stale queryset reference
 
@@ -74,7 +74,7 @@ When invoked:
 ### HIGH — Performance
 
 - **Queryset evaluated in template context**: Use `.values()` or pass list; avoid lazy evaluation in templates
-- **Missing `db_index` on FK/filter fields**: Full table scan on filtered queries
+- **Missing index on frequently filtered non-FK fields**: Full table scan on filtered queries; add `db_index=True` or `Meta.indexes` (ForeignKeys are indexed automatically)
 - **Synchronous external API call in view**: Blocks the request thread — offload to Celery
 - **`len(queryset)` instead of `.count()`**: Forces full fetch
 - **`exists()` not used for existence checks**: `if queryset:` fetches objects unnecessarily
@@ -112,7 +112,7 @@ When invoked:
 - **Accessing `request.user` in serializer `validate()`**: Pass via context, not direct access
 - **`print()` instead of `logger`**: Use `logging.getLogger(__name__)`
 - **Missing `related_name`**: Reverse accessors like `user_set` are confusing
-- **`blank=True` without `null=True` on non-string fields**: DB stores empty string for non-string types
+- **`blank=True` without `null=True` on non-string fields**: An empty form value is cleaned to `None`, and saving it raises `IntegrityError` (NOT NULL); add `null=True` or a `default`
 - **Hardcoded URLs**: Use `reverse()` or `reverse_lazy()`
 - **Missing `__str__` on models**: Django admin and logging are broken without it
 - **App not using `AppConfig.ready()`**: Signal receivers not connected properly
@@ -121,7 +121,7 @@ When invoked:
 
 - **No test for permission boundary**: Verify unauthorized access returns 403/401
 - **`force_authenticate` instead of proper token**: Tests skip auth logic entirely
-- **Missing `@pytest.mark.django_db`**: Tests silently hit no DB
+- **Missing `@pytest.mark.django_db`** (or `db` fixture): The test errors with "Database access not allowed"; mark DB tests explicitly, and use `transaction=True` only when real commits are needed
 - **Factory not used**: Raw `Model.objects.create()` in tests is fragile
 
 ## Diagnostic Commands

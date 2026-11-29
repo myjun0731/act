@@ -170,7 +170,7 @@ git merge feature/user-auth
 - Merging feature branches into `main`
 - You want to preserve exact history
 - Multiple people worked on the branch
-- The branch has been pushed and others may have based work on it
+- The branch is shared and others may have based work on it
 
 ### Rebase (Linear History)
 
@@ -187,7 +187,7 @@ git rebase main
 **Use when:**
 - Updating your local feature branch with latest `main`
 - You want a linear, clean history
-- The branch is local-only (not pushed)
+- The branch is local-only, or is your own PR branch that nobody else pushes to
 - You're the only one working on the branch
 
 ### Rebase Workflow
@@ -464,8 +464,10 @@ git push origin --delete v1.2.0
 # Generate changelog from commits
 git log v1.1.0..v1.2.0 --oneline --no-merges
 
-# Or use conventional-changelog
-npx conventional-changelog -i CHANGELOG.md -s
+# Or use conventional-changelog: pass a preset with -p and install it alongside
+# (the preset is a separate package). Prepends to CHANGELOG.md in place.
+npx --package=conventional-changelog --package=conventional-changelog-conventionalcommits \
+  conventional-changelog -p conventionalcommits -i CHANGELOG.md
 ```
 
 ## Git Configuration

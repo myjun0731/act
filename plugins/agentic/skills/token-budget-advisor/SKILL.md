@@ -1,6 +1,6 @@
 ---
 name: token-budget-advisor
-description: Offer a choice of response depth (25%/50%/75%/100%) with token estimates before answering, then answer at that level. Use when the user asks to control response length or token budget, such as 'token budget', 'short version', 'brief answer', 'respuesta corta vs larga', 'cuántos tokens', 'ahorrar tokens', 'responde al 50%', 'dame la versión corta', 'quiero controlar cuánto usas'. Skip if depth is already set this session or 'token' means an auth/payment token.
+description: Offer a choice of response depth (25%/50%/75%/100%) with token estimates before answering, then answer at that level. Use when the user asks to control response length or token budget, such as 'token budget', 'short version', 'brief answer', 'short vs long answer', 'how many tokens', 'save tokens', 'answer at 50%', 'give me the short version', 'I want to control how much you use'. Skip if depth is already set this session or 'token' means an auth/payment token.
 metadata:
   origin: community
 ---
@@ -13,7 +13,7 @@ Intercept the response flow to offer the user a choice about response depth **be
 
 - User wants to control how long or detailed a response is
 - User mentions tokens, budget, depth, or response length
-- User says "short version", "tldr", "brief", "al 25%", "exhaustive", etc.
+- User says "short version", "tldr", "brief", "at 25%", "exhaustive", etc.
 - Any time the user wants to choose depth/detail level upfront
 
 **Do not trigger** when: user already set a level this session (maintain it silently), or the answer is trivially one line.
@@ -61,7 +61,7 @@ Choose your depth level:
 
 Which level? (1-4 or say "25% depth", "50% depth", "75% depth", "100% depth")
 
-Precision: heuristic estimate ~85-90% accuracy (±15%).
+Precision: rough heuristic estimate, not a tokenizer count; actual usage can differ.
 ```
 
 Level token estimates (within the response window):
@@ -94,7 +94,7 @@ If the user set a level earlier in the session, **maintain it silently** for sub
 
 ## Precision note
 
-This skill uses heuristic estimation — no real tokenizer. Accuracy ~85-90%, variance ±15%. Always show the disclaimer.
+This skill uses heuristic estimation — no real tokenizer. The upstream project reports ~85-90% accuracy (±15% per prompt) for its Python input-token estimator, measured against `tiktoken` `cl100k_base` on its sample corpus. That figure does not carry over to these mental ratios, to Claude's own tokenizer, or to response sizes, which are predictions. Always show the disclaimer.
 
 ## Examples
 
@@ -104,7 +104,7 @@ This skill uses heuristic estimation — no real tokenizer. Accuracy ~85-90%, va
 - "How many tokens will your answer use?"
 - "Respond at 50% depth."
 - "I want the exhaustive answer, not the summary."
-- "Dame la version corta y luego la detallada."
+- "Give me the short version, then the detailed one."
 
 ### Does Not Trigger
 
@@ -116,5 +116,5 @@ This skill uses heuristic estimation — no real tokenizer. Accuracy ~85-90%, va
 
 ## Source
 
-Standalone skill from [TBA — Token Budget Advisor for Claude Code](https://github.com/Xabilimon1/Token-Budget-Advisor-Claude-Code-).
+Standalone skill from [TBA — Token Budget Advisor for Claude Code](https://github.com/Xabilimon1/TBA-Token-Budget-Advisor-Claude-Code).
 Original project also ships a Python estimator script, but this repository keeps the skill self-contained and heuristic-only.

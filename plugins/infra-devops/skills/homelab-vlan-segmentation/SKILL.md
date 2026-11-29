@@ -116,7 +116,7 @@ Settings → WiFi → Create New WiFi
   Name: Guest
   Password: <guest password>
   Network: Guest
-  Guest Policy: Enable  ← isolates guests from each other too
+  Client Device Isolation: On  ← (Advanced) stops guests reaching each other on the AP
 ```
 
 ### UniFi Firewall (Zone-Based Firewall, Network 9.x+)

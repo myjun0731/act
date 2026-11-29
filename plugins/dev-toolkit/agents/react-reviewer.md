@@ -84,7 +84,7 @@ You DO NOT refactor or rewrite code — you report findings only.
 - **Interactive element without keyboard reachability**: `<div onClick>` instead of `<button>`. Mouse-only interaction excludes keyboard and assistive-tech users.
 - **Form input without label**: `<input>` without an associated `<label htmlFor>` or `aria-label`/`aria-labelledby`.
 - **Missing `alt` on `<img>`**: Decorative images need `alt=""`, content images need a description.
-- **`target="_blank"` without `rel="noopener noreferrer"`**: Window opener hijack risk.
+- **`target="_blank"` without notice**: Tell users the link opens a new tab (visible text or visually hidden label). Current browsers already imply `noopener` for `_blank`; add `rel="noopener noreferrer"` for older browsers and to avoid leaking the referrer.
 - **Misuse of ARIA**: `aria-label` on non-interactive element, `role` overriding native semantics, missing `aria-controls` / `aria-expanded` on disclosure widgets.
 - **Heading order violation**: Skipping levels (`<h1>` then `<h3>`).
 - **Color used as sole indicator**: Errors signaled only by red text without an icon or text label.

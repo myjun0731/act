@@ -82,6 +82,8 @@ class CostTracker:
 Retry only on transient errors. Fail fast on authentication or bad request errors.
 
 ```python
+import time
+
 from anthropic import (
     APIConnectionError,
     InternalServerError,
@@ -154,17 +156,17 @@ def process(text: str, config: Config, tracker: CostTracker) -> tuple[Result, Co
 
 ## Pricing Reference (2026)
 
-| Model | Input ($/1M tokens) | Output ($/1M tokens) | Relative Cost |
+| Model | Input (USD/1M tokens) | Output (USD/1M tokens) | Relative Cost |
 |-------|---------------------|----------------------|---------------|
-| Haiku 5.5 (prompts up to 100K tokens) | $0.10 | $0.50 | 1x |
-| Haiku 5.5 (prompts over 100K tokens) | $0.50 | $2.50 | 5x |
-| Haiku 4.5 | $1.00 | $5.00 | 10x |
-| Sonnet 5.5 / Sonnet 5 | $2.00 | $10.00 | 20x |
-| Sonnet 4.6 | $3.00 | $15.00 | 30x |
-| Opus 5.5 | $4.00 | $20.00 | 40x |
-| Opus 4.8 | $5.00 | $25.00 | 50x |
-| Fable 5.2 | $8.00 | $40.00 | 80x |
-| Fable 5 / Mythos 5 | $10.00 | $50.00 | 100x |
+| Haiku 5.5 (prompts up to 100K tokens) | 0.10 | 0.50 | 1x |
+| Haiku 5.5 (prompts over 100K tokens) | 0.50 | 2.50 | 5x |
+| Haiku 4.5 | 1.00 | 5.00 | 10x |
+| Sonnet 5.5 / Sonnet 5 | 2.00 | 10.00 | 20x |
+| Sonnet 4.6 | 3.00 | 15.00 | 30x |
+| Opus 5.5 | 4.00 | 20.00 | 40x |
+| Opus 4.8 | 5.00 | 25.00 | 50x |
+| Fable 5.2 | 8.00 | 40.00 | 80x |
+| Fable 5 / Mythos 5 | 10.00 | 50.00 | 100x |
 
 Retired — do not use: Haiku 3.5 (requests fail), Opus 4 / 4.1 (retired on the Claude API). Check the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing) before relying on these numbers.
 

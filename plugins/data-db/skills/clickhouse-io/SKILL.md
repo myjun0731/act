@@ -445,7 +445,7 @@ pgClient.on('notification', async (msg) => {
 
 ### 4. Avoid
 - SELECT * (specify columns)
-- FINAL (merge data before query instead)
+- FINAL on large unfiltered scans (filter on primary-key columns, or dedupe with argMax/GROUP BY); never schedule OPTIMIZE ... FINAL as a substitute
 - Too many JOINs (denormalize for analytics)
 - Small frequent inserts (batch instead)
 

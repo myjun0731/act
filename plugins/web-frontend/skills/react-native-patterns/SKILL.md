@@ -319,6 +319,6 @@ const STRIPE_SECRET = 'sk_live_...'
 ## Related Skills
 
 - `frontend-patterns` — React/Next.js (web) patterns; useful for shared React concepts, but DOM-specific.
-- `coding-standards` — TypeScript/JavaScript idioms that apply to RN code.
-- `test-driven-development` (dev-toolkit), `e2e-testing` (dev-toolkit) — testing process (use Jest + React Native Testing Library, Maestro/Detox for RN).
-- `security-review` — general security checklist that complements the RN bundle/secret guidance above.
+- (if the dev-toolkit plugin is installed) `dev-toolkit:coding-standards` — TypeScript/JavaScript idioms that apply to RN code.
+- (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development`, `dev-toolkit:e2e-testing` — testing process (use Jest + React Native Testing Library, Maestro/Detox for RN).
+- (if the security plugin is installed) `security:security-review` — general security checklist that complements the RN bundle/secret guidance above.

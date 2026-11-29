@@ -70,7 +70,7 @@ A workflow for answering focused reverse engineering questions with local CLI to
 
 - **PE Header & Section Inspection (via `uv` & `pefile`):**
   ```powershell
-  uv run --with pefile python -c "import pefile; pe = pefile.PE('target.exe'); print([(s.Name.decode().strip(), hex(s.VirtualAddress), s.SizeOfRawData) for s in pe.sections])"
+  uv run --with pefile python -c "import pefile; pe = pefile.PE('target.exe'); print([(s.Name.rstrip(b'\x00').decode('ascii', 'backslashreplace'), hex(s.VirtualAddress), s.SizeOfRawData) for s in pe.sections])"
   ```
 
 - **Headless Ghidra Import:**
@@ -128,8 +128,8 @@ Test a known header, a truncated header, and an oversized count before interpret
   ```
 
 - **Tracing IPC Channels:**
-  ```sh
-  rg -uu -o --glob '!node_modules' '.{0,150}(ipcMain\.(handle|on)|ipcRenderer\.(invoke|send)).{0,150}' $out | head -20
+  ```powershell
+  rg -uu -o --glob '!node_modules' '.{0,150}(ipcMain\.(handle|on)|ipcRenderer\.(invoke|send)).{0,150}' $out | Select-Object -First 20
   ```
 
 ### 4. SQLite Databases (`.db`, `.sqlite`)

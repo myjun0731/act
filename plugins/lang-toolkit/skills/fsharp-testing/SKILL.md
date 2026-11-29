@@ -133,11 +133,14 @@ let ``IsValidEmail returns expected result`` (email: string, expected: bool) =
 ```fsharp
 open FsCheck
 open FsCheck.Xunit
+open System.Text.Json
+open System.Text.Json.Serialization // FSharp.SystemTextJson package
 
 [<Property>]
-let ``order total is always non-negative`` (items: NonEmptyList<PositiveInt * decimal>) =
+let ``order total is always non-negative`` (items: NonEmptyArray<PositiveInt * decimal>) =
     let orderItems =
         items.Get
+        |> Array.toList
         |> List.map (fun (qty, price) ->
             { Sku = "SKU"; Quantity = qty.Get; Price = abs price })
     let total = Order.calculateTotal orderItems
@@ -145,8 +148,10 @@ let ``order total is always non-negative`` (items: NonEmptyList<PositiveInt * de
 
 [<Property>]
 let ``serialization roundtrips`` (order: Order) =
-    let json = JsonSerializer.Serialize order
-    let deserialized = JsonSerializer.Deserialize<Order> json
+    // System.Text.Json cannot serialize F# unions (Status) on its own; FSharp.SystemTextJson adds them
+    let options = JsonFSharpOptions.Default().ToJsonSerializerOptions()
+    let json = JsonSerializer.Serialize(order, options)
+    let deserialized = JsonSerializer.Deserialize<Order>(json, options)
     deserialized = order
 ```
 

@@ -48,6 +48,9 @@ if [[ "$SAVE_MODE" == "--replace" ]] && ! echo "$input_json" | jq -e -s \
   exit 1
 fi
 
+# First run on a machine: the cache directory (~/.claude/managed/skill-stocktake/) does not exist yet.
+mkdir -p "$(dirname "$RESULTS_JSON")"
+
 if [[ ! -f "$RESULTS_JSON" && "$SAVE_MODE" != "--replace" ]]; then
   # Bootstrap: create new results.json from stdin JSON + current UTC timestamp
   echo "$input_json" | jq --arg ea "$EVALUATED_AT" \

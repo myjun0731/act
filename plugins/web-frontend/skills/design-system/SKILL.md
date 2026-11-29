@@ -17,6 +17,8 @@ metadata:
 
 ## How It Works
 
+Arguments are free text: the first word selects the mode (`generate`, `audit`, `slop-check`); other flags are hints. Competitor research and `--url` audits need a browser tool (e.g. Claude in Chrome or Playwright MCP); without one, skip Mode 1 step 3 (competitor research), and run Mode 2 audits from source plus local screenshots.
+
 ### Mode 1: Generate Design System
 
 Analyzes your codebase and generates a cohesive design system:
@@ -69,15 +71,15 @@ Identifies generic AI-generated design patterns:
 
 **Generate for a SaaS app:**
 ```
-/design-system generate --style minimal --palette earth-tones
+/web-frontend:design-system generate --style minimal --palette earth-tones
 ```
 
 **Audit existing UI:**
 ```
-/design-system audit --url http://localhost:3000 --pages / /pricing /docs
+/web-frontend:design-system audit --url http://localhost:3000 --pages / /pricing /docs
 ```
 
 **Check for AI slop:**
 ```
-/design-system slop-check
+/web-frontend:design-system slop-check
 ```

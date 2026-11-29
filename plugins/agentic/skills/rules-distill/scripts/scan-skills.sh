@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # scan-skills.sh — enumerate skill files, extract frontmatter and UTC mtime
-# Usage: scan-skills.sh [CWD_SKILLS_DIR]
+# Usage: scan-skills.sh [CWD_SKILLS_DIR] [EXTRA_SKILLS_DIR ...]
 # Output: JSON to stdout
 #
 # When CWD_SKILLS_DIR is omitted, defaults to $PWD/.claude/skills so the
 # script always picks up project-level skills without relying on the caller.
+# Each EXTRA_SKILLS_DIR (e.g. an installed plugin's skills/ directory) is
+# scanned too; personal and project skills are always included.
 #
 # Environment:
 #   RULES_DISTILL_GLOBAL_DIR   Override ~/.claude/skills (for testing only;
@@ -20,6 +22,7 @@ fi
 
 GLOBAL_DIR="${RULES_DISTILL_GLOBAL_DIR:-$HOME/.claude/skills}"
 CWD_SKILLS_DIR="${RULES_DISTILL_PROJECT_DIR:-${1:-$PWD/.claude/skills}}"
+EXTRA_DIRS=("${@:2}")
 # Validate CWD_SKILLS_DIR looks like a .claude/skills path (defense-in-depth).
 # Only warn when the path exists — a nonexistent path poses no traversal risk.
 if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" && "$CWD_SKILLS_DIR" != */.claude/skills* ]]; then
@@ -32,6 +35,7 @@ extract_field() {
   local file="$1" field="$2"
   awk -v f="$field" '
     BEGIN { fm=0 }
+    { sub(/\r$/, "") }   # CRLF files: Linux/BSD awk keep the CR, so "---" would not match
     /^---$/ { fm++; next }
     fm==1 {
       n = length(f) + 2
@@ -72,7 +76,7 @@ scan_dir_to_json() {
     name=$(extract_field "$file" "name")
     desc=$(extract_field "$file" "description")
     mtime=$(get_mtime "$file")
-    dp="${file/#$HOME/~}"
+    if [[ "$file" == "$HOME"/* ]]; then dp="~${file#"$HOME"}"; else dp="$file"; fi  # bash 5.2+ expands ~ in ${x/#a/~}
 
     jq -n \
       --arg path "$dp" \
@@ -80,7 +84,7 @@ scan_dir_to_json() {
       --arg description "$desc" \
       --arg mtime "$mtime" \
       '{path:$path,name:$name,description:$description,mtime:$mtime}' \
-      > "$tmpdir/$i.json"
+      > "$tmpdir/$(printf '%06d' "$i").json"  # zero-padded so the glob below keeps sorted order
     i=$((i+1))
   done < <(find "$dir" -name "SKILL.md" -type f 2>/dev/null | sort)
 
@@ -108,15 +112,55 @@ project_path=""
 project_count=0
 project_skills="[]"
 
-if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]]; then
+# Resolve directories so the same folder is never scanned twice (e.g. running from $HOME makes the
+# project skills dir identical to ~/.claude/skills).
+real_dir() { (CDPATH= cd -- "$1" 2>/dev/null && pwd -P); }
+scanned_dirs=()
+[[ -d "$GLOBAL_DIR" ]] && scanned_dirs+=("$(real_dir "$GLOBAL_DIR")")
+already_scanned() {
+  local r; r=$(real_dir "$1")
+  for s in ${scanned_dirs[@]+"${scanned_dirs[@]}"}; do [[ "$s" == "$r" ]] && return 0; done
+  return 1
+}
+
+if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]] && already_scanned "$CWD_SKILLS_DIR"; then
+  echo "Note: project skills dir is the same folder as $GLOBAL_DIR; scanned once" >&2
+elif [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]]; then
+  scanned_dirs+=("$(real_dir "$CWD_SKILLS_DIR")")
   project_found="true"
   project_path="$CWD_SKILLS_DIR"
   project_skills=$(scan_dir_to_json "$CWD_SKILLS_DIR")
   project_count=$(echo "$project_skills" | jq 'length')
 fi
 
-# Merge global + project skills into one array
-all_skills=$(jq -s 'add' <(echo "$global_skills") <(echo "$project_skills"))
+extra_paths=()
+extra_count=0
+extra_skills="[]"
+
+for dir in ${EXTRA_DIRS[@]+"${EXTRA_DIRS[@]}"}; do
+  if [[ ! -d "$dir" ]]; then
+    echo "Warning: extra skills directory not found, skipped: $dir" >&2
+    continue
+  fi
+  if already_scanned "$dir"; then
+    echo "Note: extra skills directory already scanned, skipped: $dir" >&2
+    continue
+  fi
+  scanned_dirs+=("$(real_dir "$dir")")
+  extra_paths+=("$dir")
+  dir_skills=$(scan_dir_to_json "$dir")
+  # Feed jq on stdin: Windows jq.exe cannot open the /proc/<pid>/fd/N path that <(...) produces.
+  extra_skills=$(printf '%s\n%s\n' "$extra_skills" "$dir_skills" | jq -s 'add')
+done
+extra_count=$(echo "$extra_skills" | jq 'length')
+if ((${#extra_paths[@]})); then
+  extra_paths_json=$(printf '%s\n' "${extra_paths[@]}" | jq -R . | jq -s .)
+else
+  extra_paths_json="[]"
+fi
+
+# Merge global + project + extra skills into one array
+all_skills=$(printf '%s\n%s\n%s\n' "$global_skills" "$project_skills" "$extra_skills" | jq -s 'add')
 
 jq -n \
   --arg global_found "$global_found" \
@@ -124,11 +168,14 @@ jq -n \
   --arg project_found "$project_found" \
   --arg project_path "$project_path" \
   --argjson project_count "$project_count" \
+  --argjson extra_paths "$extra_paths_json" \
+  --argjson extra_count "$extra_count" \
   --argjson skills "$all_skills" \
   '{
     scan_summary: {
       global: { found: ($global_found == "true"), count: $global_count },
-      project: { found: ($project_found == "true"), path: $project_path, count: $project_count }
+      project: { found: ($project_found == "true"), path: $project_path, count: $project_count },
+      extra: { paths: $extra_paths, count: $extra_count }
     },
     skills: $skills
   }'

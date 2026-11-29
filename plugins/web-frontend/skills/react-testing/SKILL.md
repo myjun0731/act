@@ -122,7 +122,8 @@ export const handlers = [
   http.get("/api/users/:id", ({ params }) =>
     HttpResponse.json({ id: params.id, name: "Alice" }),
   ),
-  http.post("/api/users", async ({ request }) => {
+  // type the request body — request.json() is DefaultBodyType otherwise, and spreading it fails tsc
+  http.post<never, { name: string }>("/api/users", async ({ request }) => {
     const body = await request.json();
     return HttpResponse.json({ id: "new-id", ...body }, { status: 201 });
   }),
@@ -271,7 +272,7 @@ JSDOM (used by Vitest/Jest) cannot:
 - Handle iframes, popups, downloads, cross-origin flows
 - Run real network in a controlled environment with full DevTools support
 
-For any of those, use Playwright Component Testing (component test in real browser) or full E2E. See the `e2e-testing` skill (dev-toolkit).
+For any of those, use Playwright Component Testing (component test in real browser) or full E2E. See (if the dev-toolkit plugin is installed) the `dev-toolkit:e2e-testing` skill.
 
 Decision boundary:
 
@@ -355,8 +356,8 @@ CI=true vitest run --coverage
 
 ## Related
 
-- Skills: [react-patterns](../react-patterns/SKILL.md), [accessibility](../accessibility/SKILL.md), `e2e-testing` and `test-driven-development` (dev-toolkit)
-- Agents (dev-toolkit): `react-reviewer` (reviews test quality during code review)
+- Skills: [react-patterns](../react-patterns/SKILL.md), [accessibility](../accessibility/SKILL.md), (if the dev-toolkit plugin is installed) `dev-toolkit:e2e-testing` and `dev-toolkit:test-driven-development`
+- Agents: (if the dev-toolkit plugin is installed) `dev-toolkit:react-reviewer` (reviews test quality during code review)
 
 ## Examples
 

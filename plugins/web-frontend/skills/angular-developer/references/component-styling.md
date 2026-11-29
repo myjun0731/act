@@ -28,7 +28,7 @@ Every component has a view encapsulation setting that determines how styles are 
 | Mode                            | Behavior                                                                                      |
 | :------------------------------ | :-------------------------------------------------------------------------------------------- |
 | `Emulated` (Default)            | Scopes styles to the component using unique HTML attributes. Global styles can still leak in. |
-| `ShadowDom`                     | Uses the browser's native Shadow DOM API to isolate styles completely.                        |
+| `ShadowDom`                     | Uses the browser's native Shadow DOM API to scope styles (also affects event propagation and `<slot>`); not a 100% guarantee against outside styles. |
 | `None`                          | Disables encapsulation. Component styles become global.                                       |
 | `ExperimentalIsolatedShadowDom` | Strictly guarantees that only the component's styles apply.                                   |
 

@@ -150,6 +150,15 @@ fun ItemEntity.toDomain() = Item(
     category = category
 )
 
+fun Item.toEntity() = ItemEntity(
+    id = id,
+    title = title,
+    description = description,
+    tags = tags.joinToString("|"),
+    status = status.name,
+    category = category
+)
+
 fun ItemDto.toEntity() = ItemEntity(
     id = id,
     title = title,
@@ -304,14 +313,19 @@ viewModelScope.launch {
 For KMP projects, use convention plugins to reduce build file duplication:
 
 ```kotlin
-// build-logic/src/main/kotlin/kmp-library.gradle.kts
+// build-logic/src/main/kotlin/kmp-library.gradle.kts  (build-logic needs `kotlin-dsl` plus the KGP and AGP plugin artifacts as dependencies)
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")   // AGP 9+: KMP no longer works with com.android.library
 }
 
 kotlin {
-    androidTarget()
-    iosArm64(); iosSimulatorArm64()   // x86_64 Apple targets are deprecated
+    android {                    // AGP 8.12+ (androidLibrary {} on older AGP; deprecated since 9.1)
+        namespace = "com.example.shared"   // set per module
+        compileSdk = 36
+        minSdk = 24
+    }
+    iosArm64(); iosSimulatorArm64()   // iosX64 (Intel simulator) is Tier 3; add it only if you still need Intel Macs
     sourceSets {
         commonMain.dependencies { /* shared deps */ }
         commonTest.dependencies { implementation(kotlin("test")) }

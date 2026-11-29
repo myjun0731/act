@@ -11,7 +11,7 @@ metadata:
 
 Structural maintainability feedback for AI-assisted coding. Complements style/lint skills (`coding-standards`, `plankton-code-quality`) with **design-level** health scores and regression gates.
 
-**Upstream:** [codescene-oss/codescene-mcp-server](https://github.com/codescene-oss/codescene-mcp-server)
+**Upstream:** [codescene-oss/codehealth-mcp](https://github.com/codescene-oss/codehealth-mcp)
 **Package:** `@codescene/codehealth-mcp` (stdio via npx)
 
 ## Security and boundaries
@@ -20,7 +20,7 @@ Structural maintainability feedback for AI-assisted coding. Complements style/li
 
 **Credentials:** No bundled token. Set `CS_ACCESS_TOKEN` yourself (see [docs/authentication.md](https://github.com/codescene-oss/codehealth-mcp/blob/main/docs/authentication.md) in the upstream repo). Never commit tokens to the repo.
 
-**What the tools read:** When invoked, tools analyze files and git state **in the local repository** you point them at (paths you pass, plus branch context for `analyze_change_set`). They do not run by themselves. For standalone mode, follow upstream privacy docs: [codescene-mcp-server README](https://github.com/codescene-oss/codescene-mcp-server#frequently-asked-questions) and [CodeScene policies](https://codescene.com/policies). Do not use this skill for secrets, credentials, or paths you do not want analyzed.
+**What the tools read:** When invoked, tools analyze files and git state **in the local repository** you point them at (paths you pass, plus branch context for `analyze_change_set`). They do not run by themselves. For standalone mode, follow upstream privacy docs: [codehealth-mcp README](https://github.com/codescene-oss/codehealth-mcp#frequently-asked-questions) and [CodeScene policies](https://codescene.com/policies). Do not use this skill for secrets, credentials, or paths you do not want analyzed.
 
 **If the MCP is unavailable (offline, bad token, server crash):** Do not invent Code Health scores. Tell the user the check was skipped. Continue only with explicit user approval. Prefer lint/tests (`verification-before-completion`) for gating when MCP is down. Re-enable checks once the server connects.
 
@@ -52,7 +52,7 @@ Same triggers as **When to Use** above.
 }
 ```
 
-**Project-scoped:** merge the same block into `.mcp.json` at the repo root.
+**Project-scoped:** merge the block into `.mcp.json` at the repo root with `"CS_ACCESS_TOKEN": "${CS_ACCESS_TOKEN}"` (never the literal token; `.mcp.json` is committed) and export the variable in your shell. Claude Code expands `${VAR}` in `.mcp.json`.
 
 Token setup is documented in the upstream repo (link above). Standalone mode does not require a paid CodeScene platform account for the four tools listed below. Restart the session and confirm the `codescene` server is connected before relying on scores.
 
@@ -152,7 +152,7 @@ Drive-by cleanup across the module
 | `coding-standards` | Style/naming; Code Health = structure/complexity |
 | `plankton-code-quality` | Write-time lint/format; Code Health = pre/post edit structural gate |
 | `verification-before-completion` | Add structural regression check before "done" |
-| `security-review` | Security vs maintainability — use both when relevant |
+| (if the security plugin is installed) `security:security-review` | Security vs maintainability — use both when relevant |
 | `test-driven-development` | Tests pass ≠ healthy design — check score after refactors |
 
 **Context tip:** keep the number of enabled MCP servers low. Enable `codescene` when doing substantive edits; disable when not needed.
@@ -163,5 +163,5 @@ Drive-by cleanup across the module
 - `plankton-code-quality` — write-time lint/format hooks
 - `verification-before-completion` (dev-toolkit) — build/test/lint gate
 - `test-driven-development` (dev-toolkit) — test-first development
-- `security-review` — security checklist
+- (if the security plugin is installed) `security:security-review` — security checklist
 - `documentation-lookup` — library docs via Context7 (orthogonal)

@@ -1,6 +1,6 @@
 # lang-toolkit
 
-언어·백엔드 프레임워크 스킬: C++·C#/.NET·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun과 Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor 패턴·테스트·보안. ECC(MIT) 내재화.
+언어·백엔드 프레임워크 스킬 43개(C++·C#/.NET·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun, Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor·tinystruct, Godot)와 언어별 리뷰어·빌드 해결 에이전트 17개. ECC(MIT) 내재화.
 
 
 ```
@@ -53,7 +53,7 @@ claude plugin install lang-toolkit@act
 | `python-testing` | Python testing strategies using pytest, TDD methodology, fixtures, mocking, parametrization, and coverage requirements. |
 | `quarkus-patterns` | Quarkus 3.x LTS architecture patterns with Camel for messaging, RESTful API design, CDI services, data access with Panache, and async processing. |
 | `quarkus-security` | Quarkus security implementation patterns: JWT and OIDC authentication, @RolesAllowed RBAC and SecurityIdentity checks, Bean Validation and custom val… |
-| `quarkus-tdd` | Test-driven development for Quarkus 3.x LTS using JUnit 5, Mockito, REST Assured, Camel testing, and JaCoCo. |
+| `quarkus-tdd` | Test-driven development for Quarkus 3.x LTS using JUnit 6 (JUnit 5 before 3.31), Mockito, REST Assured, Camel testing, and JaCoCo. |
 | `quarkus-verification` | Verification loop for Quarkus projects: build, static analysis (Checkstyle, PMD, SpotBugs), tests with JaCoCo coverage, OWASP dependency and containe… |
 | `rails-patterns` | Ruby on Rails framework patterns for Rails 7.1+ and 8.x apps. |
 | `rails-security` | Ruby on Rails security practices for Rails 7.1+ and 8.x apps. |

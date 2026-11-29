@@ -84,6 +84,7 @@ Spawn two review agents in parallel. Critical invariants:
 4. **Structured output** — each returns a typed verdict, not prose
 
 ```python
+# Literal JSON braces are doubled ({{ }}) so REVIEWER_PROMPT.format(...) leaves them intact.
 REVIEWER_PROMPT = """
 You are an independent quality reviewer. You have NOT seen any other review of this output.
 
@@ -102,14 +103,14 @@ Evaluate the output against EACH rubric criterion. For each:
 - FAIL: specific issue found (cite the exact problem)
 
 Return your assessment as structured JSON:
-{
+{{
   "verdict": "PASS" | "FAIL",
   "checks": [
-    {"criterion": "...", "result": "PASS|FAIL", "detail": "..."}
+    {{"criterion": "...", "result": "PASS|FAIL", "detail": "..."}}
   ],
   "critical_issues": ["..."],   // blockers that must be fixed
   "suggestions": ["..."]         // non-blocking improvements
-}
+}}
 
 Be rigorous. Your job is to find problems, not to approve.
 """
@@ -258,17 +259,21 @@ For large batches (100+ items), full Santa on every item is cost-prohibitive. Us
 ```python
 import random
 
-def santa_batch(items, rubric, sample_rate=0.15):
-    sample = random.sample(items, max(5, int(len(items) * sample_rate)))
+def santa_batch(items, rubric, sample_rate=0.15, rounds=0, max_rounds=3):
+    """Returns (items, passed). Ship only when passed is True."""
+    sample = random.sample(items, min(len(items), max(5, int(len(items) * sample_rate))))
 
     for item in sample:
         result = santa_full(item, rubric)
         if result.verdict == "NAUGHTY":
+            if rounds + 1 >= max_rounds:  # Max iteration cap: stop paying for re-runs
+                escalate_to_human(items, result.issues)
+                return items, False  # Cap reached: failed verification, do not ship
             pattern = classify_failure(result.issues)
             items = batch_fix(items, pattern)  # Fix all items matching pattern
-            return santa_batch(items, rubric)   # Re-sample
+            return santa_batch(items, rubric, sample_rate, rounds + 1, max_rounds)  # Re-sample
 
-    return items  # Clean sample → ship batch
+    return items, True  # Clean sample → ship batch
 ```
 
 ## Failure Modes and Mitigations
@@ -286,7 +291,7 @@ def santa_batch(items, rubric, sample_rate=0.15):
 
 | Skill | Relationship |
 |-------|-------------|
-| verification-before-completion (dev-toolkit) | Use for deterministic checks (build, lint, test). Santa for semantic checks (accuracy, hallucinations). Run the deterministic checks first, Santa second. |
+| (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` | Use for deterministic checks (build, lint, test). Santa for semantic checks (accuracy, hallucinations). Run the deterministic checks first, Santa second. |
 | Eval Harness | Santa Method results feed eval metrics. Track pass@k across Santa runs to measure generator quality over time. |
 | Context compaction | Run Santa BEFORE compacting. Don't lose review context mid-verification. |
 

@@ -45,7 +45,7 @@ Apply the Kotlin/Android security guidance before continuing:
 - keystore, token, and credential handling
 - platform-specific storage and permission risks
 
-If you find a CRITICAL security issue, stop the review and hand off to `security-reviewer` before doing any further analysis.
+If you find a CRITICAL security issue, report it at the top of your findings and recommend that the caller run `dev-toolkit:security-reviewer` before merge (if dev-toolkit is installed; otherwise recommend a dedicated security review). Then continue the remaining review.
 
 ### Step 3: Read and Review
 
@@ -84,18 +84,19 @@ try { fetchData() } catch (e: CancellationException) { throw e } catch (e: Excep
 
 ### Compose (HIGH)
 
-- **Unstable parameters** — Composables receiving mutable types cause unnecessary recomposition
+- **Unstable parameters** — With strong skipping (default since Kotlin 2.0.20) unstable parameters are compared by instance, so flag them only when a new instance is created on each recomposition, or when the module runs Kotlin < 2.0.20 or disables strong skipping
 - **Side effects outside LaunchedEffect** — Network/DB calls must be in `LaunchedEffect` or ViewModel
 - **NavController passed deep** — Pass lambdas instead of `NavController` references
 - **Missing `key()` in LazyColumn** — Items without stable keys cause poor performance
 - **`remember` with missing keys** — Computation not recalculated when dependencies change
-- **Object allocation in parameters** — Creating objects inline causes recomposition
+- **Object allocation in parameters** — Only when strong skipping is disabled (Kotlin < 2.0.20, or turned off in the module): unstable objects created inline defeat skipping
+- **Inline lambdas** — With strong skipping (default since Kotlin 2.0.20) the compiler remembers every lambda in a composable, so do not flag `onClick = { ... }`. Flag lambdas with unstable captures only when the module runs Kotlin < 2.0.20 or disables strong skipping
 
 ```kotlin
-// BAD — new lambda every recomposition
+// Kotlin >= 2.0.20 (strong skipping on by default): fine as written, the compiler memoizes the lambda
 Button(onClick = { viewModel.doThing(item.id) })
 
-// GOOD — stable reference
+// Only when strong skipping is off (Kotlin < 2.0.20 or disabled): remember it manually
 val onClick = remember(item.id) { { viewModel.doThing(item.id) } }
 Button(onClick = onClick)
 ```
@@ -123,7 +124,7 @@ Button(onClick = onClick)
 - **Unsafe WebView/network config** — JavaScript bridges, cleartext traffic, permissive trust settings
 - **Sensitive logging** — Tokens, credentials, PII, or secrets emitted to logs
 
-If any CRITICAL security issue is present, stop and escalate to `security-reviewer`.
+If any CRITICAL security issue is present, list it first and recommend `dev-toolkit:security-reviewer` (if dev-toolkit is installed) before merge.
 
 ### Gradle & Build (LOW)
 

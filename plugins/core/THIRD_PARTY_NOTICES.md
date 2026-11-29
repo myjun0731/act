@@ -15,7 +15,12 @@ core의 훅·상태줄·setup·메모리 커맨드는 직접 작성했다. 아�
   - 스크립트 경로 `~/.claude/skills/skill-stocktake/scripts/` → `<skill-base-dir>/scripts/` (플러그인 안에서는 원래 경로가 없음)
   - 결과 캐시 `~/.claude/skills/skill-stocktake/results.json` → `~/.claude/managed/skill-stocktake/results.json` (플러그인 업데이트 때 지워지지 않게)
   - 위 내용을 알리는 안내 한 줄 추가
-- 그 외 파일은 원본 그대로.
+  - 커맨드 이름을 `/core:skill-stocktake`로, 이 사본이 평가하지 않는 "commands" 언급 삭제
+  - Retire 예시의 `continuous-learning-v2` → `memory-curator`
+- `skills/skill-stocktake/scripts/scan.sh`·`quick-diff.sh`: bash 5.2+에서 `~` 치환이 깨지던 경로 표시를 고치고, 홈 폴더에서 실행해 프로젝트 스킬 폴더와 전역 스킬 폴더가 같으면 한 번만 처리한다. 두 스크립트에 jq·node 확인을 추가하고, `scan.sh`의 프로세스 치환 `<(...)`을 표준입력 파이프로 바꿨다(Windows jq.exe). `save-results.sh`: 처음 실행할 때 결과 캐시 폴더를 만든다.
+- `skills/config-gc/SKILL.md`: 스킬 끄기를 `skillOverrides` `"off"`로 안내하고, 권한 항목 정리 예시를 사용자 범위 `~/.claude/settings.json`과 프로젝트 `.claude/settings.local.json`을 구분해 다루도록, `date -Iseconds`를 이식성 있는 형식으로 고쳤다. 관련 스킬 목록을 act 기준으로 정리(`workspace-surface-audit` → `skill-scout`, `configure-ecc`·`continuous-learning` 삭제, `security-review` → `security:security-review`(security 플러그인이 설치된 경우)), 고아 훅 검사 예시에서 `settings.local.json`을 빼고 프로젝트별 안내 추가, 와일드카드 검사에 bare `Bash` 추가.
+- `skills/skill-scout/SKILL.md`: 예시 표의 ECC 전용 스킬 이름(`article-writing`·`content-engine`)을 일반 이름으로 바꾸고 "Local ECC" → "Local", 관련 목록에서 `agent-sort`(act 미보유) 삭제, `search-first` → `sdlc:search-first`(sdlc가 설치된 경우).
+- `skills/mcp-dependency-review/SKILL.md`: 관련 스킬 `mcp-server-patterns` → `dev-toolkit:mcp-builder`(dev-toolkit이 설치된 경우), `security-review`·`security-scan` → `security:security-review`·`security:security-scan`(security 플러그인이 설치된 경우).
 
 ### 원본 라이선스
 

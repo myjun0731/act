@@ -25,7 +25,7 @@ The workflow is slice-first: no whole-repo onboarding is required before it is u
 - Greenfield work with no existing code — use `/sdlc:pipeline` and the `test-driven-development` skill directly
 - Onboarding to spec-driven development without the redesign loop — mine the spec on its own (Phase 2 step 1 alone)
 - A launch go/no-go production-readiness pass — use `production-audit`
-- Security-only sweeps — use `security-review`
+- Security-only sweeps — use (if the security plugin is installed) `security:security-review`
 - Team process retrospectives (sprint ceremonies) — this audits a codebase, not people
 
 ## The Working Set
@@ -174,4 +174,4 @@ Any session can start in the middle. Read `docs/retro/<slice>/gap-register.md` f
 - `test-driven-development` — Phase 5 execution discipline
 - `verification-before-completion` — Phase 6 closure
 - `production-audit` — launch-readiness lens (complementary, later)
-- `security-review` — security-only requests
+- (if the security plugin is installed) `security:security-review` — security-only requests

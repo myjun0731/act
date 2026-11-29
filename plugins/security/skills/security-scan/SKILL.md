@@ -31,28 +31,26 @@ Audit your Claude Code configuration for security issues using [AgentShield](htt
 
 ## Prerequisites
 
-AgentShield must be installed. Check and install if needed:
+AgentShield must be installed or run through `npx`. Check and install if needed:
 
 ```bash
-# Check if installed
-npx ecc-agentshield --version
-
-# Install globally (recommended)
-npm install -g ecc-agentshield
-
-# Or run directly via npx (no install needed)
-npx ecc-agentshield scan .
+agentshield --version   # installed globally?
+npm install -g ecc-agentshield   # provides the 'agentshield' command
+npx ecc-agentshield scan --path .   # or run without installing
 ```
 
 ## Usage
 
 ### Basic Scan
 
-Run against the current project's `.claude/` directory:
+Without `--path`, AgentShield scans `./.claude` if it exists, otherwise `~/.claude`, otherwise the current directory:
 
 ```bash
-# Scan current project
+# Scan ./.claude if present, otherwise ~/.claude
 npx ecc-agentshield scan
+
+# Always scan this project
+npx ecc-agentshield scan --path .
 
 # Scan a specific path
 npx ecc-agentshield scan --path /path/to/.claude
@@ -79,26 +77,31 @@ npx ecc-agentshield scan --format html > security-report.html
 
 ### Auto-Fix
 
-Apply safe fixes automatically (only fixes marked as auto-fixable):
+Apply safe fixes automatically (only fixes marked as auto-fixable). `--fix` rewrites files in the scanned target, so always pass an explicit `--path` to the project:
 
 ```bash
-npx ecc-agentshield scan --fix
+# Fix this project only
+npx ecc-agentshield scan --path . --fix
 ```
+
+Without `--path`, a directory with no `./.claude` falls back to `~/.claude`, and `--fix` then edits the user's global settings and `CLAUDE.md` instead of the project's. Never run `--fix` against `~/.claude` (with or without `--path`) unless the user has explicitly confirmed that they want their home configuration changed.
 
 This will:
 - Replace hardcoded secrets with environment variable references
 - Tighten wildcard permissions to scoped alternatives
 - Never modify manual-only suggestions
 
-### Opus 4.6 Deep Analysis
+### Opus Deep Analysis (--opus)
 
-Run the adversarial three-agent pipeline for deeper analysis:
+Run the adversarial three-agent pipeline for deeper analysis. It uses `claude-opus-5` by default and is billed to your `ANTHROPIC_API_KEY`:
 
 ```bash
 # Requires ANTHROPIC_API_KEY
 export ANTHROPIC_API_KEY=your-key
-npx ecc-agentshield scan --opus --stream
+npx ecc-agentshield scan --path . --opus --stream
 ```
+
+Pass `--path` here too: `--opus` sends the full content of every scanned file to the API. Without `--path`, a directory with no `./.claude` falls back to `~/.claude`, so the user's global `CLAUDE.md`, `settings.json` (which can hold `env` tokens) and other home configuration would be uploaded and billed. Never run `--opus` against `~/.claude` unless the user has explicitly confirmed it.
 
 This runs:
 1. **Attacker (Red Team)** — finds attack vectors

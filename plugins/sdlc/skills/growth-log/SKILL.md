@@ -30,7 +30,7 @@ A failure is nutritionally denser than a success. One bug that took 2 hours to f
 **Good (web dev):** "Login flow: session token wasn't persisting because the cookie `SameSite` defaulted to `Lax` in Chrome 80+. Pattern: set `SameSite=None; Secure` only on cookies that must be sent cross-site, with CSRF protection in place. Signal to recognize: auth breaks after browser upgrade or when crossing site boundaries."
 **Good (data pipeline):** "CSV import failed silently on empty rows because rows of empty delimiters (`,,,`) are parsed as all-NaN rows that `len(df)` counts as valid. Pattern: always `df.dropna(how='all', inplace=True)` before row-count validation."
 
-### Rule 2: The Bole Principle (伯乐原则)
+### Rule 2: The Bole Principle (after Bole, the legendary horse judge who saw the true nature beneath surface appearances)
 
 Before writing a new entry, ask: *"Is this fundamentally the same as something I already recorded?"*
 

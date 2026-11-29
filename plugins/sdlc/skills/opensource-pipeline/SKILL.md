@@ -42,8 +42,14 @@ Resolve the project path. If PROJECT contains `/`, treat as a path (absolute or 
 
 ```
 SOURCE_PATH="<resolved absolute path>"
+PROJECT_NAME="$(basename "$SOURCE_PATH")"   # override with the chosen GitHub repo name if the user gives one
 STAGING_PATH="$HOME/opensource-staging/${PROJECT_NAME}"
 ```
+
+Check for a secret scanner before forking: `command -v gitleaks || command -v trufflehog`. If
+neither is found, ask the user to install one (gitleaks or TruffleHog) before going on. The
+sanitizer stage FAILs without it, and a missing scanner is not something a fix/re-scan retry can
+clear. The same holds for `/sdlc:opensource-pipeline verify`.
 
 Ask the user:
 1. "Which project?" (if not found)
@@ -100,13 +106,20 @@ cd "{STAGING_PATH}"
 grep -qxF SANITIZATION_REPORT.md .git/info/exclude || printf '%s\n' FORK_REPORT.md SANITIZATION_REPORT.md >> .git/info/exclude
 git add -A
 git rm -q --cached --ignore-unmatch FORK_REPORT.md SANITIZATION_REPORT.md
+if [ -f setup.sh ]; then git update-index --chmod=+x setup.sh; fi
 git commit --amend --no-edit
 git status --porcelain -uno   # must print nothing
 git rev-list --count HEAD     # must print 1
+git ls-files -s setup.sh      # once setup.sh exists, must start with 100755
 ```
 
 An amend leaves a secret that was removed from a file out of the new commit. A new commit on top
 would publish it in history.
+
+`git update-index --chmod=+x` records the executable bit in the index itself. `chmod +x` alone is
+not enough: with `core.filemode=false` (the Git for Windows default, also common on network and
+FAT drives) `git add` stores a new file as `100644` whatever its mode on disk, so the published
+`setup.sh` would fail with "Permission denied" after a Linux or macOS clone.
 
 #### Step 4: Run Sanitizer Agent
 
@@ -273,7 +286,7 @@ gh repo create "{github_org}/{github_repo}" --public --source=. --push --descrip
 
 ### /sdlc:opensource-pipeline verify PROJECT
 
-Run sanitizer independently. Resolve path: if PROJECT contains `/`, treat as a path. Otherwise check `$HOME/opensource-staging/PROJECT`, then `$HOME/PROJECT`, then current directory.
+Run sanitizer independently. Resolve path: if PROJECT contains `/`, treat as a path. Otherwise check `$HOME/opensource-staging/PROJECT`, then `$HOME/PROJECT`, then current directory. Check for a secret scanner first, as in Step 1 of `fork`.
 
 ```
 Agent(
@@ -350,4 +363,4 @@ $HOME/opensource-staging/
 
 ## Related Skills
 
-See `security-review` for secret detection patterns used by the sanitizer.
+See (if the security plugin is installed) `security:security-review` for secret detection patterns used by the sanitizer.

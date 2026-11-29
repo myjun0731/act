@@ -7,10 +7,8 @@ metadata:
 
 # Autonomous Loops Skill
 
-> Compatibility note (v1.8.0): `autonomous-loops` is retained for one release.
-> The canonical skill name is now `continuous-agent-loop`. New loop guidance
-> should be authored there, while this skill remains available to avoid
-> breaking existing workflows.
+> Compatibility note: the canonical loop skill is `continuous-agent-loop`; author new loop guidance there.
+> This skill stays available and holds the detailed pattern write-ups that `continuous-agent-loop` links to.
 
 Patterns, architectures, and reference implementations for running Claude Code autonomously in loops. Covers everything from simple `claude -p` pipelines to full RFC-driven multi-agent DAG orchestration.
 
@@ -61,7 +59,7 @@ WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
 claude -p "Read the spec in docs/auth-spec.md. Implement OAuth2 login in src/auth/. Write tests first (TDD). Do NOT create any new documentation files." "${WRITE[@]}"
 
 # Step 2: De-sloppify (cleanup pass)
-claude -p "Review all files changed by the previous commit. Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup." "${WRITE[@]}"
+claude -p "Review all uncommitted changes in the working tree (git status and git diff, including new untracked files). Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup." "${WRITE[@]}"
 
 # Step 3: Verify
 claude -p "Run the full build, lint, type check, and test suite. Fix any failures. Do not add new features." "${WRITE[@]}"
@@ -85,10 +83,10 @@ Adjust the `Bash(...)` rules to your toolchain, or use `--permission-mode auto` 
 **With model routing:**
 ```bash
 # Research with Opus (deep reasoning)
-claude -p --model opus "Analyze the codebase architecture and write a plan for adding caching..."
+claude -p --model opus --permission-mode acceptEdits "Analyze the codebase architecture and write a plan for adding caching to docs/caching-plan.md..."
 
 # Implement with Sonnet (fast, capable)
-claude -p --permission-mode acceptEdits "Implement the caching layer according to the plan in docs/caching-plan.md..."
+claude -p --model sonnet --permission-mode acceptEdits "Implement the caching layer according to the plan in docs/caching-plan.md..."
 
 # Review with Opus (thorough)
 claude -p --model opus "Review all changes for security issues, race conditions, and edge cases..."
@@ -105,10 +103,10 @@ rm .claude-context.md
 **With `--allowedTools` restrictions:**
 ```bash
 # Read-only analysis pass
-claude -p --allowedTools "Read,Grep,Glob" "Audit this codebase for security vulnerabilities..."
+claude -p "Audit this codebase for security vulnerabilities..." --allowedTools "Read,Grep,Glob"
 
 # Write-only implementation pass
-claude -p --allowedTools "Read,Write,Edit,Bash" "Implement the fixes from security-audit.md..."
+claude -p "Implement the fixes from security-audit.md..." --allowedTools "Read,Write,Edit,Bash"
 ```
 
 ---
@@ -143,24 +141,7 @@ PROMPT 1 (Orchestrator)              PROMPT 2 (Sub-Agents)
 
 ### Implementation via Claude Code Commands
 
-Create `.claude/commands/infinite.md`:
-
-```markdown
-Parse the following arguments from $ARGUMENTS:
-1. spec_file — path to the specification markdown
-2. output_dir — where iterations are saved
-3. count — integer 1-N or "infinite"
-
-PHASE 1: Read and deeply understand the specification.
-PHASE 2: List output_dir, find highest iteration number. Start at N+1.
-PHASE 3: Plan creative directions — each agent gets a DIFFERENT theme/approach.
-PHASE 4: Deploy sub-agents in parallel (Agent tool). Each receives:
-  - Full spec text
-  - Current directory snapshot
-  - Their assigned iteration number
-  - Their unique creative direction
-PHASE 5 (infinite mode): Loop in waves of 3-5 until context is low.
-```
+Create `.claude/commands/infinite.md` from [references/infinite-command.md](references/infinite-command.md). The command parses `spec_file`, `output_dir` and `count` from the arguments placeholder, then runs five phases: read the spec, find the highest existing iteration, plan a different creative direction per agent, deploy sub-agents in parallel, and (infinite mode) loop in waves of 3-5 until context is low. The file lives in `references/` because the skill loader would replace the placeholder if it appeared in this body.
 
 **Invoke:**
 ```bash
@@ -282,7 +263,7 @@ Three consecutive iterations signaling completion stops the loop, preventing was
 | `--max-duration 2h` | Stop after time elapsed |
 | `--merge-strategy squash` | squash, merge, or rebase |
 | `--worktree <name>` | Parallel execution via git worktrees |
-| `--disable-commits` | Dry-run mode (no git operations) |
+| `--disable-commits` | Edit locally without commits, PRs or merges (`--dry-run` simulates without changes) |
 | `--review-prompt "..."` | Add reviewer pass per iteration |
 | `--ci-retry-max N` | Auto-fix CI failures (default: 1) |
 
@@ -332,12 +313,14 @@ Keep all business logic tests. Run the test suite after cleanup to ensure nothin
 ### In a Loop Context
 
 ```bash
+WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
+
 for feature in "${features[@]}"; do
   # Implement
   claude -p "Implement $feature with TDD." "${WRITE[@]}"
 
   # De-sloppify
-  claude -p "Cleanup pass: review changes, remove test/code slop, run tests." "${WRITE[@]}"
+  claude -p "Cleanup pass: review the uncommitted changes in the working tree (git status, git diff), remove test/code slop, run tests." "${WRITE[@]}"
 
   # Verify
   claude -p "Run build + lint + tests. Fix any failures." "${WRITE[@]}"
@@ -547,7 +530,7 @@ These patterns compose well:
 
 2. **Continuous Claude + De-Sloppify** — Add `--review-prompt` with a de-sloppify directive to each iteration.
 
-3. **Any loop + Verification** — Use the `verification-before-completion` skill (dev-toolkit) as a gate before commits.
+3. **Any loop + Verification** — Use (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` as a gate before commits.
 
 4. **Ralphinho's tiered approach in simpler loops** — Even in a sequential pipeline, you can route simple tasks to Haiku and complex tasks to Opus:
    ```bash

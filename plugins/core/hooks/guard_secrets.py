@@ -1,12 +1,13 @@
 #!/usr/bin/env python
-"""PreToolUse 가드레일: 비밀/키 파일에 대한 쓰기(Edit/Write/MultiEdit)를 차단.
-exit 2 = 차단(사유를 Claude에 전달). 일반 파일은 통과(exit 0).
-판정은 파일 이름(basename)만 본다. 이름을 정규화한 뒤 검사한다 — Windows 는 끝의 점·공백과
-':스트림' 접미사(.env::$DATA)를 같은 파일로 열기 때문에, 정규화하지 않으면 `.env.`·`id_rsa ` 로 우회된다.
-이름 어디에든 'credential' 이나 SSH 개인키 이름(id_rsa·id_dsa·id_ecdsa·id_ed25519)이 들어가면 막는다
-(deploy_id_rsa, gcpcredentials.json 같은 변형 포함). 단 코드·문서 확장자(CredentialService.java,
-credentials-guide.md, valid_ecdsa.py)는 비밀 파일이 아니므로 통과시키고, .env 의 예시본(.env.example 등)과
-SSH 공개키(.pub)도 통과시킨다."""
+"""PreToolUse guardrail: block writes (Edit/Write/MultiEdit) to secret and key files.
+exit 2 = blocked (the reason is passed to Claude). Ordinary files pass (exit 0).
+Only the file name (basename) is checked, after normalization: Windows opens a name with trailing
+dots/spaces or a ':stream' suffix (.env::$DATA) as the same file, so without normalization
+`.env.` or `id_rsa ` would bypass the check.
+A name that contains 'credential' or an SSH private-key name (id_rsa, id_dsa, id_ecdsa, id_ed25519)
+anywhere is blocked (including variants such as deploy_id_rsa and gcpcredentials.json). Code and
+document extensions (CredentialService.java, credentials-guide.md, valid_ecdsa.py) are not secret
+files and pass, as do .env sample files (.env.example and similar) and SSH public keys (.pub)."""
 import sys, json, os, re
 
 try:
@@ -15,7 +16,7 @@ try:
 except Exception:
     pass
 
-# 이름에 credential·키 이름이 들어가도 비밀 파일이 아닌 코드·문서 확장자
+# Code and document extensions that are not secret files even when the name contains credential or a key name
 CODE_DOC_EXT = {
     "py", "js", "jsx", "ts", "tsx", "mjs", "cjs", "java", "kt", "kts", "scala", "groovy", "go", "rs", "rb",
     "php", "cs", "fs", "vb", "swift", "m", "mm", "c", "h", "cc", "cpp", "hpp", "dart", "lua", "pl", "sh",
@@ -23,27 +24,27 @@ CODE_DOC_EXT = {
 }
 
 HIGH_RISK = [
-    # 인증서·키 저장소
+    # Certificates and key stores
     r"\.pem$", r"\.key$", r"\.p12$", r"\.pfx$", r"\.jks$", r"\.keystore$", r"\.ppk$",
-    # SSH 개인키와 그 사본(id_rsa.bak, id_ed25519_old …). 공개키 .pub 는 아래 is_secret 에서 제외
+    # SSH private keys and their copies (id_rsa.bak, id_ed25519_old ...). Public .pub keys are excluded in is_secret below
     r"^id_(rsa|dsa|ecdsa|ed25519)",
-    # 자격 증명 파일 형태(.git-credentials, .netrc)
+    # Credential file formats (.git-credentials, .netrc)
     r"^\.git-credentials", r"^[._]netrc$",
-    # 비밀 값 파일
+    # Secret value files
     r"\.secret", r"secrets?\.(json|ya?ml|txt)$",
-    # 환경 변수 파일(.env, .env.local, .env.production …) — 예시본은 제외
+    # Environment files (.env, .env.local, .env.production ...), excluding sample files
     r"^\.env$", r"^\.env\.(?!(example|sample|template|dist|defaults)$).+$",
-    # 패키지 레지스트리 토큰
+    # Package registry tokens
     r"^\.npmrc$", r"^\.pypirc$",
 ]
-# 이름 중간에 든 키 이름·credential(deploy_id_rsa, backup-id_ed25519, gcpcredentials.json) — 코드·문서 확장자면 통과
+# A key name or credential inside the name (deploy_id_rsa, backup-id_ed25519, gcpcredentials.json); code and document extensions pass
 EMBEDDED = re.compile(r"id_(rsa|dsa|ecdsa|ed25519)|credential")
 
 
 def normalize(path):
     base = os.path.basename(str(path).replace("\\", "/"))
-    base = base.split(":", 1)[0]          # NTFS 대체 데이터 스트림(.env::$DATA, id_rsa:x)
-    base = base.rstrip(" .")              # Windows 가 무시하는 끝의 점·공백(.env. / id_rsa )
+    base = base.split(":", 1)[0]          # NTFS alternate data streams (.env::$DATA, id_rsa:x)
+    base = base.rstrip(" .")              # trailing dots/spaces that Windows ignores (.env. / id_rsa )
     return base.lower()
 
 
@@ -68,12 +69,14 @@ def main():
     if not isinstance(data, dict):
         sys.exit(0)
     ti = data.get("tool_input") or {}
+    if not isinstance(ti, dict):  # Edit/Write always send an object; nothing to inspect otherwise
+        sys.exit(0)
     path = ti.get("file_path") or ti.get("path") or ""
     if not path:
         sys.exit(0)
     raw = os.path.basename(str(path).replace("\\", "/")).lower()
     base = normalize(path)
-    # 정규화 전·후 이름 중 하나라도 비밀 파일이면 막는다
+    # Block when either the raw or the normalized name is a secret file
     if is_secret(base) or is_secret(raw):
         sys.stderr.write(
             f"[guard-secrets] '{base or raw}' 은(는) 비밀/키 파일로 보여 쓰기를 막았습니다. "

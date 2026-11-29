@@ -92,7 +92,7 @@ Pin everything. Unpinned providers change behavior between runs.
 ```hcl
 # versions.tf
 terraform {
-  required_version = ">= 1.10.0, < 2.0.0"
+  required_version = ">= 1.11.0, < 2.0.0"
 
   required_providers {
     aws = {
@@ -134,13 +134,13 @@ terraform {
     key          = "network/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true
-    use_lockfile = true # S3-native locking (Terraform >= 1.10)
+    use_lockfile = true # S3-native locking (experimental in 1.10, GA in Terraform >= 1.11)
   }
 }
 ```
 
-Older Terraform versions use a DynamoDB table for locking instead. Replace
-`use_lockfile = true` with:
+Terraform older than 1.10 has only DynamoDB locking, which 1.11 deprecated.
+On those versions, also lower `required_version` in versions.tf (for example `">= 1.5.0, < 1.11.0"`), and replace `use_lockfile = true` with:
 
 ```hcl
 dynamodb_table = "example-org-tfstate-lock"
@@ -404,7 +404,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
-          terraform_version: 1.10.5 # must satisfy required_version and use_lockfile (>= 1.10)
+          terraform_version: 1.17.2 # must satisfy required_version (>= 1.11, where use_lockfile is GA)
       - run: terraform fmt -check -recursive
         working-directory: infra/envs/dev
       - run: terraform init -input=false
@@ -477,7 +477,7 @@ Before opening a PR:
 ## Related Skills
 
 - `kubernetes-patterns` - cluster workloads once the infrastructure exists
-- `docker-patterns` - container images that Terraform-managed infrastructure runs
-- `deployment-patterns` - release and rollout strategies
-- `security-review` - broader security checklist
-- `database-migrations` - schema changes, distinct from infrastructure changes
+- (if the dev-toolkit plugin is installed) `dev-toolkit:docker-patterns` - container images that Terraform-managed infrastructure runs
+- (if the dev-toolkit plugin is installed) `dev-toolkit:deployment-patterns` - release and rollout strategies
+- (if the security plugin is installed) `security:security-review` - broader security checklist
+- (if the dev-toolkit plugin is installed) `dev-toolkit:database-migrations` - schema changes, distinct from infrastructure changes

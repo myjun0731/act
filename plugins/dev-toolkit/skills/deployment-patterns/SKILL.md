@@ -222,8 +222,13 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write   # push to ghcr.io; the default token may be read-only
     steps:
       - uses: actions/checkout@v7
+      # ghcr.io needs a lowercase repository name
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -233,7 +238,7 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           push: true
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -248,7 +253,7 @@ jobs:
           # Platform-specific deployment command
           # Railway: railway up
           # Vercel: vercel --prod
-          # K8s: kubectl set image deployment/app app=ghcr.io/${{ github.repository }}:${{ github.sha }}
+          # K8s: kubectl set image deployment/app app=ghcr.io/${GITHUB_REPOSITORY,,}:${{ github.sha }}
           echo "Deploying ${{ github.sha }}"
 ```
 

@@ -14,8 +14,8 @@ ActionRegistry is a singleton. To test an application:
 
 ### HTTP Integration Testing
 For tests involving the built-in HTTP server:
-1. Start `HttpServer` in a background thread.
-2. Use `ApplicationManager.call("start", context, Action.Mode.CLI)` to boot.
+1. `ApplicationManager.install(app, settings)`, `install(new Dispatcher())`, `install(httpServer, settings)`.
+2. In a daemon thread, set an `ApplicationContext` with `--server-port` on the `HttpServer` and call `httpServer.start()` directly (not `ApplicationManager.call("start", ...)`, which may reach another test's server instance).
 3. Wait for the port to be open using a `Socket`.
 4. Use `URLRequest` and `HTTPHandler` to perform actual requests.
 

@@ -34,11 +34,11 @@ trap _rules_cleanup EXIT
 
 for i in "${!files[@]}"; do
   file="${files[$i]}"
-  rel_path="${file#"$HOME"/}"
-  rel_path="~/$rel_path"
+  if [[ -n "${HOME:-}" && "$file" == "$HOME"/* ]]; then rel_path="~${file#"$HOME"}"; else rel_path="$file"; fi
 
-  # Extract H2 headings (## Title) into a JSON array via jq
-  headings_json=$({ grep -E '^## ' "$file" 2>/dev/null || true; } | sed 's/^## //' | jq -R . | jq -s '.')
+  # Extract H2 headings (## Title) into a JSON array via jq. tr drops a CRLF file's CR:
+  # sed is not used for that: BSD/macOS sed has no "\r" escape and can match a literal "r".
+  headings_json=$({ grep -E '^## ' "$file" 2>/dev/null || true; } | tr -d '\r' | sed 's/^## //' | jq -R . | jq -s '.')
 
   # Get line count
   line_count=$(wc -l < "$file" | tr -d ' ')
@@ -49,7 +49,7 @@ for i in "${!files[@]}"; do
     --argjson lines "$line_count" \
     --argjson headings "$headings_json" \
     '{path:$path,file:$file,lines:$lines,headings:$headings}' \
-    > "$tmpdir/$i.json"
+    > "$tmpdir/$(printf '%06d' "$i").json"  # zero-padded so the glob below keeps sorted order
 done
 
 if [[ ${#files[@]} -eq 0 ]]; then

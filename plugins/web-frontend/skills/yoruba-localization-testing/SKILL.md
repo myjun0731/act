@@ -43,7 +43,7 @@ import { translate, sameNormalizedText } from './examples/localization.mjs';
 
 translate('yo', 'welcome'); // 'Ẹ káàbọ̀'
 translate('yo', 'logout');  // 'Log out' (English fallback)
-sameNormalizedText('ẹ́', 'ẹ\u0301'); // true: canonically equivalent
+sameNormalizedText('ẹ́', 'e\u0323\u0301'); // true: canonically equivalent
 sameNormalizedText('ẹ', 'e');      // false: different Yoruba letters
 ```
 
@@ -82,4 +82,4 @@ The test file covers six independent cases: Yoruba text, English, fallback, Unic
 - `i18n-sync` — locale keys and translation parity.
 - `accessibility` — screen readers and accessible interactions.
 - `frontend-patterns` — web UI patterns.
-- `test-driven-development` (dev-toolkit) — regression-driven implementation.
+- (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development` — regression-driven implementation.

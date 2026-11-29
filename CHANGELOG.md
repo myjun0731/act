@@ -2,7 +2,25 @@
 
 릴리스마다 `## [마켓플레이스 버전] - 날짜` 섹션을 하나씩 추가한다. `scripts/release.py`는 이 섹션이 없으면 태그를 만들지 않는다.
 
-## [2.1.0] - 2026-11-27
+## [2.1.0] - 2026-11-29
+
+**전수 고정밀 검증 루프 + 저장소 전체 확장 검증 + 최종 전체 재리뷰 (dev.12).** 결함이 0이 될 때까지 "기계 검사 → 독립 의미 리뷰 → 수정 → 재검증"을 반복했다. 라운드별 확정 결함: 1차 169 → 2차 11 → 3차 9 → 4차 5 → 5차 4 → 6차 3 → 7차 2, 저장소 전체 확장 검증(11개 그룹, 337개 파일) 147건, 8차 31건, 9차 17건, 최종 전체 재리뷰(12개 그룹, 582개 파일·약 12.7만 줄) 138건 — 높음 0건, 모두 수정했다.
+- 검증 방식:
+  - 기계 검사 31종을 매 라운드 저장소 전체에 돌렸다. 참조 무결성(인벤토리·개수·버전·슬래시 명령·앵커·스킬/에이전트 이름·다른 플러그인 참조), 언어 정책(한국어·외국어·스크립트 주석), 스크립트 컴파일과 JSON/YAML/TOML 파싱, 16개 언어 코드 블록 문법, 스킬 로더 치환 위험, 멱등성·상태 오염, 기계 고유 경로 하드코딩, 회귀 테스트 전체를 포함한다.
+  - 의미 리뷰는 파일 전체를 읽고, 공식 문서·업스트림 소스·실행으로 사실을 확인했다. 실제 컴파일러·PostgreSQL 19·Go·Node·Perl 등으로 예시를 돌렸다. 유료 API와 실제 `claude -p`는 호출하지 않고 대역(stub·mock)으로 확인했다.
+  - 요구 범위 초과, 회귀, 경계값·예외 처리, 멱등성, 상태 오염·롤백, 환경 하드코딩을 리뷰 기준에 넣었다.
+- 스킬 로더 치환: Claude Code(2.1.332)는 스킬·명령 본문의 `$N`(예: `$0.10` 같은 가격)과 `$ARGUMENTS`를 인자 값으로 바꾼다. 백슬래시 이스케이프는 호출 경로에 따라 백슬래시가 남아 믿을 수 없다. 그래서 스킬 본문에서 이 표기를 모두 없앴다(가격은 표 머리글에 USD, awk `$(3)`, Perl `${1}`, Swift 이름 있는 인자, SQL은 드라이버의 이름 있는 매개변수, 그대로 써야 하는 예시는 `references/` 로 옮김).
+- 언어 정책: 사용자 문서(README·CHANGELOG·RELEASE·플러그인 README·ATTRIBUTION·NOTICE·THIRD_PARTY_NOTICES·plugin.json 설명)는 한국어, 나머지(스킬·참조·에이전트·명령·워크플로·스크립트 주석·`docs/` 설계 노트)는 영어로 맞췄다. 중국어로 된 generating-python-installer, 스페인어로 된 recursive-research 스킬 본문, 일본어·중국어 예시와 트리거 문구도 영어로 옮겼다(recursive-research 의 폴더·파일 이름은 기존 조사와 호환되게 그대로 둠).
+- 출처 문서: ATTRIBUTION·NOTICE·THIRD_PARTY_NOTICES 의 "원본 그대로/변경" 주장을 고정된 업스트림 커밋과 파일 단위로 대조해 사실과 다른 곳을 모두 고쳤다.
+- 다른 플러그인 참조는 "(○○ 플러그인이 설치된 경우) `플러그인:이름`" 형식으로 통일했다.
+- 주요 수정(일부):
+  - 보안: opensource-pipeline 비밀값 스캔 — 다른 브랜치·skip-worktree 로 숨은 비밀, 타입 표기 대입·문자열 접두사·백틱 문자열을 잡고, 식별자 예외를 출처가 있는 닫힌 목록으로 바꿨다. 정규식은 보조 장치이고 gitleaks/TruffleHog 가 1차 통제임을 명시했다. security-scan `--fix`/`--opus` 예시는 항상 `--path` 를 준다(없으면 홈 설정을 건드리거나 API 로 보낼 수 있음). mcp-builder HTTP 예시에 127.0.0.1 바인딩·Host/Origin 검사·경로 조작 방어.
+  - 릴리스 도구: `check_refs.py` 의 두 가드가 번역 뒤 아무것도 못 잡던 문제(한국어 전용 정규식)를 고치고 자체 테스트(`--self-test`, 33개)를 넣었다. release.py 는 refcheck·validate 게이트가 실패하면 막고, `--tag` 뒤 `--push` 를 이어서 할 수 있고, GitHub Release 실패 시 종료 코드 1, 단계·베이스의 첫 시드도 버전 미증가를 검사한다. promote.py 는 병합 충돌 시 경로를 보여 주고 `git merge --abort` 로 되돌린다.
+  - sdlc 워크플로: 테스트 작성이 전부 실패해도 통과로 보고하던 문제, dev-toolkit 이 없을 때 빌드 수정·보안 리뷰가 막히던 문제(일반 에이전트로 대체)를 고쳤다. 산출물은 사용자 언어로 쓰고, 다른 단계가 찾는 번호 붙은 제목은 영어로 고정한다.
+  - 스크립트: skill-comply 의 Windows `rmtree` 권한 오류(그동안 "Windows 전용 예상 실패" 3건으로 보던 것 — 이제 0 failed), 한 시나리오 실패가 다른 결과를 날리던 문제, rules-distill·skill-stocktake 의 홈=프로젝트 이중 스캔·CRLF·`~` 표시, config-health 의 규칙 경로·카운터·`--pretool` 경고 전달(`systemMessage`), setup.py 원자적 쓰기·심볼릭 링크 보존, find-polluter 전후 비교 방식, export-pdf·Inno Setup·FFmpeg(`-fps_mode`) 등.
+- `/core:setup` 이 더 이상 `Bash(git branch:*)`·`Bash(git remote:*)` 허용 규칙을 추가하지 않는다. 예전에 setup 이 넣은 이 두 규칙은 `base.json` 의 `retiredAllow` 목록에 올라, setup 을 다시 실행하면(`--apply`) 있을 때만 지운다(미리보기에 표시, 여러 번 실행해도 같은 결과).
+- 이 PC 에서 확인하지 못한 것: Swift 코드(아이콘 생성 스크립트, swift-actor-persistence 예제), macOS `sips` 의 SVG 변환, DaVinci Resolve Fusion 설정은 Mac·실기기에서 확인이 필요하다. Godot·Gradle·FFmpeg·clang 커버리지·Playwright 실행은 공식 문서·소스로 확인했다.
+- 버전: allinone 0.5.4, core 0.5.6, design-eng 0.2.2, ml 0.2.2, mobile 0.2.3, overkill 0.1.3, recursive-research 2.2.1, web3 0.1.2 (나머지 바뀐 플러그인은 dev.11 이후 이미 올림).
 
 **Claude 전용 전환 — 다른 코딩 에이전트용 안내를 Claude Code 기능으로 바꾸거나 재설계.** 저장소에 다른 도구용 설정 파일(AGENTS.md·.codex·.cursor·.gemini 등)은 원래 없었고, 스킬 문서에 남은 Codex·Cursor·Gemini CLI·OpenCode·Aider 대상 안내를 삭제하지 않고 Claude Code 로 옮겼다. 사실관계는 code.claude.com·platform.claude.com 공식 문서와 로컬 `claude --help`(2.1.332)로 확인했다.
 - 재설계:
@@ -47,7 +65,7 @@
   - 전 언어 구문 검사(8개 + Perl·CSS·HTML + Java·Kotlin·PHP·Go·Ruby): 새 실패 0.
   - 회귀 전체가 기존과 같다.
 - 확인하지 못하고 남긴 것: Hibernate 6/7 LOB 로그 수준, GitHub Windows 러너 해상도 값, FsUnit `ofCase` 실패 원인(대체 단언은 어느 쪽이든 맞음), 워크플로 중첩 한 단계 규칙, Gemini 무료 등급, Chromium clip-path 합성 출시 시점, Angular `currentNavigation()` 시점.
-- 버전: data-db 0.1.2, dev-toolkit 0.12.5, infra-devops 0.1.2, media-docs 0.1.4, sdlc 0.6.3, security 0.1.2, web-frontend 0.2.3, agentic 0.4.5, lang-toolkit 0.2.3 (already bumped since dev.11).
+- 버전: data-db 0.1.2, dev-toolkit 0.12.5, infra-devops 0.1.2, media-docs 0.1.4, sdlc 0.6.3, security 0.1.2, web-frontend 0.2.3, agentic 0.4.5, lang-toolkit 0.2.3 (dev.11 이후 이미 올림).
 
 **설치가 필요하던 검증 — 실제 컴파일러·DB·CLI 로 확인.** 스크래치 폴더에만 설치했다(시스템 PATH·설정 무변경). 공식 SHA-256 으로 받은 파일을 확인했다(PostgreSQL zip 만 EDB 가 체크섬을 공개하지 않아 HTTPS 만): Temurin JDK 25.0.5.1, Kotlin 2.4.21, PHP 8.5.13, Go 1.27.4, Ruby 4.0.10, Strawberry Perl 5.42.3, PostgreSQL 19.0, Codex CLI 0.146.0·0.172.0.
 - **Java·Kotlin·PHP·Go·Ruby 블록 394개 구문 검사**(javac 은 PARSE 단계에서 멈춰 의존성 오류 제외, kotlinc 는 `syntax error` 만, `php -l`·`gofmt -e`·`ruby -c`; 조각은 클래스·함수로 감싸 재시도, 일부러 틀린 블록을 넣어 검출되는지 확인). 실제 결함:
@@ -423,6 +441,8 @@ claude plugin install allinone@act
 정식 승격 전 남은 워크플로(pre-merge-gate·migration-readiness·test-coverage-boost)를 모두 실행해 검증(오케스트레이터 2종 리프 중첩 체이닝 확인, 총 79 에이전트·오류 0). 이 과정에서 test-coverage-boost가 `scripts/check_refs.py`의 잠복 버그를 포착·수정:
 - check_refs: 유사중복(INFO) 검사가 `if not wf_dir.is_dir(): continue` 안쪽에 있어 **workflows 디렉터리가 없는 플러그인(agentic·core·design-eng)에 미도달**했다. 별도 루프로 분리해 모든 로컬 플러그인에 적용(ERROR/WARN 게이트엔 영향 없음, INFO 완전성 수정).
 - `allinone` 0.4.0 → 0.4.1: 이번 트레인에서 README(구성 표)가 바뀌었으므로 버전 증가(ga 단계의 "내용 변경 시 플러그인 버전 미증가 차단" 통과용).
+
+## [1.10.0] - 2026-11-24
 
 `dev-toolkit` 0.8.0 → 0.9.0: ECC(MIT)에서 문서 관련 항목 3개 선별 내재화.
 - living-docs-governance — 장수명 프로젝트 문서 노후 방지(헌장·맵·상태)

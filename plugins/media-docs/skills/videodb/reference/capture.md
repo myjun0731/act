@@ -10,7 +10,7 @@ For code-level details (SDK methods, event structures, AI pipelines), see [captu
 
 1. **Start WebSocket listener**: `python scripts/ws_listener.py --clear &`
 2. **Run capture code** (see Complete Capture Workflow below)
-3. **Events written to**: `${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_events.jsonl`
+3. **Events written to**: `${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_events.jsonl`
 
 ---
 
@@ -20,7 +20,13 @@ No webhooks or polling required. WebSocket delivers all events including session
 
 > **CRITICAL:** The `CaptureClient` must remain running for the entire duration of the capture. It runs the local recorder binary that streams screen/audio data to VideoDB. If the Python process that created the `CaptureClient` exits, the recorder binary is killed and capture stops silently. Always run the capture code as a **long-lived background process** (e.g. `nohup python capture_script.py &`) and use signal handling (`asyncio.Event` + `SIGINT`/`SIGTERM`) to keep it alive until you explicitly stop it.
 
-1. **Start WebSocket listener** in background with `--clear` flag to clear old events. Wait for it to create the WebSocket ID file.
+1. **Start WebSocket listener** in background with `--clear` flag to clear old events. Remove any old ID file first
+   (`rm -f "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_id"`), then start the listener and
+   wait for the file to appear (or read the `WS_ID=` first line of its stdout). The listener deletes the file at
+   startup, as soon as a connection drops (so it is absent during the reconnect backoff), and when it exits.
+   A hard kill skips that cleanup and can leave a dead ID behind, which is why you remove it first. On Windows,
+   if another process has the file open the listener empties it instead of deleting it, so wait for a
+   non-empty file.
 
 2. **Read the WebSocket ID**. This ID is required for capture session and AI pipelines.
 
@@ -48,7 +54,7 @@ No webhooks or polling required. WebSocket delivers all events including session
 
 12. **Wait for export** by reading events until you see `capture_session.exported`. This event contains `exported_video_id`, `stream_url`, and `player_url`. This may take several seconds after stopping capture.
 
-13. **Stop WebSocket listener** after receiving the export event. Use `kill "$(cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_pid")"` to cleanly terminate it.
+13. **Stop WebSocket listener** after receiving the export event. Use `kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"` to cleanly terminate it.
 
 ---
 
@@ -57,8 +63,8 @@ No webhooks or polling required. WebSocket delivers all events including session
 Proper shutdown order is important to ensure all events are captured:
 
 1. **Stop the capture session** — `client.stop_session()` then `client.shutdown()`
-2. **Wait for export event** — poll `${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_events.jsonl` for `capture_session.exported`
-3. **Stop the WebSocket listener** — `kill "$(cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_pid")"`
+2. **Wait for export event** — poll `${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_events.jsonl` for `capture_session.exported`
+3. **Stop the WebSocket listener** — `kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"`
 
 Do NOT kill the WebSocket listener before receiving the export event, or you will miss the final video URLs.
 
@@ -83,7 +89,7 @@ python scripts/ws_listener.py --clear &
 python scripts/ws_listener.py --clear /path/to/events &
 
 # Stop the listener
-kill "$(cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_pid")"
+kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"
 ```
 
 **Options:**
@@ -95,7 +101,10 @@ kill "$(cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_pid")"
 - `videodb_ws_pid` - Process ID (for stopping the listener)
 
 **Features:**
-- Auto-reconnect with exponential backoff on connection drops
-- Graceful shutdown on SIGINT/SIGTERM
+- Auto-reconnect with exponential backoff after clean closes, abnormal disconnects and network errors
+  (gives up after 10 consecutive failed attempts). Each reconnect gets a new connection ID, which is
+  logged and rewritten to `videodb_ws_id`; sessions and pipelines created earlier keep the old ID.
+- Graceful shutdown on SIGINT/SIGTERM (Ctrl+C or Ctrl+Break on Windows); a hard kill (SIGKILL, or
+  `kill`/`taskkill /F` on a native Windows process) skips cleanup and leaves the files behind
 - PID file for easy process management
 - Connection status logging

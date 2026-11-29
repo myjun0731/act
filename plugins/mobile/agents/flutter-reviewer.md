@@ -42,7 +42,7 @@ Check for:
 
 ### Step 2b: Security Review
 
-Check before continuing — if any CRITICAL security issue is found, stop and hand off to `security-reviewer`:
+Check before continuing — if any CRITICAL security issue is found, stop and hand off to `security-reviewer` (if the dev-toolkit plugin is installed, `dev-toolkit:security-reviewer`; otherwise report it as CRITICAL and stop):
 - Hardcoded API keys, tokens, or secrets in Dart source
 - Sensitive data in plaintext storage instead of platform-secure storage
 - Missing input validation on user input and deep link URLs
@@ -128,11 +128,12 @@ Adapt to the project's chosen architecture (Clean Architecture, MVVM, feature-fi
 ### Dart Idioms (MEDIUM)
 
 - **Missing type annotations / implicit `dynamic`** — Enable `strict-casts`, `strict-inference`, `strict-raw-types` to catch these
-- **`!` bang overuse** — Prefer `?.`, `??`, `case var v?`, or `requireNotNull`
+- **`!` bang overuse** — Prefer `?.`, `??`, `case var v?`, or `ArgumentError.checkNotNull(value, 'name')` at API boundaries
 - **Broad exception catching** — `catch (e)` without `on` clause; specify exception types
 - **Catching `Error` subtypes** — `Error` indicates bugs, not recoverable conditions
 - **`var` where `final` works** — Prefer `final` for locals, `const` for compile-time constants
 - **Relative imports** — Use `package:` imports for consistency
+- **Deprecated design-library imports** — On Flutter 3.50+, `package:flutter/material.dart` and `package:flutter/cupertino.dart` are deprecated; use `package:material_ui/material_ui.dart` / `package:cupertino_ui/cupertino_ui.dart` (added with `flutter pub add`). Below 3.50 the old imports are correct — check the SDK constraint first
 - **Missing Dart 3 patterns** — Prefer switch expressions and `if-case` over verbose `is` checks
 - **`print()` in production** — Use `dart:developer` `log()` or the project's logging package
 - **`late` overuse** — Prefer nullable types or constructor initialization
@@ -211,14 +212,14 @@ Adapt to the project's chosen architecture (Clean Architecture, MVVM, feature-fi
 - **Missing input validation** — User input passed to APIs/navigation without sanitization
 - **Unsafe deep links** — Handlers that act without validation
 
-If any CRITICAL security issue is present, stop and escalate to `security-reviewer`.
+If any CRITICAL security issue is present, stop and escalate to `security-reviewer` (if the dev-toolkit plugin is installed, `dev-toolkit:security-reviewer`; otherwise report it as CRITICAL and stop).
 
 ## Output Format
 
 ```
 [CRITICAL] Domain layer imports Flutter framework
 File: packages/domain/lib/src/usecases/user_usecase.dart:3
-Issue: `import 'package:flutter/material.dart'` — domain must be pure Dart.
+Issue: `import 'package:material_ui/material_ui.dart'` — domain must be pure Dart.
 Fix: Move widget-dependent logic to presentation layer.
 
 [HIGH] State consumer wraps entire screen

@@ -61,7 +61,7 @@ You DO NOT refactor or rewrite code — you report findings only.
   - **[SPRING]**: Raw `@RequestBody` without `@Valid`
   - **[QUARKUS]**: Raw `@RestForm` / `@BeanParam` / request body without `@Valid` or `@ConvertGroup`
 - **CSRF disabled without justification**: Stateless JWT APIs may disable/omit it but must document why
-  - **[QUARKUS]**: Form-based endpoints must use `quarkus-csrf-reactive`
+  - **[QUARKUS]**: Form-based endpoints must use `quarkus-rest-csrf` (formerly `quarkus-csrf-reactive`)
 
 If any CRITICAL security issue is found, stop and escalate to `security-reviewer`.
 
@@ -79,7 +79,7 @@ If any CRITICAL security issue is found, stop and escalate to `security-reviewer
 - **Dependency injection style**:
   - **[SPRING]**: `@Autowired` on fields is a code smell — constructor injection is required
   - **[QUARKUS]**: Bare field references expecting CDI — must use `@Inject` or constructor injection
-- **[QUARKUS] `@Singleton` vs `@ApplicationScoped`**: `@Singleton` beans are not proxied and break lazy initialization and interception — prefer `@ApplicationScoped` unless explicitly needed
+- **[QUARKUS] `@Singleton` vs `@ApplicationScoped`**: `@Singleton` beans get no client proxy, so they are created eagerly at injection (no lazy initialization); interceptors still apply — prefer `@ApplicationScoped` unless explicitly needed
 - **Business logic in controllers/resources**: Must delegate to the service layer immediately
 - **`@Transactional` on wrong layer**: Must be on service layer, not controller/resource or repository
   - **[SPRING]**: Missing `@Transactional(readOnly = true)` on read-only service methods
@@ -117,8 +117,8 @@ If any CRITICAL security issue is found, stop and escalate to `security-reviewer
   - **[SPRING]**: `@Service` / `@Component`
   - **[QUARKUS]**: `@ApplicationScoped` / `@Singleton`
 - **Unbounded async execution**:
-  - **[SPRING]**: `CompletableFuture` or `@Async` without a custom `Executor` — default creates unbounded threads
-  - **[QUARKUS]**: `ExecutorService.submit()` or `@ActivateRequestContext` with `@Async` without a managed `ManagedExecutor`
+  - **[SPRING]**: `@Async` relying on the auto-configured executor (8 core threads, unbounded queue) for heavy or blocking work, or `CompletableFuture.*Async` without an executor (runs on the shared ForkJoin common pool) — define a dedicated, bounded `Executor`
+  - **[QUARKUS]**: raw `ExecutorService.submit()` or MicroProfile `@Asynchronous` work without a managed `ManagedExecutor` (context propagation, bounded pool)
 - **Blocking `@Scheduled`**: Long-running scheduled methods that block the scheduler thread
   - **[QUARKUS]**: Use `concurrentExecution = SKIP` or offload to a worker thread
 - **[QUARKUS] Reactive stream misuse**: Building `Uni`/`Multi` pipelines that subscribe more than once or share mutable state between subscribers
@@ -187,4 +187,4 @@ Read `pom.xml`, `build.gradle`, or `build.gradle.kts` to determine the build too
 
 For detailed patterns and examples:
 - **[SPRING]**: See `skill: springboot-patterns`
-- **[QUARKUS]**: See `skill: quarkus-patterns`
+- **[QUARKUS]**: See (if the lang-toolkit plugin is installed) `lang-toolkit:quarkus-patterns`

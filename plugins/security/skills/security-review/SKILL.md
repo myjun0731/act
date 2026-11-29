@@ -247,7 +247,8 @@ res.setHeader('Set-Cookie',
 HMAC secrets must be random and long (at least 256 bits for HS256), never a human-chosen string like
 `"dev-secret-123"`. Pin the accepted algorithm so `alg: none` or algorithm confusion cannot be used, and
 check issuer, audience and expiry. `jwt.verify` only checks `exp` when the token has one, so a token
-signed without `exp` never expires: pass `maxAge` (or reject tokens whose `exp` is missing).
+signed without `exp` never expires: pass `maxAge`, which bounds the token's age from its `iat` claim and
+rejects tokens that have no `iat` (or reject tokens whose `exp` is missing).
 
 ```typescript
 import jwt from 'jsonwebtoken'
@@ -261,7 +262,7 @@ const claims = jwt.verify(token, secret, {
   algorithms: ['HS256'],          // never accept 'none' or unexpected algorithms
   issuer: 'https://auth.example.com',
   audience: 'my-api',
-  maxAge: '15m',                  // also rejects tokens that carry no exp claim
+  maxAge: '15m',                  // rejects tokens with no iat or an iat older than 15m, so a token without exp still expires
 })                                 // throws on bad signature, wrong iss/aud, or expired token
 ```
 
@@ -299,8 +300,17 @@ CREATE POLICY "Users view own data"
 -- Users can only update their own data
 CREATE POLICY "Users update own data"
   ON users FOR UPDATE
-  USING (auth.uid() = id);
+  USING (auth.uid() = id)
+  WITH CHECK (auth.uid() = id);
+
+-- RLS limits rows, not columns: keep privilege columns (role, id) out of user reach
+REVOKE UPDATE ON users FROM anon, authenticated;
+GRANT UPDATE (name, avatar_url) ON users TO authenticated;  -- only self-editable columns
 ```
+
+Without the column grant, any signed-in user can run `update({ role: 'admin' })` on their own row and pass
+the admin check above. Store roles in a table users cannot write (or in `app_metadata`), never in a
+self-updatable row.
 
 #### Verification Steps
 - [ ] Tokens stored in httpOnly cookies (not localStorage)

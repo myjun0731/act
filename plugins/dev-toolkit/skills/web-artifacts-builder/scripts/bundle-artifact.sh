@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified by act from anthropics/skills (Apache-2.0); see THIRD_PARTY_NOTICES.md for what changed.
 set -e
 
 echo "📦 Bundling React app to single HTML artifact..."

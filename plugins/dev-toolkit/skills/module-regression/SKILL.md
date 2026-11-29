@@ -47,6 +47,8 @@ Propagation rule: external behavior change → run 05 and 07; internal-only chan
 2. **Regression acceptance command** — the ledger's core asset. Each module needs an executable command that proves it still works: tests, reconciliation scripts, or golden-sample diffs. Without it, the audit collapses into “the model looked and found no problem.”
 3. **Propagation rule** — state which downstream modules must run after a change and when an exemption is justified.
 
+A starting ledger is in `templates/REGRESSION.example.md`.
+
 ## Connection to TESTS.md
 
 `REGRESSION.md` does not maintain business rules or test gaps. It references stable TEST-IDs from the test-registry artifact:

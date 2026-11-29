@@ -165,6 +165,9 @@ class BusinessRulesRouteTest {
   @InjectMock
   DocumentValidator documentValidator;
 
+  @InjectMock
+  DocumentTransformer documentTransformer;
+
   private BusinessRulesPayload testPayload;
 
   @BeforeEach
@@ -186,11 +189,12 @@ class BusinessRulesRouteTest {
       MockEndpoint mockRabbitMQ = camelContext.getEndpoint("mock:rabbitmq", MockEndpoint.class);
       mockRabbitMQ.expectedMessageCount(1);
 
-      // Replace real endpoint with mock for testing
+      // Replace the route's last .to(...) (the spring-rabbitmq endpoint) with a mock.
+      // AdviceWith changes persist in the shared @QuarkusTest CamelContext, so match by
+      // position (ToDefinition, selectLast) rather than by URI to stay test-order independent.
       camelContext.getRouteController().stopRoute("business-rules-publisher");
       AdviceWith.adviceWith(camelContext, "business-rules-publisher", advice -> {
-        advice.replaceFromWith("direct:business-rules-publisher");
-        advice.weaveByToString(".*spring-rabbitmq.*").replace().to("mock:rabbitmq");
+        advice.weaveByType(ToDefinition.class).selectLast().replace().to("mock:rabbitmq");
       });
       camelContext.getRouteController().startRoute("business-rules-publisher");
 
@@ -209,13 +213,13 @@ class BusinessRulesRouteTest {
     @DisplayName("Should handle marshalling to JSON")
     void givenPayload_whenPublish_thenMarshalledToJson() throws Exception {
       // ARRANGE
-      MockEndpoint mockMarshal = new MockEndpoint("mock:marshal");
-      camelContext.addEndpoint("mock:marshal", mockMarshal);
+      MockEndpoint mockMarshal = camelContext.getEndpoint("mock:marshal", MockEndpoint.class);
       mockMarshal.expectedMessageCount(1);
 
+      // Replace the real RabbitMQ endpoint too, so this test passes when run on its own
       camelContext.getRouteController().stopRoute("business-rules-publisher");
       AdviceWith.adviceWith(camelContext, "business-rules-publisher", advice -> {
-        advice.weaveAddLast().to("mock:marshal");
+        advice.weaveByType(ToDefinition.class).selectLast().replace().to("mock:marshal");
       });
       camelContext.getRouteController().startRoute("business-rules-publisher");
 
@@ -240,33 +244,46 @@ class BusinessRulesRouteTest {
     void givenInvoiceType_whenProcess_thenRoutesToInvoiceProcessor() throws Exception {
       // ARRANGE
       MockEndpoint mockInvoice = camelContext.getEndpoint("mock:invoice", MockEndpoint.class);
+      MockEndpoint mockCreditNote = camelContext.getEndpoint("mock:credit-note", MockEndpoint.class);
       mockInvoice.expectedMessageCount(1);
+      mockInvoice.expectedHeaderReceived("documentType", "INVOICE");
+      mockCreditNote.expectedMessageCount(1);
+      // documentValidator and documentTransformer are unstubbed mocks: each returns null, so the
+      // body is null after them, and choice() routes on the documentType header alone
 
       camelContext.getRouteController().stopRoute("document-processing");
       AdviceWith.adviceWith(camelContext, "document-processing", advice -> {
-        advice.weaveByToString(".*direct:process-invoice.*").replace().to("mock:invoice");
+        // weaveByToUri matches only the .to(...) node; weaveByToString(".*direct:process-invoice.*")
+        // would also match the whole choice() and replace every branch with the mock
+        advice.weaveByToUri("direct:process-invoice").replace().to("mock:invoice");
+        advice.weaveByToUri("direct:process-credit-note").replace().to("mock:credit-note");
       });
       camelContext.getRouteController().startRoute("document-processing");
 
       // ACT
       producerTemplate.sendBodyAndHeader("direct:process-document",
           testPayload, "documentType", "INVOICE");
+      producerTemplate.sendBodyAndHeader("direct:process-document",
+          testPayload, "documentType", "CREDIT_NOTE");   // must not reach the invoice processor
 
       // ASSERT
       mockInvoice.assertIsSatisfied(5000);
+      mockCreditNote.assertIsSatisfied(5000);
     }
 
     @Test
     @DisplayName("Should handle validation errors gracefully")
     void givenValidationError_whenProcess_thenRoutesToErrorHandler() throws Exception {
       // ARRANGE
-      MockEndpoint mockError = camelContext.getEndpoint("mock:error", MockEndpoint.class);
+      // mockEndpointsAndSkip also covers the onException's .to(...); a weaveByToString
+      // regex on the URI would match the whole OnException definition instead.
+      MockEndpoint mockError =
+          camelContext.getEndpoint("mock:direct:validation-error-handler", MockEndpoint.class);
       mockError.expectedMessageCount(1);
 
       camelContext.getRouteController().stopRoute("document-processing");
       AdviceWith.adviceWith(camelContext, "document-processing", advice -> {
-        advice.weaveByToString(".*direct:validation-error-handler.*")
-            .replace().to("mock:error");
+        advice.mockEndpointsAndSkip("direct:validation-error-handler");
       });
       camelContext.getRouteController().startRoute("document-processing");
 
@@ -279,7 +296,9 @@ class BusinessRulesRouteTest {
       // ASSERT
       mockError.assertIsSatisfied(5000);
 
-      Exception exception = mockError.getExchanges().get(0).getException();
+      // handled(true): Camel clears the exception and keeps it in EXCEPTION_CAUGHT
+      Exception exception = mockError.getExchanges().get(0)
+          .getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
       assertThat(exception).isInstanceOf(ValidationException.class);
       assertThat(exception.getMessage()).contains("Invalid document");
     }
@@ -394,6 +413,34 @@ class EventServiceTest {
 
 ## Testing CompletableFuture
 
+The LogContext test below relies on this contract for the project's logging types (used by
+`ProcessingService` and `FileStorageService` in quarkus-patterns). Adapt the test if your `CustomLog` behaves differently:
+
+```java
+public final class LogContext {
+  private final Map<String, String> values = new HashMap<>();
+  public void put(String key, String value) { values.put(key, value); }
+  public String get(String key) { return values.get(key); }
+}
+
+public interface SafeAutoCloseable extends AutoCloseable {
+  @Override void close();   // no checked exception
+}
+
+public final class CustomLog {
+  private static final ThreadLocal<LogContext> CURRENT = new ThreadLocal<>();
+
+  public static LogContext getCurrentContext() { return CURRENT.get(); }   // null outside a scope
+
+  // Makes ctx current on this thread; close() restores the previous context
+  public static SafeAutoCloseable startScope(LogContext ctx) {
+    LogContext previous = CURRENT.get();
+    CURRENT.set(ctx);
+    return () -> CURRENT.set(previous);
+  }
+}
+```
+
 ```java
 @ExtendWith(MockitoExtension.class)
 @DisplayName("FileStorageService Unit Tests")
@@ -480,21 +527,29 @@ class FileStorageServiceTest {
     @DisplayName("Should propagate LogContext to async operation")
     void givenLogContext_whenUpload_thenContextPropagated() throws Exception {
       // ARRANGE
-      AtomicReference<LogContext> capturedContext = new AtomicReference<>();
+      AtomicReference<String> capturedTraceId = new AtomicReference<>();
 
       doAnswer(invocation -> {
-        capturedContext.set(CustomLog.getCurrentContext());
         ((Runnable) invocation.getArgument(0)).run();
         return null;
       }).when(executorService).execute(any(Runnable.class));
+
+      // Read the value inside the supplier, where CustomLog.startScope(logContext) is active;
+      // capture the String, not the LogContext, so later changes to the context cannot affect it
+      when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+          .thenAnswer(inv -> {
+            LogContext current = CustomLog.getCurrentContext();
+            capturedTraceId.set(current == null ? null : current.get("traceId"));
+            return PutObjectResponse.builder().build();
+          });
 
       // ACT
       fileStorageService.uploadOriginalFile(testInputStream, 1024L,
           testLogContext, InvoiceFormat.UBL).join();
 
       // ASSERT
-      assertThat(capturedContext.get()).isNotNull();
-      assertThat(capturedContext.get().get("traceId")).isEqualTo("trace-123");
+      assertThat(capturedTraceId.get()).isEqualTo("trace-123");
+      assertThat(CustomLog.getCurrentContext()).isNull();   // scope closed after the upload
     }
   }
 }
@@ -601,7 +656,7 @@ class DocumentIntegrationTest {
   @DisplayName("Should create and retrieve document via API")
   void givenNewDocument_whenCreateAndRetrieve_thenSuccessful() {
     // ACT - Create via API
-    Long id = given()
+    long id = given()
         .contentType(ContentType.JSON)
         .body("""
             {
@@ -614,7 +669,7 @@ class DocumentIntegrationTest {
         .when().post("/api/documents")
         .then()
         .statusCode(201)
-        .extract().path("id");
+        .extract().jsonPath().getLong("id"); // path("id") yields Integer for small ids
 
     // ASSERT - Retrieve via API
     given()
@@ -656,6 +711,7 @@ class DocumentIntegrationTest {
     <!-- Enforce coverage thresholds -->
     <execution>
       <id>check</id>
+      <phase>verify</phase>
       <goals>
         <goal>check</goal>
       </goals>
@@ -683,11 +739,17 @@ class DocumentIntegrationTest {
 </plugin>
 ```
 
+For `@QuarkusTest` classes the Quarkus coverage guide (quarkus.io/guides/tests-with-coverage) uses the
+`io.quarkus:quarkus-jacoco` test extension. If you add it and keep this plugin, give `prepare-agent`
+`<exclClassLoaders>*QuarkusClassLoader</exclClassLoaders>`, `<destFile>${project.build.directory}/jacoco-quarkus.exec</destFile>`
+and `<append>true</append>` as the guide shows, or both instrument the same classes and fail with "already instrumented"
+errors; then point `report` and `check` at that file with `<dataFile>`.
+
 Run tests with coverage:
 ```bash
-mvn clean test
-mvn jacoco:report
-mvn jacoco:check
+# verify runs the tests, then the report and check executions bound to it
+# (a bare `mvn jacoco:check` runs as default-cli without the <rules> above and fails)
+mvn clean verify
 
 # Report at: target/site/jacoco/index.html
 ```

@@ -31,18 +31,66 @@ You are an independent auditor that verifies a forked project is fully sanitized
 
 Scan every text file (excluding `node_modules`, `.git`, `__pycache__`). Minified bundles are not
 excluded — a hardcoded key hides in a `*.min.js` as readily as anywhere else. Binaries are not exempt
-from the audit either — Step 7 lists the files that don't read as text:
+from the audit either — Step 7 lists the files that don't read as text.
+
+Run the patterns with `grep -P` or `rg --pcre2` (`(?i)` makes a pattern case-insensitive). Several use
+look-aheads, which plain `rg` and the Grep tool reject. Use the same tool for the history re-run in Step 6.
+
+These patterns are a backstop, not a secret scanner. A regex finds only the shapes it was written
+for, so a new token format, a value split across lines or an unusual assignment gets past it, and a
+clean grep proves nothing. The dedicated scanner at the end of this step is mandatory.
 
 ```
 # API keys
 pattern: (?i)[A-Za-z0-9_]*(api[_-]?key|apikey|api[_-]?secret)[A-Za-z0-9_]*\s*[=:]\s*['"]?[A-Za-z0-9+/=_-]{16,}
 
+# Credential-named assignments. The name ENDS in password, passwd, pass, pwd, secret, token or
+# private key, optionally followed by a key / access-key / key-base / key-id suffix, an environment or
+# encoding suffix (_prod, _dev, _test, _live, _rw, _ro, _admin, _old, _b64, _encrypted, _value ...)
+# and a number: auth_token, DB_PASS, "password": in JSON, os.environ["DB_PASSWORD"] =,
+# secret_key_base, secretAccessKey, DB_PASSWORD_PROD, GITHUB_TOKEN_RW, password1, SLACK_TOKEN_V2.
+# Names that only contain the word (tokenizer_name, secret_name, token_type, max_tokens, author,
+# AUTH_PROVIDER) do not match.
+# 1) Quoted literal value. Skipped: values starting with $ { < % or * (${VAR}, {{ template }},
+#    <placeholder>, %VAR%, a ******** mask).
+#    The operator may follow a type annotation (api_token: str =, apiToken: string =,
+#    TOKEN: &str =), and the quote may carry an f/b/r/u prefix (f"...", b"...") or be a backtick.
+#    1a: the whole name holds pass, pwd, secret or private key, also across . - _ (DB_PASSWORD,
+#    secret_token, jwt.secret.token, db.password.token): any value.
+pattern: (?i)(?<![A-Za-z0-9_.-])(?=[A-Za-z0-9_.-]*(pass|pwd|secret|private[_.-]?key))[A-Za-z0-9_.-]*(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?(\s*:\s*&?[A-Za-z_][A-Za-z0-9_.\[\]]*)?\s*(:=|=>|[=:])\s*([bBrRuUfF]{1,2}(?=['"]))?['"`][^\s'"${<%*][^\s'"`]{7,}['"`]
+#    1b: any other name (it ends in token): any value except one of the identifier values listed
+#    below the block (exact and case-sensitive: "csrfmiddlewaretoken", "Authorization",
+#    "refresh_token") or a your_..._here placeholder of at most three letters-only words
+#    (your_github_token_here, YOUR_TOKEN_HERE); the heuristic patterns below list those.
+pattern: (?i)(?<![A-Za-z0-9_.-])(?![A-Za-z0-9_.-]*(pass|pwd|secret|private[_.-]?key))[A-Za-z0-9_.-]*(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?(\s*:\s*&?[A-Za-z_][A-Za-z0-9_.\[\]]*)?\s*(:=|=>|[=:])\s*([bBrRuUfF]{1,2}(?=['"]))?['"`](?!(?-i:Authorization|Bearer|X-CSRF-Token|X-CSRFToken|X-XSRF-TOKEN|XSRF-TOKEN|csrfmiddlewaretoken|csrftoken|csrf-token|authenticity_token|access_token|refresh_token|id_token|token_type|authorization_code|client_credentials)['"])(?!your[_-](?:[a-z]+[_-]){0,3}here['"])[^\s'"${<%*][^\s'"`]{7,}['"`]
+# 2) Unquoted value that looks like a secret: it contains a digit, and is not a reference such as
+#    os.environ[...], process.env.X, settings.X, getenv(...), $VAR or a /path.
+pattern: (?i)(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?\s*(:=|=>|[=:])\s*(?![./~])(?![A-Za-z_]+\.[A-Za-z_])(?=[^\s'"]*[0-9])[A-Za-z0-9+/=_.@!*#^&~-]{8,}(?=\s|$)
+# 3) XML elements (Maven settings.xml, .NET config): <password>...</password>
+pattern: (?i)<[A-Za-z0-9_.:-]*(secret|token|passw(or)?d|pwd)>[^\s<$]{8,}</
+
+# Other *key names (STRIPE_KEY, OPENAI_KEY, ENCRYPTION_KEY): a 16+ character value with a digit
+pattern: (?i)([_-]|api|access|private|secret)key['"]?\]?\s*(:=|=>|[=:])\s*['"]?(?=[A-Za-z0-9+/=_-]*[0-9])[A-Za-z0-9+/=_-]{16,}
+# Laravel APP_KEY, Docker/npm "auth" (base64 user:password), Kubernetes Secret data keys
+pattern: base64:[A-Za-z0-9+/]{40,}={0,2}
+pattern: (?i)(?<![A-Za-z0-9])_?auth['"]?\s*[=:]\s*['"]?[A-Za-z0-9+/]{16,}={0,2}(?=['"\s,}]|$)
+pattern: (?i)(tls\.key|ssh-privatekey|\.dockerconfigjson|\.dockercfg)['"]?\s*:\s*['"]?(?![./~])[A-Za-z0-9+/]{20,}
+# Credentials on a command line or in an Authorization header
+pattern: \b(docker|podman|nerdctl|helm)\b.*\blogin\b.*\s(-p|--password)[ =]['"]?[^\s'"$-][^\s'"]{5,}
+pattern: \bmysql(dump|admin)?\b.*\s-p['"]?[^\s'"$-][^\s'"]{5,}
+pattern: \bcurl\b.*\s(-u|--user)[ =]?['"]?[^\s:'"$]+:[^\s'"$]{6,}
+pattern: (?i)authorization['"]?\s*[:=]\s*['"]?(bearer|basic|token)\s+[A-Za-z0-9+/=._~-]{16,}
+
+# Stripe live keys / Slack tokens
+pattern: [sr]k_live_[A-Za-z0-9]{16,}
+pattern: xox[abprs]-[A-Za-z0-9-]{10,}
+
 # AWS
 pattern: AKIA[0-9A-Z]{16}
 pattern: (?i)(aws_secret_access_key|aws_secret)\s*[=:]\s*['"]?[A-Za-z0-9+/=]{20,}
 
-# Database URLs with credentials
-pattern: (postgres|mysql|mongodb|redis)://[^:]+:[^@]+@[^\s'"]+
+# URLs with credentials (postgresql://, mongodb+srv://, rediss://, amqp://, https://user:pass@host)
+pattern: (?i)\b[a-z][a-z0-9+.-]*://[^/\s:@'"]+:[^/\s@'"$]+@[^\s'"]+
 
 # JWT tokens (3-segment: header.payload.signature)
 pattern: eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+
@@ -65,13 +113,163 @@ pattern: SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}
 pattern: key-[A-Za-z0-9]{32}
 ```
 
+The credential-name patterns skip `${VAR}` references (the value may not start with `$`). A match
+whose value is an obvious placeholder (`changeme`, `your-token-here`, `YOUR_TOKEN_HERE`,
+`your_github_token_here`, `xxxxxxxx`, a run of `0` or `X`), or is one of the listed identifier
+values below, is reported as a WARNING, not a FAIL, wherever it is (`.env.example`, a README, a doc
+comment, code): say so in the finding, and give the file:line. Step 1 (1b) skips exactly these
+identifier values and any `your_..._here` or `your-...-here` placeholder made of one to three
+letters-only words (`your_github_token_here`, not `your_hunter2hunter2_here`), and the heuristic
+pattern below lists them for review.
+
+The listed identifier values are a closed list of standard field, header, cookie and grant names.
+A value counts only when it equals one of them exactly, case included, and only under a name that
+holds none of `pass`, `pwd`, `secret` or `private key`. A `.`, `-` or `_` between the parts of a
+name does not hide those words: `jwt.secret.token` and `db.password.token` are password-like names.
+
+| Value | Defined by |
+|---|---|
+| `Authorization` | HTTP request header (RFC 9110 §11.6.2) |
+| `Bearer` | HTTP authentication scheme (RFC 6750 §2.1); under 8 characters, so no CRITICAL pattern reaches it (the heuristic listing shows it) |
+| `access_token`, `refresh_token`, `token_type` | OAuth 2.0 token response parameters (RFC 6749 §5.1) |
+| `authorization_code`, `client_credentials` | OAuth 2.0 `grant_type` values (RFC 6749 §4.1.3, §4.4.2) |
+| `id_token` | OpenID Connect Core 1.0 token response parameter (§3.1.3.3) |
+| `csrfmiddlewaretoken`, `csrftoken`, `X-CSRFToken` | Django CSRF form field, default `CSRF_COOKIE_NAME` cookie and `CSRF_HEADER_NAME` header |
+| `authenticity_token`, `csrf-token`, `X-CSRF-Token` | Rails `request_forgery_protection_token` parameter, `csrf_meta_tags` meta name and rails-ujs header |
+| `XSRF-TOKEN`, `X-XSRF-TOKEN` | Angular `HttpClient` XSRF cookie and header defaults |
+
+The OAuth 2.0 `password` grant type is left out on purpose. The forker leaves placeholders and the
+listed values in place. The rule is: every other literal value under a credential-like name is
+CRITICAL, letters-only or not (`ADMIN_TOKEN = "supersecretauthtoken"`, `API_TOKEN: "letmeinauthorized"`,
+`password = "correcthorsebatterystaple"`), and so is any value but a placeholder under a
+password-like name (`password: "mytokenpass"`, `password: "csrfmiddlewaretoken"`). When in doubt,
+it is CRITICAL.
+
+The patterns enforce that rule only for the forms they were written for: a name from the list
+above, then an optional closing `'`, `"` or `]`, an optional type annotation (`: str`, `: string`,
+`: &str`, `: Final`), then `=`, `:`, `:=` or `=>`, then a quoted value (`'`, `"` or a backtick,
+with an optional `f`/`b`/`r`/`u` prefix) of 8 or more characters with no space that does not start
+with `$`, `{`, `<`, `%` or `*`; plus the unquoted, XML and command-line forms in their own lines.
+They are a backstop. The dedicated scanner below (gitleaks or TruffleHog) is the primary control,
+and neither layer is complete. Known forms no pattern here sees, which the scanner step and the
+manual review must cover:
+
+- a quoted value with spaces (`ADMIN_PASSWORD = "correct horse battery staple"`);
+- a real value that starts with `$`, `{`, `<` or `*` (`api_token = "$ecretAuthT0ken99"`,
+  `password = "{noop}plaintextpass1"`), because those starts are skipped as references and masks;
+- a string prefix other than `f`, `b`, `r` or `u` (C# `password = @"..."`);
+- a .NET key/value attribute pair (`<add key="AdminPassword" value="..."/>`);
+- a name with a suffix outside the list (`token_str`, `api_token_primary`);
+- a credential passed as a CLI argument other than the ones listed (`--token VALUE`).
+
+A credential-like name with a literal value is CRITICAL whether or not a pattern matched it.
+
 #### Heuristic Patterns (WARNING — manual review, does NOT auto-fail)
 
 ```
-# High-entropy strings in config files
-pattern: ^[A-Z_]+=[A-Za-z0-9+/=_-]{32,}$
+# High-entropy strings in config files (quoted or spaced too)
+pattern: ^[A-Z_]+\s*=\s*['"]?[A-Za-z0-9+/=_-]{32,}['"]?$
+severity: WARNING (manual review needed)
+
+# Credential-named assignments whose value Step 1 (1b) skips: a listed identifier value or a
+# your_..._here placeholder ("csrfmiddlewaretoken", "Authorization", "your_github_token_here").
+pattern: (?i)(?<![A-Za-z0-9_.-])(?![A-Za-z0-9_.-]*(pass|pwd|secret|private[_.-]?key))[A-Za-z0-9_.-]*(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?(\s*:\s*&?[A-Za-z_][A-Za-z0-9_.\[\]]*)?\s*(:=|=>|[=:])\s*([bBrRuUfF]{1,2}(?=['"]))?['"`](?:(?-i:Authorization|Bearer|X-CSRF-Token|X-CSRFToken|X-XSRF-TOKEN|XSRF-TOKEN|csrfmiddlewaretoken|csrftoken|csrf-token|authenticity_token|access_token|refresh_token|id_token|token_type|authorization_code|client_credentials)|your[_-](?:[a-z]+[_-]){0,3}here)['"]
+severity: WARNING (manual review needed)
+
+# Credential-named assignments with any unquoted value, the same names as Step 1. Catches what
+# Step 1 (2) leaves out: a password with no digit (password: correcthorsebattery). It also lists
+# code that reads a variable (password = os.environ[...]); dismiss those in review.
+pattern: (?i)(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?\s*(:=|=>|[=:])\s*[^\s'"$][^\s'"]{7,}
+severity: WARNING (manual review needed)
+
+# Upper-case env-style names with any suffix after the keyword (API_TOKEN_PRIMARY, SECRET_X)
+pattern: [A-Z0-9_]*(PASSWORD|PASSWD|PWD|SECRET|TOKEN)_[A-Z0-9_]+['"]?\]?\s*[=:]\s*['"]?[^\s'"${][^\s'"]{7,}
 severity: WARNING (manual review needed)
 ```
+
+#### Dedicated Secret Scanner (CRITICAL — mandatory, any finding but an obvious placeholder = FAIL)
+
+Run gitleaks, or TruffleHog if gitleaks is not installed, over the full git history (every branch)
+and the working tree. This is the primary secrets check; the patterns above back it up.
+
+The scanned project must not be able to switch the scanner off. gitleaks reads the project's
+`.gitleaks.toml` and its `gitleaks:allow` comments, gitleaks also always applies a `.gitleaksignore`
+in the scanned directory, and TruffleHog skips `trufflehog:ignore` lines. The flags below cancel all
+of these except the `.gitleaksignore`, which no flag turns off, so the block reports it.
+
+```bash
+cd PROJECT_DIR
+proj=$(pwd)
+suppress=none
+# gitleaks applies <scanned dir>/.gitleaksignore whatever the flags say.
+[ -e .gitleaksignore ] && { suppress=.gitleaksignore; echo "SUPPRESSION FILE: .gitleaksignore"; }
+# gitleaks' history scan skips a file git shows as binary, which a ".gitattributes" "-diff" or
+# "binary" entry makes of any text file, so the tree scan must also see what the commit holds.
+# git status hides edits to skip-worktree and assume-unchanged entries, and a failed status is not
+# a match; every ref must hold only HEAD's one commit, or the history scan reads more than the tree.
+head=matches
+st=$(git status --porcelain --untracked-files=no) || st=error
+hidden=$(git ls-files -v | grep '^[a-zS]')
+if [ -n "$st$hidden" ] || [ "$(git rev-list --all --count 2>/dev/null)" != 1 ]; then
+  head=differs; echo "TREE DIFFERS FROM HEAD"
+fi
+if command -v gitleaks >/dev/null 2>&1; then
+  scanner="gitleaks $(gitleaks version 2>&1)"
+  # --config: the built-in rules only, never the project's .gitleaks.toml. --gitleaks-ignore-path:
+  # an empty directory, so no .gitleaksignore is read from the current directory.
+  # --ignore-gitleaks-allow: report lines marked "gitleaks:allow" too.
+  # --exit-code 2 tells findings (2) apart from errors (1); --redact keeps values out of the output.
+  tmp=$(mktemp -d); mkdir "$tmp/noignore"
+  printf '[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"
+  gl=(--no-banner --redact --exit-code 2 --config "$tmp/gitleaks.toml"
+      --gitleaks-ignore-path "$tmp/noignore" --ignore-gitleaks-allow)
+  gitleaks git "${gl[@]}" --log-opts="--all" "$proj"; hist=$?
+  gitleaks dir "${gl[@]}" "$proj"; tree=$?
+  rm -rf "$tmp"
+  found=2
+elif command -v trufflehog >/dev/null 2>&1; then
+  scanner="trufflehog $(trufflehog --version 2>&1)"
+  # --no-verification: never send a found credential to its provider's API to test it, so every
+  # result is reported as unverified. --fail exits 183 when there is any result.
+  # --fail-on-scan-errors exits 1 when part of the scan failed (without it: logged, exit 0).
+  # --no-ignore-tag: report lines marked "trufflehog:ignore" too.
+  th=(--no-verification --no-update --no-ignore-tag --fail --fail-on-scan-errors)
+  (cd .. && trufflehog git "file://$proj" "${th[@]}"); hist=$?
+  trufflehog filesystem "$proj" "${th[@]}"; tree=$?
+  found=183
+else
+  scanner="NOT RUN"; hist=missing; tree=missing; found=none
+  echo "SECRET SCANNER NOT RUN: neither gitleaks nor trufflehog is installed."
+  echo "The regex patterns alone cannot pass this stage. Install one and re-run the sanitizer."
+fi
+echo "Scanner: $scanner | history rc=$hist | working tree rc=$tree | findings rc=$found, clean rc=0 | suppression file: $suppress | tree vs HEAD: $head"
+```
+
+Read the two exit codes, the suppression file and the tree check:
+
+- Both `0`, `suppression file: none` and `tree vs HEAD: matches`: the scanner found nothing.
+- Either equals the findings code (gitleaks `2`, TruffleHog `183`): every finding is a CRITICAL
+  `[SECRETS]` finding, reported with file:line or commit and the value truncated, even when the
+  current file is clean (a secret in history is published by the push). Verdict FAIL. The one
+  exception is the placeholder rule above: when the line a finding names holds an obvious
+  placeholder or one of the listed identifier values, report it as a WARNING with the rule ID and
+  file:line, and say so in the finding. Any other value is CRITICAL, letters-only or not. When in
+  doubt, it is CRITICAL.
+- Any other code (gitleaks `1`, TruffleHog `1`): the scan did not finish, or part of it failed.
+  Verdict FAIL, with the finding "dedicated secret scanner failed (rc N)". Re-run once; never read
+  it as clean.
+- `missing`: neither tool is installed. Verdict FAIL, with the CRITICAL finding "dedicated secret
+  scanner not run: install gitleaks or TruffleHog and re-scan". Do not PASS on the patterns alone.
+- `suppression file: .gitleaksignore`: a CRITICAL `[SECRETS]` finding "scanner suppression file
+  `.gitleaksignore` in the project: remove it and re-scan", whatever the exit codes say. gitleaks
+  applies it whatever the flags say, so the scan cannot be trusted while it is there. Verdict FAIL.
+- `tree vs HEAD: differs`: a CRITICAL `[SECRETS]` finding "the working tree differs from the
+  commit, or a ref other than HEAD holds a commit: commit or discard the changes, clear any
+  skip-worktree or assume-unchanged flag, delete the other refs, and re-scan", whatever the exit
+  codes say. The push sends the commit, and the history scan can skip a file that `.gitattributes`
+  marks `-diff` or `binary`, so only a tree that matches HEAD proves the commit clean. Verdict FAIL.
+
+Write the scanner and its version in the report's Secret Scanner row.
 
 ### Step 2: PII Scan (CRITICAL)
 
@@ -130,8 +328,8 @@ Verify:
 ```bash
 # Should be a single initial commit
 cd PROJECT_DIR
-git log --oneline | wc -l
-# If > 1, history was not cleaned — FAIL
+git rev-list --all --count
+# If > 1 (any branch, tag or stash), history was not cleaned — FAIL
 
 # Write the full history to a file outside the project, so Steps 1-3 never scan it
 HISTORY="$(mktemp)"
@@ -145,7 +343,8 @@ grep -iE '(password|secret|api.?key|token)' "$HISTORY" | head -20
 Steps 1-3 read the working tree, but the push sends commits. A secret fixed in a file but still in
 a commit is published. Run every Step 1 pattern (CRITICAL) and the Step 3 home-directory patterns
 over `$HISTORY` with the same tool you used for Steps 1-3. Any match is a FAIL, even when the
-current file is clean. Delete `$HISTORY` when done.
+current file is clean. Delete `$HISTORY` when done. This re-run is the backstop for the
+dedicated scanner, which already read every commit in Step 1; it does not replace it.
 
 ### Step 7: Unreadable Files (WARNING)
 
@@ -339,6 +538,7 @@ Generate `SANITIZATION_REPORT.md` in the project directory:
 | Category | Status | Findings |
 |----------|--------|----------|
 | Secrets | PASS/FAIL | {count} findings |
+| Secret Scanner | PASS/FAIL | {gitleaks or trufflehog and its version, or NOT RUN} |
 | PII | PASS/FAIL | {count} findings |
 | Internal References | PASS/FAIL | {count} findings |
 | Dangerous Files | PASS/FAIL | {count} findings |

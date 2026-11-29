@@ -175,7 +175,7 @@ To use `@concurrent`:
 | Decision | Rationale |
 |----------|-----------|
 | Single-threaded by default | Most natural code is data-race free; concurrency is opt-in |
-| Async stays on calling actor | Eliminates implicit offloading that caused data-race errors |
+| Async stays on calling actor (with NonisolatedNonsendingByDefault) | Eliminates implicit offloading that caused data-race errors |
 | Isolated conformances | MainActor types can conform to protocols without unsafe workarounds |
 | `@concurrent` explicit opt-in | Background execution is a deliberate performance choice, not accidental |
 | MainActor default inference | Reduces boilerplate `@MainActor` annotations for app targets |
@@ -207,7 +207,7 @@ To use `@concurrent`:
 - Keeping legacy `DispatchQueue` patterns when actors provide the same safety
 - Skipping `model.availability` checks in concurrency-related Foundation Models code
 - Fighting the compiler — if it reports a data race, the code has a real concurrency issue
-- Assuming all async code runs in the background (Swift 6.2 default: stays on calling actor)
+- Assuming all async code runs in the background (Swift 6.2 with NonisolatedNonsendingByDefault: stays on calling actor)
 
 ## When to Use
 

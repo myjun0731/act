@@ -179,13 +179,14 @@ export class PostgresOrderRepository implements OrderRepositoryPort {
 
   async save(order: Order): Promise<void> {
     await this.db.query(
-      "insert into orders (id, amount_cents, status, authorization_id) values ($1, $2, $3, $4)",
-      [order.id, order.amountCents, order.status, order.authorizationId]
+      // pg-promise named parameters: $<name> reads the property from the values object
+      "insert into orders (id, amount_cents, status, authorization_id) values ($<id>, $<amountCents>, $<status>, $<authorizationId>)",
+      { id: order.id, amountCents: order.amountCents, status: order.status, authorizationId: order.authorizationId }
     );
   }
 
   async findById(orderId: string): Promise<Order | null> {
-    const row = await this.db.oneOrNone("select * from orders where id = $1", [orderId]);
+    const row = await this.db.oneOrNone("select * from orders where id = $<orderId>", { orderId });
     return row ? Order.rehydrate(row) : null;
   }
 }

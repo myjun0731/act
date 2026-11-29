@@ -6,7 +6,7 @@
 - 라이선스: MIT (아래 원문)
 
 ### 가져온 파일
-- 스킬: `skills/security-review`, `skills/web-perimeter-owasp-2025-audit`, `skills/security-bounty-hunter`, `skills/leanrea`, `skills/llm-trading-agent-security`
+- 스킬: `skills/security-review`(+ `cloud-infrastructure-security.md`), `skills/web-perimeter-owasp-2025-audit`, `skills/security-bounty-hunter`, `skills/leanrea`, `skills/llm-trading-agent-security`, `skills/security-scan`
 - 변경 내용은 ATTRIBUTION.md
 
 ### 원본 라이선스

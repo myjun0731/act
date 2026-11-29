@@ -181,7 +181,7 @@ public String getData() throws ApplicationException {
     Builder response = new Builder();
     response.put("status", "success");
     response.put("data", dataList);
-    return response.toString(); // {"status":"success","data":[{"id":1,"name":"James"}]}
+    return response.toString(); // {"status":"success","data":[{"id":1,"name":"James"}]} (key order not guaranteed: Builder is a HashMap)
 }
 ```
 

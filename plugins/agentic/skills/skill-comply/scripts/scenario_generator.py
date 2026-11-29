@@ -60,20 +60,46 @@ def generate_scenarios(
 
     raw_yaml = extract_yaml(result.stdout)
     parsed = yaml.safe_load(raw_yaml)
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("scenarios"), list):
+        raise ValueError("Scenario generator output must be a mapping with a 'scenarios' list")
 
     scenarios: list[Scenario] = []
     for s in parsed["scenarios"]:
+        if not isinstance(s, dict):
+            raise ValueError(f"Each scenario must be a mapping, got {type(s).__name__}")
+        missing = [key for key in ("id", "level", "level_name", "description", "prompt") if key not in s]
+        if missing:
+            raise ValueError(f"Scenario {s.get('id')!r} is missing fields: {', '.join(missing)}")
+        if not all(isinstance(s[k], str) for k in ("id", "level_name", "description")):
+            raise ValueError(f"Scenario {s.get('id')!r}: id, level_name and description must be strings")
+        if not isinstance(s["level"], int) or isinstance(s["level"], bool):
+            raise ValueError(f"Scenario {s['id']!r}: level must be an integer")
+        if not isinstance(s["prompt"], str):
+            raise ValueError(f"Scenario {s['id']!r}: prompt must be a string")
         scenarios.append(Scenario(
             id=s["id"],
             level=s["level"],
             level_name=s["level_name"],
             description=s["description"],
             prompt=s["prompt"].strip(),
-            setup_commands=tuple(s.get("setup_commands", [])),
+            setup_commands=_parse_setup_commands(s["id"], s.get("setup_commands")),
             files=_parse_files(s["id"], s.get("files")),
         ))
 
     return sorted(scenarios, key=lambda s: s.level)
+
+
+def _parse_setup_commands(scenario_id: str, raw: object) -> tuple[str, ...]:
+    """Validate a scenario's ``setup_commands`` list.
+
+    A null value means no commands. A bare string would otherwise be split
+    into one "command" per character.
+    """
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(cmd, str) for cmd in raw):
+        raise ValueError(f"Scenario {scenario_id!r}: setup_commands must be a list of strings")
+    return tuple(raw)
 
 
 def _parse_files(scenario_id: str, raw: object) -> tuple[tuple[str, str], ...]:

@@ -7,7 +7,7 @@ This script provides utilities for working with PICT models and test cases.
 Note: This is a placeholder/example script. Full implementation coming soon!
 
 Requirements:
-    python -m venv .venv && .venv/bin/pip install pypict   (Windows: .venv/Scripts/pip install pypict)
+    Python 3.7+ (standard library only)
 
 Usage:
     python pict_helper.py generate config.json
@@ -20,7 +20,7 @@ import json
 import locale
 from typing import Dict, List, Any
 
-# Windows 한국어 콘솔(cp949)에서도 한글 값이 깨지거나 죽지 않게 출력은 UTF-8 로 고정한다
+# Force UTF-8 output so Korean values neither break nor crash on a Windows cp949 console
 for _s in (sys.stdout, sys.stderr):
     try:
         _s.reconfigure(encoding="utf-8")
@@ -29,11 +29,11 @@ for _s in (sys.stdout, sys.stderr):
 
 
 class HelperError(Exception):
-    """입력 파일을 읽거나 해석하지 못함 — main 이 메시지를 찍고 exit 1."""
+    """Input file could not be read or parsed — main prints the message and exits 1."""
 
 
 def _read_text(path: str) -> str:
-    """UTF-8(BOM 허용)로 읽고, 아니면 시스템 기본 인코딩(예: pict.exe 가 cp949 로 쓴 출력)으로 다시 읽는다."""
+    """Read as UTF-8 (BOM allowed); otherwise retry with the system encoding (e.g. pict.exe output written in cp949)."""
     with open(path, 'rb') as f:
         raw = f.read()
     for enc in ('utf-8-sig', locale.getpreferredencoding(False) or 'utf-8'):
@@ -45,12 +45,12 @@ def _read_text(path: str) -> str:
 
 
 def _cells(line: str) -> List[str]:
-    # strip() 은 끝의 빈 칸(탭)까지 지워 열이 밀린다 — 줄바꿈만 제거한다
+    # strip() would also remove trailing empty cells (tabs) and shift columns — remove only the line ending
     return line.rstrip('\r\n').split('\t')
 
 
 def _md(v: str) -> str:
-    # 값 속의 | 가 마크다운 표를 깨지 않게
+    # Escape | in values so it does not break the Markdown table
     return v.replace('|', '\\|')
 
 def generate_model(config_file: str) -> str:

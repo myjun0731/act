@@ -124,7 +124,7 @@ export const motionTokens = {
     interval: 0.08, // staggerChildren — keep within 0.05–0.10
     delay:    0.1,  // delayChildren
   },
-}
+} as const // literal types: easing tuples and spring `type` must not widen to number[] / string
 
 export const springs = {
   snappy:  { type: "spring", stiffness: 300, damping: 30 },
@@ -132,13 +132,15 @@ export const springs = {
   bouncy:  { type: "spring", stiffness: 400, damping: 10 },
   instant: { type: "spring", stiffness: 600, damping: 35 },
   release: { type: "spring", stiffness: 200, damping: 20, restDelta: 0.001 },
-}
+} as const
 ```
 
 ### Runtime flags
 
 ```ts
 // lib/motion-config.ts
+import { motionTokens } from "@/lib/motion-tokens"
+
 export const motionConfig = {
   isLowEnd() {
     return (
@@ -183,13 +185,21 @@ that causes layout shift or confuses orientation.
 // hooks/use-reduced-motion.tsx
 "use client"
 import { useReducedMotion } from "motion/react"
+import { motionTokens } from "@/lib/motion-tokens"
 
 export function useSafeMotion(fullY: number = 16) {
+  // null on the server, true/false on the client's first render
   const reduce = useReducedMotion()
   return {
-    initial: { opacity: 0, y: reduce ? 0 : fullY },
-    animate: { opacity: 1, y: 0 },
-    exit:    { opacity: 0, y: reduce ? 0 : -fullY },
+    // `initial` is in the server HTML, so it must not depend on `reduce`
+    initial: { opacity: 0, y: fullY },
+    // Reduced motion: y jumps to 0 while the element is still invisible; only opacity fades
+    animate: reduce
+      ? { opacity: 1, y: 0, transition: { y: { duration: 0 }, opacity: { duration: motionTokens.duration.fast } } }
+      : { opacity: 1, y: 0 },
+    exit: reduce
+      ? { opacity: 0, transition: { duration: motionTokens.duration.fast } }
+      : { opacity: 0, y: -fullY },
   }
 }
 ```
@@ -211,6 +221,8 @@ export function useSafeMotion(fullY: number = 16) {
 
 **Rule: Motion writes `initial` into the server-rendered HTML, so server and client match.**
 
+`useReducedMotion()` returns `null` on the server and `true`/`false` on the client's first render. Never let it change `initial` of a server-rendered element: the server HTML would carry the full-motion transform and a reduced-motion client would hydrate with a different `style`. Apply the reduction through `animate` / `exit` / `transition`, which are not part of the server HTML (as `useSafeMotion` does).
+
 ```tsx
 // CORRECT — SSR output has opacity:0, then the enter animation runs on the client
 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
@@ -220,6 +232,9 @@ export function useSafeMotion(fullY: number = 16) {
 
 // WRONG — initial is only read on mount, so when `mounted` flips no enter animation runs
 <motion.div initial={{ opacity: mounted ? 0 : 1 }} animate={{ opacity: 1 }} />
+
+// WRONG — hydration mismatch for reduced-motion users (server renders y: 16, client y: 0)
+<motion.div initial={{ opacity: 0, y: reduce ? 0 : 16 }} animate={{ opacity: 1, y: 0 }} />
 ```
 
 ## Code Examples
@@ -230,7 +245,7 @@ export function useSafeMotion(fullY: number = 16) {
 // components/fade-in-card.tsx
 "use client"
 
-import { motion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 import { motionTokens, springs } from "@/lib/motion-tokens"
 import { useSafeMotion } from "@/hooks/use-reduced-motion"
 import { motionConfig } from "@/lib/motion-config"
@@ -245,6 +260,10 @@ export function FadeInCard({ children, delay = 0 }: FadeInCardProps) {
 
   // Accessibility — disables transform when reduced motion is preferred
   const safeMotion = useSafeMotion(motionTokens.distance.md)
+  const reduce = useReducedMotion() // Rule 3: no hover/tap scale either
+  // Keep whileHover/whileTap defined on both server and client: an undefined
+  // whileTap drops the `tabindex="0"` Motion renders, which is a hydration mismatch.
+  // Neutralise the scale instead.
 
   // Device gate — reads browser APIs, so it must not swap the rendered element
   // (server and client would differ). Only change `transition`, which isn't in the HTML.
@@ -258,8 +277,8 @@ export function FadeInCard({ children, delay = 0 }: FadeInCardProps) {
       animate={safeMotion.animate}
       exit={safeMotion.exit}
       transition={transition}
-      whileHover={{ scale: motionTokens.scale.pop }}
-      whileTap={{ scale: motionTokens.scale.press }}
+      whileHover={{ scale: reduce ? 1 : motionTokens.scale.pop }}
+      whileTap={{ scale: reduce ? 1 : motionTokens.scale.press }}
     >
       {children}
     </motion.div>
@@ -284,6 +303,7 @@ This skill does **not** cover:
 | `import { motion } from "framer-motion"` | Rule 1 | Use `motion/react` |
 | `initial={{ opacity: mounted ? 0 : 1 }}` mount guard | Rule 2 | Use plain `initial`, or `initial={false}` to show the final state |
 | Skipping `useReducedMotion` check | Rule 3 | Use `useSafeMotion` hook |
+| `initial={{ y: reduce ? 0 : 16 }}` (reduced-motion flag in `initial`) | Rule 2 | Keep `initial` fixed; reduce via `animate`/`transition` (`useSafeMotion`) |
 | `animate={{ width: "100%" }}` | Rule 4 | Use `scaleX` transform instead |
 | `transition={{ duration: 0.4 }}` inline | Rule 5 | Use `motionTokens.duration.normal` |
 | `{ stiffness: 300, damping: 30 }` inline | Rule 6 | Use `springs.snappy` |

@@ -1,6 +1,6 @@
 ---
 name: hookify-rules
-description: Create and configure hookify rules — markdown files with YAML frontmatter that match bash, file, prompt, or stop events by regex or conditions and show warn/block messages to the agent. Use when creating a hookify rule, writing hook rule syntax, configuring hookify, or adding pattern guardrails such as blocking dangerous commands, .env edits, or debug code.
+description: Create and configure hookify rules — markdown files with YAML frontmatter that match bash, file, prompt, or stop events by regex or conditions and warn the user or block the action. Use when creating a hookify rule, writing hook rule syntax, configuring hookify, or adding pattern guardrails such as blocking dangerous commands, .env edits, or debug code.
 ---
 
 # Writing Hookify Rules
@@ -26,7 +26,7 @@ event: bash|file|stop|prompt|all
 pattern: regex-pattern-here
 ---
 
-Message to show Claude when this rule triggers.
+Message shown when this rule triggers (to the user; on a stop-event block, also to Claude).
 Can include markdown formatting, warnings, suggestions, etc.
 ```
 
@@ -63,6 +63,7 @@ You're adding an API key to a .env file. Ensure this file is in .gitignore!
 - bash: `command`
 - file: `file_path`, `new_text`, `old_text`, `content`
 - prompt: `user_prompt`
+- stop: `reason`, `transcript` (full transcript text read from `transcript_path`)
 
 **Operators:** `regex_match`, `contains`, `equals`, `not_contains`, `starts_with`, `ends_with`
 
@@ -77,7 +78,7 @@ Match Bash command patterns:
 - Permission issues: `chmod\s+777`
 
 ### file Events
-Match Edit/Write/MultiEdit operations:
+Match Edit/Write operations:
 - Debug code: `console\.log\(`, `debugger`
 - Security risks: `eval\(`, `innerHTML\s*=`
 - Sensitive files: `\.env$`, `credentials`, `\.pem$`
@@ -111,9 +112,10 @@ path, so a catastrophic-backtracking pattern stalls every matching tool call.
 
 ## Runtime Behavior
 
-- `warn` shows the message to the agent and does not block.
-- `block` denies matching Bash, Write, Edit, or MultiEdit calls before execution.
-- On prompt and stop events, `block` uses Claude Code's structured block decision.
+- `warn` shows the message to the user (as a hook `systemMessage`); Claude does not see it and the call goes ahead.
+- `block` denies matching Bash, Write or Edit calls before execution; the rule text is shown to the user, and Claude sees only a generic denial.
+- On stop events, `block` returns `decision: block` with the message as `reason`, so Claude sees it and keeps working.
+- On prompt events, the hookify plugin does not block: a `block` rule only shows its message to the user.
 
 ## File Organization
 

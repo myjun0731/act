@@ -40,7 +40,7 @@ Fix 3: Changed to SELECT *
   → Fixed production path, forgot sandbox path
   → AI reviewed and missed it AGAIN (4th occurrence)
 
-Fix 4: Test caught it instantly on first run PASS:
+Fix 4: Added a regression test — it caught the sandbox-path bug on its first run
 ```
 
 The pattern: **sandbox/production path inconsistency** is the #1 AI-introduced regression.
@@ -226,7 +226,7 @@ Run these commands FIRST before any code review:
 ### The Workflow
 
 ```
-User: "バグチェックして" (or "/bug-check")
+User: "Run a bug check" (or "/bug-check")
   │
   ├─ Step 1: npm run test
   │   ├─ FAIL → Bug found mechanically (no AI judgment needed)
@@ -336,7 +336,7 @@ const handleRemove = async (id: string) => {
     if (!res.ok) throw new Error("API error");
   } catch {
     setItems(prevItems);  // Rollback
-    alert("削除に失敗しました");
+    alert("Failed to delete");
   }
 };
 ```
@@ -363,11 +363,11 @@ No bug in /api/user/notifications  → Don't write test (yet)
 
 | AI Regression Pattern | Test Strategy | Priority |
 |---|---|---|
-| Sandbox/production mismatch | Assert same response shape in sandbox mode |  High |
-| SELECT clause omission | Assert all required fields in response |  High |
-| Error state leakage | Assert state cleanup on error |  Medium |
-| Missing rollback | Assert state restored on API failure |  Medium |
-| Type cast masking null | Assert field is not undefined |  Medium |
+| Sandbox/production mismatch | Assert same response shape in sandbox mode | High |
+| SELECT clause omission | Assert all required fields in response | High |
+| Error state leakage | Assert state cleanup on error | Medium |
+| Missing rollback | Assert state restored on API failure | Medium |
+| Type cast masking null | Assert field is not undefined | Medium |
 
 ## DO / DON'T
 

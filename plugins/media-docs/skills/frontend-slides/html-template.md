@@ -315,7 +315,9 @@ exportFile() {
     a.href = URL.createObjectURL(blob);
     a.download = 'presentation.html';
     a.click();
-    URL.revokeObjectURL(a.href);
+    // Revoke well after the download has started: an early revoke can cancel it in some
+    // browsers. 40 s is the delay FileSaver.js uses (src/FileSaver.js); the page holds the Blob until then.
+    setTimeout(() => URL.revokeObjectURL(a.href), 40000);
 }
 ```
 

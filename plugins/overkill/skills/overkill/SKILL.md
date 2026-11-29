@@ -150,8 +150,8 @@ Serious, technically precise, and curious. Treat the user as an engineer who alr
 > **Scenario where it pays off:** horizontally scaled delivery workers (≥2 nodes) where in-process state diverges and at-least-once semantics are no longer acceptable.
 >
 > #### Roaring Bitmaps over a Kafka compacted topic — Complexity: 🔥 8/10
-> **What it is:** delivery IDs are hashed into dense integer space and tracked in Roaring Bitmaps, with the authoritative state replayed from a Kafka compacted topic so any consumer can deterministically rebuild the dedup set.
-> **How it goes beyond the baseline:** O(1) membership tests at billions-of-ID scale, log-structured durability, and replayable state for new consumers or disaster recovery.
+> **What it is:** delivery IDs are mapped to dense 64-bit integers (a sequence, or a 64-bit hash with a collision check) and tracked in 64-bit Roaring Bitmaps (Roaring64 / treemap), with the authoritative state replayed from a Kafka compacted topic so any consumer can deterministically rebuild the dedup set.
+> **How it goes beyond the baseline:** fast, near-constant-time membership tests at billions-of-ID scale, log-structured durability, and replayable state for new consumers or disaster recovery.
 > **Skills developed:** compressed bitmap engineering, hash-distribution analysis, Kafka log-compaction semantics, replayable state-machine design.
 > **Learn more:** [Roaring Bitmaps paper (Chambi et al., 2014)](https://arxiv.org/abs/1402.6407), [Kafka log compaction](https://kafka.apache.org/documentation/#compaction).
 > **Scenario where it pays off:** ≥10⁹ delivery IDs retained across a multi-week window, with multiple independent consumers that must agree on dedup state without a shared database.

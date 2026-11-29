@@ -53,7 +53,7 @@ When invoked:
 
 ### HIGH - Code Quality
 - **Large functions**: Over 40 lines - extract helper functions
-- **Deep nesting**: More than 3 levels - use early returns, `Result.bind`, or computation expressions
+- **Deep nesting**: More than 3 levels - flatten with pattern matching, `Result.bind`/`Option.bind`, or a `result {}`/`task {}` computation expression (`task {}` ships in FSharp.Core 6+; `result {}` is not in FSharp.Core and needs FsToolkit.ErrorHandling, so suggest it only when the project already references it)
 - **Missing `[<RequireQualifiedAccess>]`**: On modules/unions that could cause name collisions
 - **Unused `open` declarations**: Remove unused module imports
 

@@ -136,7 +136,8 @@ def iter_blocks(config: str, starts_with: str) -> list[str]:
 def check_vty_blocks(config: str) -> list[str]:
     issues = []
     for block in iter_blocks(config, "line vty"):
-        if re.search(r"transport\s+input\s+.*telnet", block, re.I):
+        # "transport input all" also permits Telnet.
+        if re.search(r"transport\s+input\s+.*\b(telnet|all)\b", block, re.I):
             issues.append("VTY allows Telnet; require SSH only.")
         if not re.search(r"\baccess-class\s+\S+\s+in\b", block, re.I):
             issues.append("VTY block has no inbound access-class source restriction.")
@@ -157,7 +158,8 @@ SECURITY_PATTERNS = [
      "SSH version 1 enabled"),
     (re.compile(r"\benable password\b", re.I),
      "enable password is present; use enable secret"),
-    (re.compile(r"\busername\s+\S+\s+password\b", re.I),
+    # Options such as "privilege 15" can sit between the name and "password"; stay on one line.
+    (re.compile(r"^[ \t]*username[ \t]+\S+(?:[ \t]+\S+)*?[ \t]+password\b", re.I | re.M),
      "local username uses password instead of secret"),
 ]
 

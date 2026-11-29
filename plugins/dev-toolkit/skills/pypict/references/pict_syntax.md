@@ -80,4 +80,4 @@ See the upstream pypict skill repository's contributing guide.
 
 - [Official PICT Documentation](https://github.com/microsoft/pict/blob/main/doc/pict.md)
 - [pypict Documentation](https://github.com/kmaehashi/pypict)
-- [Pairwise Testing Explained](https://www.pairwisetesting.com/)
+- [Pairwise Testing (pairwise.org) — overview and tool list](https://www.pairwise.org/)

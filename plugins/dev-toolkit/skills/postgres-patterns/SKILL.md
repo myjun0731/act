@@ -111,8 +111,9 @@ LIMIT 20;
 **Batch instead of N+1:**
 ```sql
 -- One query for many parents, instead of one query per parent in an app loop
+-- $customer_ids: one array parameter bound by the driver
 SELECT id, customer_id, status, amount FROM orders
-WHERE customer_id = ANY($1::bigint[]);
+WHERE customer_id = ANY($customer_ids::bigint[]);
 ```
 
 Select the columns you need rather than `SELECT *`: it over-fetches and blocks index-only scans.
@@ -200,7 +201,7 @@ Report each finding as: location, problem, severity (HIGH correctness or data lo
 ## Related
 
 - Agent: `database-reviewer` - Full database review workflow
-- Skill: `clickhouse-io` - ClickHouse analytics patterns
+- (if the data-db plugin is installed) Skill: `data-db:clickhouse-io` - ClickHouse analytics patterns
 - Skill: `backend-patterns` - API and backend patterns
 
 ---

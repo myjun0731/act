@@ -98,6 +98,9 @@ Example:
 ```yaml
 # openapi.yaml
 openapi: 3.1.0
+info:
+  title: Orders API
+  version: 1.0.0
 components:
   schemas:
     OrderSummary:
@@ -283,5 +286,5 @@ does not coordinate parallel work or prevent drift.
 - `api-design` - resource, response, error, pagination, and versioning design
 - `ai-regression-testing` - regression tests for response-shape and path drift
 - `backend-patterns` - provider-side API and service architecture
-- `frontend-patterns` - consumer-side data access and UI integration
+- (if the web-frontend plugin is installed) `web-frontend:frontend-patterns` - consumer-side data access and UI integration
 - `test-driven-development` - test-first implementation discipline

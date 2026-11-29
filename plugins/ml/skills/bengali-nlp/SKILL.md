@@ -32,6 +32,7 @@ U+0995–U+09B0  Consonants (ক–র)
 U+09B2         ল
 U+09B6–U+09B9  শ ষ স হ
 U+09DC, U+09DD, U+09DF  Additional consonants (ড়, ঢ়, য়)
+               (composition exclusions: NFC/NFD store these as ড/ঢ/য + U+09BC nukta, so normalize literals too before matching)
 U+09BC         Nukta
 U+09BE–U+09C8  Dependent vowel signs (কার): া ি ী ু ূ ৃ ে ৈ
 U+09CB–U+09CC  Dependent vowel signs: ো ৌ
@@ -57,7 +58,7 @@ def normalize_bangla(text: str) -> str:
     """Normalize Bengali text to NFC form."""
     return unicodedata.normalize("NFC", text)
 
-# NFC composes characters: base + combining marks -> precomposed
+# NFC composes most base + combining sequences (e.g. ে + া -> ো), but ড় ঢ় য় are composition exclusions and come out as base + nukta
 text_nfd = "ক\u09C7\u09BE"  # decomposed form of "কো"
 text_nfc = normalize_bangla(text_nfd)
 assert text_nfc == "কো"
@@ -84,7 +85,8 @@ Bengali conjuncts are formed with Hasanta (্) between consonants:
 **Never split strings in the middle of a conjunct.** Use grapheme cluster boundaries:
 
 ```python
-import regex  # pip install regex
+import regex  # pip install "regex>=2026.11.15"
+# Older releases split conjuncts like ক্ষ: GB9c is missing before 2024.6.22 and broken in 2026.11.6-2026.11.9.
 
 def grapheme_length(text: str) -> int:
     """Count user-perceived characters (grapheme clusters)."""
@@ -457,5 +459,5 @@ text = re.sub(r'[\u200b\ufeff]', '', scraped_html.get_text())
 
 ## Related Skills
 
-- `regex-vs-llm-structured-text` — choosing between pattern matching and a model for text extraction
-- `database-migrations` — applying the collation and encoding changes above to a live schema
+- (if the agentic plugin is installed) `agentic:regex-vs-llm-structured-text` — choosing between pattern matching and a model for text extraction
+- (if the dev-toolkit plugin is installed) `dev-toolkit:database-migrations` — applying the collation and encoding changes above to a live schema

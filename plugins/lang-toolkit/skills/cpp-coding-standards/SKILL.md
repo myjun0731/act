@@ -489,7 +489,7 @@ void transfer(Account& from, Account& to, double amount) {
 
 - `volatile` for synchronization (CP.8 -- it's for hardware I/O only)
 - Detaching threads (CP.26 -- lifetime management becomes nearly impossible)
-- Unnamed lock guards: `std::lock_guard<std::mutex>(m);` destroys immediately (CP.44)
+- Unnamed lock guards: `std::lock_guard<std::mutex>{m};` is a temporary that unlocks at the end of the statement; `std::lock_guard<std::mutex>(m);` declares a new variable `m` (CP.44)
 - Holding locks while calling callbacks (CP.22 -- deadlock risk)
 - Lock-free programming without deep expertise (CP.100)
 

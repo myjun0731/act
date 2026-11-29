@@ -9,7 +9,7 @@ metadata:
 
 A spec-and-scaffold skill for building composable recommendation, ranking, and feed pipelines. It encodes the **six-stage pattern** — Source → Hydrator → Filter → Scorer → Selector → SideEffect — popularized by xAI's open-sourced [For You algorithm](https://github.com/xai-org/x-algorithm) (Apache 2.0). This skill is an independent reimplementation of the pattern (MIT) — no code copied from the original.
 
-Upstream: <https://github.com/mturac/recsys-pipeline-architect>
+Original upstream (github.com/mturac/recsys-pipeline-architect) was deleted (404 as of 2026-11-29); this copy is self-contained.
 
 ## When to Use
 
@@ -101,15 +101,4 @@ Default to isolation. Joint only when there's a specific reason (e.g., explicit 
 
 ## Upstream contents
 
-The upstream repository at <https://github.com/mturac/recsys-pipeline-architect> ships:
-
-- Full `SKILL.md` with the complete 8-step workflow
-- 5 load-on-demand reference docs: interfaces in 4 languages (TS/Go/Python/Rust), multi-action scoring pattern, candidate isolation, filter cookbook (12 patterns), scorer cookbook (weighted sum, MMR, diversity penalty, position debiasing)
-- 3 runnable example scaffolds, every one green on its test suite:
-  - Strapi v5 plugin (TypeScript / Jest — 3/3 pass)
-  - Zentra-compatible pipeline (Go with generics — 3/3 pass)
-  - PMAI task prioritizer (Python / FastAPI / pytest — 3/3 pass)
-- v0.1.0 release tagged
-- MIT license; pattern attributed to xAI X For You algorithm (Apache 2.0)
-
-Install via skills.sh: `npx skills add mturac/recsys-pipeline-architect`
+The upstream reference docs and example scaffolds are no longer available; generate the scaffold directly from the six-stage table and workflow above.

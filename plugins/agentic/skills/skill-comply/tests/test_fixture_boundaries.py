@@ -1,6 +1,8 @@
 """Real Git and filesystem regression cases for fixture ownership boundaries."""
 from dataclasses import dataclass
 from pathlib import Path
+import os
+import shutil
 import subprocess
 import pytest
 from scripts import runner
@@ -63,7 +65,14 @@ def test_unowned_auxiliary_directory_is_never_removed_or_overwritten(tmp_path, s
 def test_stub_is_explicit_simulation_and_never_claims_real_github_url(tmp_path):
     box = tmp_path / "box"
     directory = runner._install_gh_stub(box)
-    result = subprocess.run([str(directory / "gh"), "pr", "create"], capture_output=True, text=True)
+    command = [str(directory / "gh"), "pr", "create"]
+    if os.name == "nt":
+        # Windows cannot exec an extensionless #!/bin/sh script directly.
+        sh = shutil.which("sh")
+        if sh is None:
+            pytest.skip("POSIX shell stub needs sh on Windows")
+        command = [sh, *command]
+    result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode == 0
     assert "simulation" in result.stderr.lower()
     assert "example.invalid" in result.stdout

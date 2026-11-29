@@ -120,7 +120,7 @@ class UserState {
 }
 
 // GOOD (immutable approach) — sealed types make impossible states unrepresentable
-sealed class UserState {}
+sealed class UserState { const UserState(); }
 class UserInitial extends UserState {}
 class UserLoading extends UserState {}
 class UserLoaded extends UserState {
@@ -303,6 +303,7 @@ class UserError extends UserState {
 - [ ] Use caret syntax (`^1.2.3`) for dependencies — allows compatible updates
 - [ ] Pin exact versions only when absolutely necessary
 - [ ] Run `flutter pub outdated` regularly to track stale dependencies
+- [ ] On Flutter 3.50+, Material/Cupertino come from the `material_ui`/`cupertino_ui` packages, not the deprecated `package:flutter/material.dart`/`cupertino.dart` (below 3.50 the old imports are correct)
 - [ ] No dependency overrides in production `pubspec.yaml` — only for temporary fixes with a comment/issue link
 - [ ] Minimize transitive dependency count — each dependency is an attack surface
 

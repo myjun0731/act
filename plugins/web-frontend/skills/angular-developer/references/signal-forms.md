@@ -86,11 +86,10 @@ userForm = form(this.userModel, (schemaPath) => {
   // Conditional required.
   required(schemaPath.name, {
     when({valueOf}) {
-      return valueOf(schemaPath.age) > 10;
+      return (valueOf(schemaPath.age) ?? 0) > 10;
     },
   });
-  // when is only available for required
-  // Do NOT do this: pattern(p.name, /xxx/, {when /* ERROR */)
+  // when is a config option on required(), the standard validators (email/min/max/minLength/maxLength/pattern, v22+), validateAsync(), validateHttp(), disabled(), hidden(), readonly(). In v21 only required() takes it.
 
   // Email
   email(schemaPath.email, {message: 'Invalid email'});
@@ -145,10 +144,10 @@ import {disabled, readonly, hidden} from '@angular/forms/signals';
 
 userForm = form(this.userModel, (schemaPath) => {
   // Conditionally disabled
-  disabled(schemaPath.password, ({valueOf}) => !valueOf(schemaPath.createAccount));
+  disabled(schemaPath.password, {when: ({valueOf}) => !valueOf(schemaPath.createAccount)});
 
   // Conditionally hidden (does NOT remove from model, just marks as hidden)
-  hidden(schemaPath.shippingAddress, ({valueOf}) => valueOf(schemaPath.sameAsBilling));
+  hidden(schemaPath.shippingAddress, {when: ({valueOf}) => valueOf(schemaPath.sameAsBilling)});
 
   // Readonly
   readonly(schemaPath.username);
@@ -292,8 +291,8 @@ Functions passed to rules like `validate()`, `disabled()`, `applyWhen` take a co
 validate(
   schemaPath.username,
   ({
-    value, // Signal<T>: Writable current value of the field
-    fieldTree, // FieldTree<T>: Sub-fields (if it's a group/array)
+    value, // Signal<T>: current value of the field (read-only)
+    fieldTree, // ReadonlyFieldTree<T>: sub-fields (if it's a group/array)
     state, // FieldState<T>: Access flags like state.valid(), state.dirty()
     valueOf, // (path) => T: Read values of OTHER fields (tracking dependencies), e.g. valueOf(schemaPath.password)
     stateOf, // (path) => FieldState: Access state (valid/dirty) of OTHER fields, e.g. stateOf(schemaPath.password).valid()
@@ -523,7 +522,7 @@ form(
 | **readonly attribute** | `<input readonly [formField]>`                | Use `readonly()` rule in schema                             |
 | **min/max attributes** | `<input min="1" max="10">`                    | Use `min()` and `max()` rules in schema                     |
 | **value binding**      | `<input [value]="val">`                       | Do NOT use `[value]` with `[formField]`                     |
-| **when option**        | `pattern(p.x, /.../, {when: ...})`            | `when` only works with `required()`                         |
+| **when option (v21)**  | `pattern(p.x, /.../, {when: ...})` in v21     | v22+: `pattern(p.x, /.../, {when: ...})` is valid; v21: wrap in `applyWhen()` |
 | **Submit callback**    | `submit(form, () => { ... })`                 | `submit(form, async () => { ... })`                         |
 | **Async params**       | `params: s.field`                             | `params: ({ value }) => value()`                            |
 | **Async onError**      | Omitting `onError`                            | `onError` is REQUIRED in `validateAsync`                    |
@@ -600,7 +599,7 @@ export class App {
     });
 
     // valueOf is used to access values of other fields in rules
-    hidden(s.package.extras, ({valueOf}) => valueOf(s.package.tier) === 'economy');
+    hidden(s.package.extras, {when: ({valueOf}) => valueOf(s.package.tier) === 'economy'});
 
     applyEach(s.companions, (companion) => {
       required(companion.name, {message: 'Companion name required'});

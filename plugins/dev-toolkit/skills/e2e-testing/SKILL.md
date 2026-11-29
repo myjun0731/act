@@ -27,12 +27,15 @@ tests/
 ├── fixtures/
 │   ├── auth.ts
 │   └── data.ts
-└── playwright.config.ts
+└── pages/
+    └── ItemsPage.ts
+playwright.config.ts        # repo root: testDir './tests/e2e' resolves from here
 ```
 
 ## Page Object Model (POM)
 
 ```typescript
+// tests/pages/ItemsPage.ts
 import { Page, Locator, expect } from '@playwright/test'
 
 export class ItemsPage {
@@ -69,6 +72,7 @@ export class ItemsPage {
 ## Test Structure
 
 ```typescript
+// tests/e2e/features/search.spec.ts
 import { test, expect } from '@playwright/test'
 import { ItemsPage } from '../../pages/ItemsPage'
 
@@ -129,7 +133,8 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile-chrome', use: { ...devices['Pixel 5'] } },
   ],
-  webServer: {
+  // Start the local dev server only when no external BASE_URL (e.g. staging) is given
+  webServer: process.env.BASE_URL ? undefined : {
     command: 'npm run dev',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
@@ -157,8 +162,8 @@ test('conditional skip', async ({ page }) => {
 ### Identify Flakiness
 
 ```bash
-npx playwright test tests/search.spec.ts --repeat-each=10
-npx playwright test tests/search.spec.ts --retries=3
+npx playwright test tests/e2e/features/search.spec.ts --repeat-each=10
+npx playwright test tests/e2e/features/search.spec.ts --retries=3
 ```
 
 ### Common Causes & Fixes
@@ -304,8 +309,12 @@ test('wallet connection', async ({ page, context }) => {
 
 ```typescript
 test('trade execution', async ({ page }) => {
-  // Skip on production — real money
-  test.skip(process.env.NODE_ENV === 'production', 'Skip on production')
+  // Real money: run only against a local or staging target, never whatever BASE_URL names
+  const target = process.env.BASE_URL ?? 'http://localhost:3000'
+  test.skip(
+    !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)|^https?:\/\/([^/]+\.)?staging\./.test(target),
+    'Mutating trade test runs only against local/staging'
+  )
 
   await page.goto('/markets/test-market')
   await page.locator('[data-testid="position-yes"]').click()

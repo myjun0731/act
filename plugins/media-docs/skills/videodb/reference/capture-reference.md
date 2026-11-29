@@ -8,7 +8,7 @@ Code-level details for VideoDB capture sessions. For workflow guide, see [captur
 
 Real-time events from capture sessions and AI pipelines. No webhooks or polling required.
 
-Use [scripts/ws_listener.py](../scripts/ws_listener.py) to connect and dump events to `${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_events.jsonl`.
+Use [scripts/ws_listener.py](../scripts/ws_listener.py) to connect and dump events to `${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_events.jsonl`.
 
 ### Event Channels
 
@@ -133,16 +133,19 @@ python scripts/ws_listener.py --clear /path/to/output &
 VIDEODB_EVENTS_DIR=/path/to/output python scripts/ws_listener.py --clear &
 ```
 
-The script outputs `WS_ID=<connection_id>` on the first line, then listens indefinitely.
+The script prints `WS_ID=<connection_id>` on stdout once the first connection succeeds (its first
+stdout line, even if earlier attempts failed), then listens indefinitely. It prints a new `WS_ID=` line
+after each reconnect.
 
-**Get the ws_id:**
+**Get the ws_id** (the file appears once the connection is up; wait up to 30 s for it to be non-empty):
 ```bash
-cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_id"
+STATE_DIR="${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}"
+for i in $(seq 60); do [ -s "$STATE_DIR/videodb_ws_id" ] && break; sleep 0.5; done; cat "$STATE_DIR/videodb_ws_id"
 ```
 
 **Stop the listener:**
 ```bash
-kill "$(cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_pid")"
+kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"
 ```
 
 **Functions that accept `ws_connection_id`:**
@@ -152,34 +155,44 @@ kill "$(cat "${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}/videodb_ws_pid")"
 | `conn.create_capture_session()` | Session lifecycle events |
 | RTStream methods | See [rtstream-reference.md](rtstream-reference.md) |
 
-**Output files** (in output directory, default `${XDG_STATE_HOME:-$HOME/.local/state}/videodb`):
+**Output files** (in the output directory: the positional argument, else `$VIDEODB_EVENTS_DIR`, else
+`${XDG_STATE_HOME:-$HOME/.local/state}/videodb`):
 - `videodb_ws_id` - WebSocket connection ID
 - `videodb_events.jsonl` - All events
 - `videodb_ws_pid` - Process ID for easy termination
 
 **Features:**
 - `--clear` flag to clear events file on start (use for new sessions)
-- Auto-reconnect with exponential backoff on connection drops
-- Graceful shutdown on SIGINT/SIGTERM
+- Auto-reconnect with exponential backoff after clean closes, abnormal disconnects and network errors
+  (gives up after 10 consecutive failed attempts). Each reconnect gets a new connection ID, which is
+  logged and rewritten to `videodb_ws_id`; sessions and pipelines created earlier keep the old ID.
+- Graceful shutdown on SIGINT/SIGTERM (Ctrl+C or Ctrl+Break on Windows); a hard kill (SIGKILL, or
+  `kill`/`taskkill /F` on a native Windows process) skips cleanup and leaves the files behind
 - Connection status logging
 
 ### JSONL Format
 
-Each line is a JSON object with added timestamps:
+Each line is a JSON object with added timestamps (`ts` is `datetime.isoformat()` in UTC, so it ends in
+`+00:00`, not `Z`; `unix_ts` is the same instant in epoch seconds):
 
-```json
-{"ts": "2026-03-02T10:15:30.123Z", "unix_ts": 1772446530.123, "channel": "visual_index", "data": {"text": "..."}}
-{"ts": "2026-03-02T10:15:31.456Z", "unix_ts": 1772446531.456, "event": "capture_session.active", "capture_session_id": "cap-xxx"}
+```jsonl
+{"ts": "2026-03-02T10:15:30.123000+00:00", "unix_ts": 1772446530.123, "channel": "visual_index", "data": {"text": "..."}}
+{"ts": "2026-03-02T10:15:31.456000+00:00", "unix_ts": 1772446531.456, "event": "capture_session.active", "capture_session_id": "cap-xxx"}
 ```
 
 ### Reading Events
 
 ```python
 import json
+import os
 import time
 from pathlib import Path
 
-events_path = Path.home() / ".local" / "state" / "videodb" / "videodb_events.jsonl"
+state_dir = Path(
+    os.environ.get("VIDEODB_EVENTS_DIR")
+    or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "videodb"
+)  # same resolution as ws_listener.py
+events_path = state_dir / "videodb_events.jsonl"
 transcripts = []
 recent = []
 visual = []
@@ -193,7 +206,7 @@ with events_path.open(encoding="utf-8") as handle:
         if event.get("unix_ts", 0) > cutoff:
             recent.append(event)
         if (
-            event.get("channel") == "visual_index"
+            event.get("channel") in ("scene_index", "visual_index")
             and "code" in event.get("data", {}).get("text", "").lower()
         ):
             visual.append(event)
@@ -231,9 +244,26 @@ ws_id = ws.connection_id
 ### Create a Capture Session
 
 ```python
+import os
+import time
 from pathlib import Path
 
-ws_id = (Path.home() / ".local" / "state" / "videodb" / "videodb_ws_id").read_text().strip()
+state_dir = Path(
+    os.environ.get("VIDEODB_EVENTS_DIR")
+    or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "videodb"
+)  # same resolution as ws_listener.py
+ws_id_file = state_dir / "videodb_ws_id"
+ws_id = ""
+for _ in range(60):  # the listener writes the file only once it is connected
+    try:
+        ws_id = ws_id_file.read_text().strip()
+    except OSError:  # not written yet, or removed/replaced by a reconnect while we read
+        ws_id = ""
+    if ws_id:
+        break
+    time.sleep(0.5)
+if not ws_id:
+    raise SystemExit("videodb_ws_id is missing or empty; wait for the listener to connect")
 
 session = conn.create_capture_session(
     end_user_id="user-123",  # required

@@ -22,7 +22,7 @@ import org.tinystruct.data.component.Builder;
 Builder response = new Builder();
 response.put("status", "success");
 response.put("count", 42);
-return response.toString(); // {"status":"success","count":42}
+return response.toString(); // {"status":"success","count":42} (key order not guaranteed: Builder is a HashMap)
 ```
 
 ### Serialize a List using Builders
@@ -39,7 +39,7 @@ for (MyModel item : myCollection) {
 }
 Builder response = new Builder();
 response.put("data", dataList);
-return response.toString(); // {"data":[{"id":1,"name":"X"}]}
+return response.toString(); // {"data":[{"id":1,"name":"X"}]} (key order not guaranteed: Builder is a HashMap)
 ```
 
 ### Parse a JSON Object

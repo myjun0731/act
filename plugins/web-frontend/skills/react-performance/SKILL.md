@@ -220,7 +220,7 @@ For data that does NOT change per request (config, lookup tables), cache outside
 
 ### Avoid duplicate serialization in RSC props
 
-When a Server Component renders the same data into multiple Client Components, the data is serialized once per consumer. Lift the Client Component up and pass children.
+The RSC payload dedupes props by object reference, not by value: the same object passed to several Client Components is serialized once, but derived copies (`{...user}`, `.map()`/`.filter()` results, re-fetched rows) are serialized once per consumer. Pass the same reference, or lift the Client Component up and pass children.
 
 ### Hoist static I/O to module scope
 
@@ -466,7 +466,7 @@ Use ONLY for known-divergent leaf nodes — never on a tree containing other chi
 
 ### `<Activity>` for show/hide instead of mount/unmount
 
-React 19 `<Activity mode="visible|hidden">` keeps tree state and effects mounted but hides — cheaper than unmount/remount for tabs and accordions.
+React 19.2 `<Activity mode="visible|hidden">` preserves the hidden subtree's state and DOM (hidden with `display: none`) but cleans up its Effects until it becomes visible again — cheaper than unmount/remount for tabs and accordions.
 
 ### Ternary over `&&` for conditional render
 
@@ -492,7 +492,7 @@ preconnect("https://api.example.com");
 
 ### `defer` / `async` on `<script>` tags
 
-`defer` for ordered execution after DOMContentLoaded; `async` for fire-and-forget.
+`defer` for ordered execution after the document is parsed (before `DOMContentLoaded`); `async` for independent, unordered execution as soon as downloaded.
 
 ## 7. JavaScript Performance (LOW-MEDIUM)
 
@@ -515,7 +515,7 @@ preconnect("https://api.example.com");
 
 ### `useEffectEvent` deps
 
-Values from `useEffectEvent` are stable — do NOT add them to effect deps.
+Functions returned by `useEffectEvent` are deliberately not stable (new identity every render) — never list them in effect deps, and call them only from inside Effects.
 
 ### Event handler refs
 
@@ -565,7 +565,7 @@ When the project ships React Compiler, demote `rerender-*` manual memoization ru
 ## Related
 
 - Skills: [react-patterns](../react-patterns/SKILL.md), [react-testing](../react-testing/SKILL.md), [frontend-patterns](../frontend-patterns/SKILL.md), [accessibility](../accessibility/SKILL.md), [nextjs-turbopack](../nextjs-turbopack/SKILL.md)
-- Agents (dev-toolkit): `react-reviewer` enforces these rules in code review; `build-error-resolver` handles related build failures
+- Agents: (if the dev-toolkit plugin is installed) `dev-toolkit:react-reviewer` enforces these rules in code review; `dev-toolkit:build-error-resolver` handles related build failures
 
 ## Attribution
 

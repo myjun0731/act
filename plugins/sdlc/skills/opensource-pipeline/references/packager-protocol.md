@@ -145,7 +145,7 @@ echo "  3. Open: http://localhost:{port}"
 echo "  4. Using Claude Code? CLAUDE.md has all the context."
 ```
 
-After writing, make it executable: `chmod +x setup.sh`
+After writing, make it executable (`chmod +x setup.sh`). The orchestrator also records the mode in git with `git update-index --chmod=+x setup.sh` when it folds the files into the commit, because `chmod` alone does not reach the index when `core.filemode=false` (the Git for Windows default).
 
 **setup.sh Rules:**
 - Must work on fresh clone with zero manual steps beyond `.env` editing

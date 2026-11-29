@@ -26,11 +26,11 @@ This skill ensures cloud infrastructure, CI/CD pipelines, and deployment configu
 ```yaml
 # PASS: CORRECT: Minimal permissions
 iam_role:
-  permissions:
-    - s3:GetObject  # Only read access
-    - s3:ListBucket
-  resources:
-    - arn:aws:s3:::my-bucket/*  # Specific bucket only
+  statements:
+    - actions: [s3:GetObject]               # Only read access
+      resources: [arn:aws:s3:::my-bucket/*] # objects in one bucket
+    - actions: [s3:ListBucket]              # bucket-level action: needs the bucket ARN
+      resources: [arn:aws:s3:::my-bucket]   # the bucket itself
 
 # FAIL: WRONG: Overly broad permissions
 iam_role:
@@ -197,6 +197,9 @@ jobs:
     steps:
       # Pin third-party actions to a full commit SHA, not a tag or branch
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+        with:
+          fetch-depth: 0          # TruffleHog diffs against github.event.before / the PR base
+          persist-credentials: false
 
       # Scan for secrets
       - name: Secret scanning

@@ -17,8 +17,11 @@ Angular Router emits events through the `Router.events` observable, allowing you
 Inject the `Router` and filter the `events` observable.
 
 ```ts
+import {Injectable, inject} from '@angular/core';
 import {Router, NavigationStart, NavigationEnd} from '@angular/router';
+import {filter} from 'rxjs';
 
+@Injectable({providedIn: 'root'})
 export class MyService {
   private router = inject(Router);
 

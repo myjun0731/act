@@ -43,11 +43,11 @@ Install cleanup before changing the route: on success, error, timeout, interrupt
 Example checks, with values supplied by the project:
 
 ```sh
-curl --silent --show-error --output /dev/null --write-out '%{http_code}\n' "$LOCAL_API_HEALTH_URL"
-curl --silent --show-error --output /dev/null --write-out '%{http_code}\n' "$PUBLIC_GATEWAY_PROBE_URL"
+curl --silent --show-error --connect-timeout 5 --max-time 15 --output /dev/null --write-out '%{http_code}\n' "$LOCAL_API_HEALTH_URL"
+curl --silent --show-error --connect-timeout 5 --max-time 15 --output /dev/null --write-out '%{http_code}\n' "$PUBLIC_GATEWAY_PROBE_URL"
 ```
 
-The first command should return the project's healthy status. The second should return the documented anonymous authentication status **and** appear in the local API log. Do not put a credential in either URL.
+The first command should return the project's healthy status. The second should return the documented anonymous authentication status **and** appear in the local API log. A timeout (`000`) counts as a connection error. Do not put a credential in either URL.
 
 ## Connected Tool Follow-up
 
@@ -79,4 +79,4 @@ Keep account details, credential values, personal paths, public tunnel URLs, and
 ## Related Skills
 
 - `agent-introspection-debugging` when an agent run fails repeatedly.
-- `verification-before-completion` (dev-toolkit) after changing runtime code.
+- (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` after changing runtime code.

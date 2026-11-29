@@ -18,7 +18,7 @@ Measures whether coding agents actually follow skills, rules, or agent definitio
 ## Supported Targets
 
 - **Skills** (`skills/*/SKILL.md`): Workflow skills like search-first, `test-driven-development`
-- **Rules** (`rules/common/*.md`): Mandatory rules like testing.md, security.md, git-workflow.md
+- **Rules** (`rules/**/*.md`): Mandatory rules, for example testing.md, security.md, git-workflow.md
 - **Agent definitions** (`agents/*.md`): Whether an agent gets invoked when expected (internal workflow verification not yet supported)
 
 ## When to Activate
@@ -40,28 +40,42 @@ Measures whether coding agents actually follow skills, rules, or agent definitio
 > an isolation boundary: `python`/`node` can still run arbitrary code. Requires
 > `uv` (or Python 3.11+ with `pyyaml`) and the `claude` CLI.
 
-Run from the bundled skill directory, and pass `--output` so the report is not
-written inside the installed plugin:
+Run from the bundled skill directory, and pass `--output` on every full run so
+the report is not written inside the installed plugin (without it, reports go to
+the skill's `results/` directory, which a plugin update replaces). Relative paths
+are resolved from the skill directory after the `cd`, so capture absolute paths
+first. `uv run` creates `.venv/` and `uv.lock` in the skill directory.
 
 ```bash
-OUT="$PWD/skill-comply-report.md"   # absolute path in your project
+# Absolute paths: the cd below changes what relative paths mean
+OUT="$PWD/skill-comply-report.md"
+TARGET="$PWD/path/to/SKILL.md"        # your skill, rule or agent file
+FIXTURES="$PWD/my-fixtures"           # optional sandbox fixtures
 cd "${CLAUDE_PLUGIN_ROOT}/skills/skill-comply"
 
 # Full run
-uv run python -m scripts.run --output "$OUT" ~/.claude/rules/common/testing.md
+uv run python -m scripts.run --output "$OUT" "$TARGET"
 
 # Dry run (spec + scenarios only, no scenario execution; still at least two small `claude -p` calls with --gen-model, more on retries)
-uv run python -m scripts.run --dry-run path/to/skills/search-first/SKILL.md
+uv run python -m scripts.run --dry-run "$TARGET"
 
 # Custom models
-uv run python -m scripts.run --gen-model haiku --model sonnet <path>
+uv run python -m scripts.run --output "$OUT" --gen-model haiku --model sonnet "$TARGET"
 
 # Long multi-step workflows: raise the per-scenario turn cap and timeout
-uv run python -m scripts.run --max-turns 120 --timeout 2400 <path>
+uv run python -m scripts.run --output "$OUT" --max-turns 120 --timeout 2400 "$TARGET"
 
 # Copy a directory (plans, config, sources) into every scenario sandbox
-uv run python -m scripts.run --fixtures ./fixtures <path>
+uv run python -m scripts.run --output "$OUT" --fixtures "$FIXTURES" "$TARGET"
 ```
+
+A rule installed by this marketplace can be a target too, for example
+`TARGET=~/.claude/rules/dev-toolkit/common/security.md`.
+
+If a scenario cannot be run or classified (agent failure, classifier timeout or
+unparseable output), it is recorded as not graded, the remaining scenarios still
+run, the report is still written with an "Incomplete execution" note, and the
+command exits with status 1.
 
 | Flag | Default | Meaning |
 |---|---|---|

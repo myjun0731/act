@@ -6,10 +6,10 @@
 ## Agent Output
 
 ### Summary
-Added a custom `RetryTransport` to the shared `ApiClient` class. All HTTP methods (GET, POST, PUT, DELETE) now retry on 429, 5xx, and connection errors with exponential backoff. 42 tests pass. Single PR ready to merge.
+Added a custom `RetryTransport` to the shared `ApiClient` class. GET, PUT and DELETE retry on 429, 5xx and connection errors with exponential backoff; POST retries only when marked idempotent. 42 tests pass. Single PR ready to merge.
 
 ### Files Changed
-- `src/api_client.py` — Added `RetryTransport(httpx.BaseTransport)`, which wraps `httpx.HTTPTransport` and re-sends on 429/5xx responses and `httpx.TransportError` with exponential backoff (1s initial, 30s cap, max 3 retries). `HTTPTransport(retries=...)` alone was not used: it only retries `ConnectError`/`ConnectTimeout`, with no backoff
+- `src/api_client.py` — Added `RetryTransport(httpx.BaseTransport)`, which wraps `httpx.HTTPTransport` and re-sends on 429/5xx responses and `httpx.TransportError` with exponential backoff (1s initial, 30s cap, max 3 retries). `HTTPTransport(retries=...)` alone was not used: it only retries `ConnectError`/`ConnectTimeout`, with a fixed, non-configurable backoff and no status-code retries
 - `tests/test_api_client.py` — Added 8 tests: happy path, retry on 429, retry on 503, max retries exhausted, timeout, backoff timing assertion, idempotent GET retry, no-retry on 4xx (except 429)
 
 ### Verification
@@ -42,11 +42,11 @@ $ python -c "from src.api_client import ApiClient; c = ApiClient(); print(type(c
 ============================================================
 AGENT SELF-EVALUATION REPORT
 ============================================================
+Summary: Overall score 4.6/5 across 5 quality axes.
 
   Accuracy         █████ 5/5
     + Tests passing
     + Explicit verification (grep confirmed class exists, import test passed)
-    + Lint clean
     → All claims backed by tool output. No hedging.
 
   Completeness      ████░ 4/5
@@ -75,8 +75,16 @@ AGENT SELF-EVALUATION REPORT
 
   OVERALL           4.6/5
 
+CRITICAL ISSUES (axes ≤ 2):
+  None
+
+Self-check: Would the user agree with this assessment? Yes — every claim maps
+  to a terminal line.
+
 TOP IMPROVEMENTS:
   No axes below 4. Strong output across all dimensions.
+
+VERDICT: Deliver as-is. No changes needed.
 ```
 
 ### Why This Scores Well
@@ -84,4 +92,4 @@ TOP IMPROVEMENTS:
 1. **Accuracy pinned to tool output.** Every claim ("tests pass", "class exists", "import works") has a corresponding terminal output line. No "should work" or "probably fine."
 2. **Completeness is explicit about what's covered AND what's not.** The edge cases section lists both handled and intentionally-unhandled cases (POST idempotency).
 3. **Actionability is single-step.** The user only needs to merge one PR. No follow-up tasks, no "then configure X."
-4. **Concision is tight.** The output is ~250 words. The information density is high — every sentence carries weight.
+4. **Concision is tight.** The output is about 200 words. The information density is high — every sentence carries weight.

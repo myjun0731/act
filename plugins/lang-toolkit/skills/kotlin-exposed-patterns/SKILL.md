@@ -539,11 +539,17 @@ class ExposedUserRepository(
 
     override suspend fun create(request: CreateUserRequest): User =
         suspendTransaction(db = database) {
-            UsersTable.insert {
+            val id = UsersTable.insertAndGetId {
                 it[name] = request.name
                 it[email] = request.email
                 it[role] = request.role
-            }.resultedValues!!.first().toUser()
+            }
+            // Read the row back: insert's resultedValues does not always hold DB-generated defaults
+            // (createdAt, updatedAt). On H2 it lacks them, so toUser() on it would throw.
+            UsersTable.selectAll()
+                .where { UsersTable.id eq id }
+                .single()
+                .toUser()
         }
 
     override suspend fun update(id: UUID, request: UpdateUserRequest): User? =

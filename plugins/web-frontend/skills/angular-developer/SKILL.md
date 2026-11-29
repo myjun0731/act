@@ -150,6 +150,6 @@ When working with Angular tooling, consult the following references:
 
 ## Related Skills
 
-- `test-driven-development` (dev-toolkit) — test-driven development workflow applicable to Angular components and services
-- `security-review` — security checklist for web applications including Angular-specific concerns
+- (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development` — test-driven development workflow applicable to Angular components and services
+- (if the security plugin is installed) `security:security-review` — security checklist for web applications including Angular-specific concerns
 - `frontend-patterns` — general frontend patterns for context on React/Next.js approaches

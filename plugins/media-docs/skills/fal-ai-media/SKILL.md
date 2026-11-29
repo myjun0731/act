@@ -1,6 +1,6 @@
 ---
 name: fal-ai-media
-description: Unified media generation via fal.ai MCP — image, video, and audio. Covers text-to-image (Nano Banana), text/image-to-video (Seedance, Kling, Veo 3), text-to-speech (CSM-1B), and video-to-audio (ThinkSound). Use when the user wants to generate images, videos, or audio with AI.
+description: Unified media generation via fal.ai MCP — image, video, and audio. Covers text-to-image (Nano Banana), text/image-to-video (Seedance, Kling, Veo 3), text-to-speech (Chatterbox), and video-to-audio (MMAudio). Use when the user wants to generate images, videos, or audio with AI.
 metadata:
   origin: ECC
 ---
@@ -189,25 +189,26 @@ generate(
 
 ## Audio Generation
 
-### CSM-1B (Conversational Speech)
-Text-to-speech with natural, conversational quality.
+### Chatterbox (Text-to-Speech)
+Text-to-speech (up to 5000 characters). `audio_url` optionally points to a reference clip whose style and
+tone the model tries to match. Check the current schema with `find(endpoint_ids: ["fal-ai/chatterbox/text-to-speech"], expand: ["openapi-3.0"])` before calling.
 
 ```
 generate(
-  app_id: "fal-ai/csm-1b",
+  app_id: "fal-ai/chatterbox/text-to-speech",
   input_data: {
-    "text": "Hello, welcome to the demo. Let me show you how this works.",
-    "speaker_id": 0
+    "text": "Hello, welcome to the demo. Let me show you how this works."
   }
 )
 ```
 
-### ThinkSound (Video-to-Audio)
-Generate matching audio from video content.
+### MMAudio V2 (Video-to-Audio)
+Generate matching audio for a video. Both `video_url` and `prompt` are required; the result is the input
+video with the generated soundtrack (`video` output), not a separate audio file.
 
 ```
 generate(
-  app_id: "fal-ai/thinksound",
+  app_id: "fal-ai/mmaudio-v2",
   input_data: {
     "video_url": "<video_url>",
     "prompt": "ambient forest sounds with birds chirping"
@@ -234,6 +235,7 @@ resp = requests.post(
         "voice_settings": {"stability": 0.5, "similarity_boost": 0.75}
     }
 )
+resp.raise_for_status()  # otherwise an error body is saved as output.mp3
 with open("output.mp3", "wb") as f:
     f.write(resp.content)
 ```

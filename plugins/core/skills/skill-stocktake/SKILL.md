@@ -7,7 +7,7 @@ metadata:
 
 # skill-stocktake
 
-> 이 사본에서는 스크립트 경로를 `<skill-base-dir>/scripts/`로 적었다. `<skill-base-dir>`은 이 스킬이 로드될 때 안내되는 base directory다. Windows에서는 Git Bash와 Node가 필요하다. 결과 캐시는 플러그인 업데이트 때 지워지지 않도록 `~/.claude/managed/skill-stocktake/`에 둔다(없으면 먼저 만든다).
+> In this copy, script paths are written as `<skill-base-dir>/scripts/`. `<skill-base-dir>` is the base directory announced when this skill is loaded. On Windows, Git Bash and Node are required. The results cache lives in `~/.claude/managed/skill-stocktake/` so that plugin updates do not wipe it (create it first if it does not exist).
 
 Slash command (`/core:skill-stocktake`) that audits all Claude skills using a quality checklist + AI holistic judgment. Supports two modes: Quick Scan for recently changed skills, and Full Stocktake for a complete review.
 
@@ -186,7 +186,7 @@ Evaluation is **holistic AI judgment** — not a numeric rubric. Guiding dimensi
 - Do NOT write "unchanged" alone — always restate the core evidence
 - For **Retire**: state (1) what specific defect was found, (2) what covers the same need instead
   - Bad: `"Superseded"`
-  - Good: `"disable-model-invocation: true already set; superseded by `memory-curator` which covers all the same patterns plus confidence scoring. No unique content remains."`
+  - Good: ``"disable-model-invocation: true already set; superseded by `memory-curator` which covers all the same patterns plus confidence scoring. No unique content remains."``
 - For **Merge**: name the target and describe what content to integrate
   - Bad: `"Overlaps with X"`
   - Good: `"42-line thin content; Step 4 of chatlog-to-article already covers the same workflow. Integrate the 'article angle' tip as a note in that skill."`

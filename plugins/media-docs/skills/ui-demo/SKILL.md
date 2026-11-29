@@ -404,6 +404,7 @@ const REHEARSAL = process.argv.includes('--rehearse');
     await showSubtitle(page, '');
   } catch (err) {
     console.error('DEMO ERROR:', err.message);
+    process.exitCode = 1;
   } finally {
     await context.close();
     const video = page.video();
@@ -417,6 +418,7 @@ const REHEARSAL = process.argv.includes('--rehearse');
         console.error('ERROR: Failed to copy video:', e.message);
         console.error('  Source:', src);
         console.error('  Destination:', dest);
+        process.exitCode = 1;
       }
     }
     await browser.close();

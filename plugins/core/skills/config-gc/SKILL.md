@@ -56,17 +56,20 @@ Orphaned hook scripts (channel 3) — scripts on disk that no hook config refere
 ```bash
 for f in ~/.claude/hooks/*; do
   name=$(basename "$f")
-  grep -rq "$name" ~/.claude/settings.json ~/.claude/settings.local.json 2>/dev/null \
+  grep -rq "$name" ~/.claude/settings.json 2>/dev/null \
     || echo "ORPHAN: $f"
 done
 ```
 
-Redundant permission entries (channel 4) — duplicates, and specific grants shadowed by a wildcard:
+Add each project's `.claude/settings.json` / `.claude/settings.local.json` to the `grep` when a project may run these scripts.
+
+Redundant permission entries (channel 4) — duplicates, and specific grants shadowed by a wildcard. User-scope grants live in `~/.claude/settings.json`; "don't ask again" approvals pile up per project in `<project>/.claude/settings.local.json`. Run the check once per file:
 
 ```bash
-jq -r '.permissions.allow[]' ~/.claude/settings.local.json | sort | uniq -d
-if jq -e '.permissions.allow | index("Bash") or index("Bash(*)")' ~/.claude/settings.local.json >/dev/null; then
-  jq -r '.permissions.allow[]' ~/.claude/settings.local.json \
+F=~/.claude/settings.json   # or <project>/.claude/settings.local.json, one per project the user names
+jq -r '.permissions.allow[]' "$F" | sort | uniq -d
+if jq -e '.permissions.allow | index("Bash") or index("Bash(*)")' "$F" >/dev/null; then
+  jq -r '.permissions.allow[]' "$F" \
     | grep '^Bash(' | grep -vF 'Bash(*)'
 fi
 ```
@@ -84,16 +87,16 @@ Soft-delete with undo path (capture the date once so the log can't disagree with
 gc_date=$(date +%Y-%m-%d)
 mkdir -p ~/.claude/_gc_trash/$gc_date
 mv ~/.claude/skills/dead-skill ~/.claude/_gc_trash/$gc_date/
-echo "$(date -Iseconds) moved skills/dead-skill -> _gc_trash/$gc_date/ (undo: mv back)" >> ~/.claude/gc_log.md
+echo "$(date +%Y-%m-%dT%H:%M:%S) moved skills/dead-skill -> _gc_trash/$gc_date/ (undo: mv back)" >> ~/.claude/gc_log.md
 ```
 
 Removing a confirmed-redundant permission entry (JSON has no comments — back up, log, then edit):
 
 ```bash
-cp ~/.claude/settings.local.json ~/.claude/settings.local.json.bak
-echo "$(date -Iseconds) removed permission entry: Bash(git push) (undo: restore from .bak or re-add)" >> ~/.claude/gc_log.md
-jq '.permissions.allow -= ["Bash(git push)"]' ~/.claude/settings.local.json.bak \
-  > ~/.claude/settings.local.json
+F=~/.claude/settings.json   # or <project>/.claude/settings.local.json
+cp "$F" "$F.bak"
+echo "$(date +%Y-%m-%dT%H:%M:%S) removed permission entry: Bash(git push) from $F (undo: restore from $F.bak or re-add)" >> ~/.claude/gc_log.md
+jq '.permissions.allow -= ["Bash(git push)"]' "$F.bak" > "$F"
 ```
 
 ## Anti-Patterns
@@ -115,4 +118,4 @@ jq '.permissions.allow -= ["Bash(git push)"]' ~/.claude/settings.local.json.bak 
 
 - `skill-stocktake` — audits skill *quality*; config-gc audits skill *existence*. Run stocktake on what survives GC.
 - `skill-scout` — the additive counterpart: finds what to install. config-gc is the subtractive half of the same lifecycle.
-- `security-review` — pairs well with the permissions channel.
+- `security:security-review` (if the security plugin is installed) — pairs well with the permissions channel.

@@ -96,7 +96,7 @@ nodejs.pkg-path = "nodejs"
 nodejs.version = "^20.0"          # Semver range: latest 20.x
 
 postgres.pkg-path = "postgresql"
-postgres.version = "16.2"         # Exact version
+postgres.version = "16.2"         # Latest 16.2.x (unspecified fields are wildcards; give MAJOR.MINOR.PATCH to pin)
 ```
 
 ### Platform-Specific Packages
@@ -122,7 +122,7 @@ When two packages install the same binary, use `priority` (lower number wins):
 
 ```toml
 [install]
-gcc.pkg-path = "gcc12"
+gcc.pkg-path = "gcc14"
 gcc.priority = 3
 
 clang.pkg-path = "clang_18"
@@ -292,7 +292,7 @@ PROJECT_DIR = "$FLOX_ENV_PROJECT"
 ### Using exit in Hooks
 
 ```toml
-# BAD — kills the shell
+# BAD — the hook is sourced into Flox's activation script, so exit aborts the whole activation
 [hook]
 on-activate = """
   if [ ! -f config.json ]; then

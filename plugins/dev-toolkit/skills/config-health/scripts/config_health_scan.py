@@ -113,16 +113,22 @@ def _is_program_flag(word, interpreter):
     The letter is interpreter-specific, and getting it wrong is a false
     warning: `sh -e script.sh` is errexit, not a program body, so treating `-e`
     as one hides the script the shell will run.
+
+    node takes a program body after `-e`/`--eval` and after `-p`/`--print`
+    (evaluate and print), including bundled forms such as `-pe`.
     """
     name = interpreter.replace('\\', '/').rsplit('/', 1)[-1].lower()
     shell = name in SHELL_INTERPRETERS
     python = name in ('python', 'python3', 'pythonw', 'py')
-    if word in PROGRAM_FLAG_LONG:
-        return (shell and word == '--command') or (not shell and not python and word == '--eval')
+    node = not shell and not python
+    if word in PROGRAM_FLAG_LONG or word == '--print':
+        return (shell and word == '--command') \
+            or (node and word in ('--eval', '--print'))
     if word.startswith('--') or not word.startswith('-') or len(word) < 2:
         return False
-    wanted = 'c' if shell or python else 'e'
-    return wanted in word[1:]
+    if node:
+        return 'e' in word[1:] or 'p' in word[1:]
+    return 'c' in word[1:]
 
 
 def _is_separator(word):

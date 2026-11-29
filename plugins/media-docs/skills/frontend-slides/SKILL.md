@@ -62,7 +62,7 @@ If the user already knows the desired preset, skip previews and use it directly.
 
 Otherwise:
 1. Ask what feeling the deck should create: impressed, energized, focused, inspired.
-2. Generate **3 single-slide preview files** in `.ecc-design/slide-previews/`.
+2. Generate **3 single-slide preview files** in a temporary folder such as `.slide-previews/` (delete it at handoff).
 3. Each preview must be self-contained, show typography/color/motion clearly, and stay under roughly 100 lines of slide content.
 4. Ask the user which preview to keep or what elements to mix.
 
@@ -83,6 +83,11 @@ Required structure:
 - a presentation controller class for keyboard, wheel, and touch navigation
 - Intersection Observer for reveal animations
 - reduced-motion support
+
+Follow `html-template.md` for the page skeleton, the `SlidePresentation` controller, the opt-in
+inline-editing implementation (including `exportFile()`) and the image pipeline. Paste
+`viewport-base.css` where the template marks it, and use `animation-patterns.md` for entrance and
+background effects.
 
 ### 5. Enforce Viewport Fit
 
@@ -118,7 +123,7 @@ At handoff:
 Use the correct opener for the current OS:
 - macOS: `open file.html`
 - Linux: `xdg-open file.html`
-- Windows: `start "" file.html`
+- Windows: `start "" file.html` (cmd or Git Bash) or `Start-Process file.html` (PowerShell)
 
 ## PPT / PPTX Conversion
 
@@ -135,7 +140,8 @@ Keep conversion cross-platform. Do not rely on macOS-only tools when Python can 
 - `scripts/extract-pptx.py <input.pptx> [output_dir]` — extracts each slide's title, text, images and notes
   to JSON with `python-pptx`. It stops at import if `python-pptx` is missing, so check or ask first.
 - `scripts/export-pdf.sh <deck.html> [output.pdf] [--compact]` — renders the deck to PDF with headless
-  Chromium. Each run installs Playwright into a temp folder and, the first time, downloads Chromium,
+  Chromium. Each run installs Playwright into a temp folder (the version is pinned in the script;
+  override it with `PLAYWRIGHT_VERSION`) and, the first time, downloads Chromium,
   its headless shell and ffmpeg into the Playwright cache — about 750 MB on Windows (measured). Tell the
   user about the download and get their OK before the first run. Set `PLAYWRIGHT_BROWSERS_PATH` to keep
   the browsers out of the shared cache.
@@ -189,9 +195,9 @@ Use these maxima unless the user explicitly asks for denser slides and readabili
 
 ## Related Skills
 
-- `frontend-patterns` (web-frontend plugin) for component and interaction patterns around the deck
-- `liquid-glass-design` (mobile plugin) when a presentation intentionally borrows Apple glass aesthetics
-- `e2e-testing` (dev-toolkit) if you need automated browser verification for the final deck
+- (if the web-frontend plugin is installed) `web-frontend:frontend-patterns` for component and interaction patterns around the deck
+- (if the mobile plugin is installed) `mobile:liquid-glass-design` when a presentation intentionally borrows Apple glass aesthetics
+- (if the dev-toolkit plugin is installed) `dev-toolkit:e2e-testing` if you need automated browser verification for the final deck
 
 ## Deliverable Checklist
 

@@ -165,7 +165,7 @@ DNS-over-HTTPS encrypts your DNS queries so your ISP cannot see what sites you r
 > (below) for new installs.
 
 ```bash
-# Install dnscrypt-proxy (packaged on Debian 13 / Ubuntu 25+; otherwise see its wiki)
+# Install dnscrypt-proxy (packaged on Debian 11/13+ and Ubuntu 22.04+; not in Debian 12 / Raspberry Pi OS Bookworm — use the upstream release there)
 sudo apt update
 sudo apt install dnscrypt-proxy
 
@@ -203,13 +203,13 @@ Make your services reachable by name (e.g. `nas.home.lan`, `grafana.home.lan`).
 # Pi-hole admin → Local DNS → DNS Records
 
   Domain              IP
-  nas.home.lan        192.168.30.10
-  pi.home.lan         192.168.30.2
-  grafana.home.lan    192.168.30.3
-  proxmox.home.lan    192.168.30.4
+  nas.home.lan        192.168.3.10
+  pi.home.lan         192.168.3.2
+  grafana.home.lan    192.168.3.3
+  proxmox.home.lan    192.168.3.4
 
 # From any device on your network:
-  ping nas.home.lan        → 192.168.30.10
+  ping nas.home.lan        → 192.168.3.10
   http://grafana.home.lan  → your Grafana dashboard
 
 # For subdomains, add a CNAME:
@@ -255,9 +255,9 @@ pihole -g
 # Two DHCP servers on the same network hand out conflicting IPs
 # GOOD: Disable router DHCP, then enable Pi-hole DHCP
 
-# BAD: Never updating gravity (blocklists)
+# BAD: Deleting or disabling Pi-hole's weekly gravity cron (/etc/cron.d/pihole; built into the Docker image)
 # New ad and malware domains accumulate — stale lists miss them
-# GOOD: Schedule weekly gravity update: pihole -g (or enable in Settings → API)
+# GOOD: Keep the default weekly 'pihole updateGravity' job and run 'pihole -g' after changing lists
 ```
 
 ## Best Practices

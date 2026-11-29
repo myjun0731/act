@@ -13,10 +13,11 @@ Modes:
               property of the settings files, not of the tool being run, so
               gating it on the tool class would trade a property we can prove
               (every call is verified) for one we cannot (a mutation is
-              imminent). Measured on this repository's own 23 hook commands,
-              the audit is 3.8 ms against a ~55 ms process, so there is
-              nothing there to gate. The hook payload is drained and
-              discarded, never parsed, never printed.
+              imminent). Measured on the upstream ECC repository's 23 hook
+              commands (where this monitor was measured), the audit is 3.8 ms
+              against a ~55 ms process, so there is nothing there to gate.
+              The hook payload is drained and discarded, never parsed, never
+              printed. Findings go to stdout as one JSON `systemMessage`.
   --check     Manual:       tri-color health overview on stdout, plus the
               coverage counts for what was left unjudged.
 
@@ -42,7 +43,9 @@ Contract (from the config-health skill):
 
 Env inputs (what the findings depend on, and nothing else):
   - the working directory — the fallback project dir when CLAUDE_PROJECT_DIR is
-    unset, and the fallback user home when CONFIG_HEALTH_USER_HOME is unset
+    unset
+  - the real home directory (os.path.expanduser('~')) — the fallback user home
+    when CONFIG_HEALTH_USER_HOME is unset
   - CONFIG_HEALTH_USER_HOME  — user home; also what `~` and $HOME resolve to
   - CLAUDE_CONFIG_DIR        — Claude data root; default <user_home>/.claude
   - CLAUDE_PROJECT_DIR       — project dir
@@ -59,7 +62,9 @@ Hook command placeholders:
     A bare relative path is judged under every root instead, because a hook
     command does not say which directory it runs from.
 
-Install: cp to ~/.claude/scripts/config-health.py
+Install: copy config-health.py and its helper modules config_health_constants.py,
+  config_health_paths.py and config_health_scan.py into the same directory
+  (e.g. ~/.claude/scripts/); the entry point alone audits nothing.
 Wire (in your settings.json hooks — merge, don't replace):
   SessionStart:  python3 ~/.claude/scripts/config-health.py --startup
   PreToolUse:    optional, opt-in only: python3 .../config-health.py --pretool
@@ -108,6 +113,7 @@ try:
         _normalize,
         audit_roots,
         claude_data_dir,
+        is_within,
         placeholder_env,
         read_json,
         read_text,
@@ -117,6 +123,12 @@ try:
     from config_health_scan import scan_command
 except Exception:
     if __name__ == '__main__':
+        # Silent at startup and per tool call (non-blocking contract), but a
+        # manual --check must not look like a clean run when nothing ran.
+        if '--check' in sys.argv[1:]:
+            print('config-health: [warn] helper modules missing next to '
+                  'config-health.py (or failed to import) — nothing was '
+                  'audited')
         sys.exit(0)
     raise
 
@@ -180,8 +192,10 @@ def _audit_hook_tokens(event, tokens, context, seen, stats):
         if status == AUDIT_SKIP:
             stats = _updated_counts(stats, skipped=1)
             continue
+        # paths[0] is the script file that was found, so the question is
+        # whether it lives under the project, not whether it is the project.
         if status == AUDIT_OK and relative \
-                and _normalize(paths[0]) != context['project_norm']:
+                and not is_within(paths[0], [context['project_norm']]):
             stats = _updated_counts(stats, other_root=1)
         if status == AUDIT_MISSING:
             findings = findings + [
@@ -235,20 +249,48 @@ def audit_rule_references(project_dir):
     Rule paths may be nested: rule sets are often installed under namespaced
     subdirectories such as `rules/<namespace>/common/security.md`, and a pattern that
     stopped at one path segment silently skipped every one of those.
+
+    Only project-relative references are judged. A match that continues a
+    longer path (`~/.claude/rules/...`, an absolute path, a URL such as
+    `.../blob/main/rules/x.md`) is not a file under this project, so it is
+    left alone rather than reported. Claude Code resolves an import relative
+    to the file that contains it, so a reference is missing only when it
+    exists neither next to the importing CLAUDE.md nor under the project root.
     """
     findings = []
     for base in ('CLAUDE.md', os.path.join('.claude', 'CLAUDE.md')):
-        content = read_text(os.path.join(project_dir, base))
+        base_path = os.path.join(project_dir, base)
+        content = read_text(base_path)
         if content is None:
             continue
-        for ref in re.finditer(
-                r'(?:\.claude/)?rules/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md',
-                content):
-            rel = ref.group(0)
-            fp = os.path.join(project_dir, rel)
-            if not os.path.exists(fp):
+        for ref in re.finditer(RULE_REF_RE, content):
+            rel = ref.group(1)
+            candidates = (os.path.join(os.path.dirname(base_path), rel),
+                          os.path.join(project_dir, rel))
+            if not any(os.path.exists(fp) for fp in candidates):
                 findings.append(f'CLAUDE.md references missing rule file: {rel}')
     return findings
+
+
+# A rule path that starts a path of its own: not preceded by a word
+# character, `/`, `.`, `~`, `:` or `-`, any of which would make it the tail
+# of a longer (user-level, absolute or URL) path. An optional leading `./`
+# (`@./rules/x.md`, `./.claude/rules/x.md`) is accepted and left out of
+# group 1, which holds the project-relative path. The path must end at `.md`
+# (not `.mdx`, `.md-old` or `.md.bak`); a sentence-ending `.` is fine.
+RULE_REF_RE = re.compile(
+    r'(?<![\w/.~:-])(?:\./)?'
+    r'((?:\.claude/)?rules/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md)(?![\w-]|\.\w)')
+
+
+def _is_num(value):
+    """Whether `value` is a usable rule-health counter (a real number)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _num(value):
+    """A rule-health counter as a number; anything else counts as 0."""
+    return value if _is_num(value) else 0
 
 
 def audit_guard_staleness(claude_dir):
@@ -269,9 +311,13 @@ def audit_guard_staleness(claude_dir):
         if not line:
             continue
         try:
-            records.append(json.loads(line))
+            rec = json.loads(line)
         except (ValueError, TypeError):
             continue
+        # A valid-JSON line that is not an object is as unusable as a broken
+        # one; keeping it would raise below and silence every other finding.
+        if isinstance(rec, dict):
+            records.append(rec)
     if not records:
         return []
 
@@ -286,7 +332,8 @@ def audit_guard_staleness(claude_dir):
     findings = []
     for rule in sorted(rule_keys):
         complex_sessions = [
-            rec for rec in recent if rec.get('tool_calls', 0) >= MIN_TOOL_CALLS_FOR_CHECK
+            rec for rec in recent
+            if _num(rec.get('tool_calls')) >= MIN_TOOL_CALLS_FOR_CHECK
         ]
         if not complex_sessions:
             continue
@@ -295,7 +342,11 @@ def audit_guard_staleness(claude_dir):
         # filter leaves out of the judgment. Reporting "not fired in the last
         # five sessions" while a counter in one of those five is positive
         # sends the user to investigate a rule that worked.
-        if any(rec.get(rule, 0) > 0 for rec in recent):
+        if any(_num(rec.get(rule)) > 0 for rec in recent):
+            continue
+        # A counter that is not a number cannot be judged; calling the rule
+        # dead on it would be a guess, so it is left alone.
+        if any(rule in rec and not _is_num(rec[rule]) for rec in recent):
             continue
         findings.append(
             f'rule "{rule}" has not fired in the last '
@@ -438,10 +489,15 @@ def pretool_mode():
     user_home, project_dir = resolve_dirs()
     findings, _ = run_hook_wiring_audit(user_home, project_dir)
 
-    # PreToolUse keeps stdout clean — warnings go to stderr so a non-empty
-    # stdout can never be misread as a block/allow decision.
-    for finding in findings:
-        print(WARN_PREFIX + finding, file=sys.stderr)
+    # Claude Code never shows stderr from a PreToolUse hook that exits 0, so
+    # warnings go to stdout as one JSON object whose only field is
+    # `systemMessage` (a warning shown to the user). It carries no permission
+    # decision, so the tool call proceeds as if this hook were not there.
+    # No findings, no output.
+    if findings:
+        print(json.dumps({
+            'systemMessage': '\n'.join(WARN_PREFIX + f for f in findings),
+        }))
     sys.exit(0)
 
 

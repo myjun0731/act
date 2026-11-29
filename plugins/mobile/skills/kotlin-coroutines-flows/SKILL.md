@@ -216,6 +216,10 @@ viewModelScope.launch {
 ### Testing StateFlow with Turbine
 
 ```kotlin
+// viewModelScope needs a Main dispatcher in JVM tests; runTest then shares its scheduler
+@Before fun setUp() { Dispatchers.setMain(StandardTestDispatcher()) }
+@After fun tearDown() { Dispatchers.resetMain() }
+
 @Test
 fun `search updates item list`() = runTest {
     val fakeRepository = FakeItemRepository().apply { emit(testItems) }
@@ -225,6 +229,7 @@ fun `search updates item list`() = runTest {
         assertEquals(ItemListState(), awaitItem())  // initial
 
         viewModel.onSearch("query")
+        assertEquals("query", awaitItem().searchQuery)  // query is stored before loading starts
         val loading = awaitItem()
         assertTrue(loading.isLoading)
 
@@ -263,6 +268,11 @@ class FakeItemRepository : ItemRepository {
     override fun observeItems(): Flow<List<Item>> = _items
 
     fun emit(items: List<Item>) { _items.value = items }
+
+    override suspend fun saveItem(item: Item): Result<Unit> {
+        _items.value = _items.value.filterNot { it.id == item.id } + item
+        return Result.success(Unit)
+    }
 
     override suspend fun getItemsByCategory(category: String): Result<List<Item>> {
         return Result.success(_items.value.filter { it.category == category })

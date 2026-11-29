@@ -11,7 +11,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-# 같은 폴더의 헬퍼 모듈을 실행 방식(python -I 등)과 무관하게 찾는다.
+# Find the helper modules in this folder however the script is run (python -I included).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from markdown_links import (
@@ -67,6 +67,22 @@ class Report:
     def fail(self, message: str) -> None:
         self.failures += 1
         print(f"  ✗ {message}")
+
+
+class QuietReport(Report):
+    """Collects nothing and prints nothing; used to pre-compute a file set."""
+
+    def section(self, title: str) -> None:
+        pass
+
+    def ok(self, message: str) -> None:
+        pass
+
+    def warn(self, message: str) -> None:
+        pass
+
+    def fail(self, message: str) -> None:
+        pass
 
 
 def diagnostic(value: object) -> str:
@@ -401,7 +417,9 @@ def previous_history_events(root: Path, roles: dict[str, str]) -> Counter[str] |
         return None
     previous_events: Counter[str] = Counter()
     for relative in (roles["history"], roles["history_archive"]):
-        command = run_git(root, ["show", f"HEAD:{relative}"])
+        # -- "HEAD:./x" is relative to cwd (= --root); "HEAD:x" would be read from the
+        #    repository top and miss every file when --root is a subdirectory --
+        command = run_git(root, ["show", f"HEAD:./{Path(relative).as_posix()}"])
         if command is None:
             return None
         if command.returncode == 0:
@@ -772,9 +790,29 @@ def main() -> int:
     report = Report()
     roles = load_roles(root, report)
     if args.module:
+        module_link_check = check_markdown_links
+        if args.scope == "full":
+            # -- [artifacts] link-checks these files again; report each broken link once --
+            covered = {
+                path for path in markdown_files(root, QuietReport())
+                if "templates" not in path.relative_to(root).parts
+            }
+
+            def module_link_check(
+                link_root: Path, files: list[Path], link_report: Report,
+                *, skip_templates: bool = True,
+            ) -> None:
+                remaining = [path for path in files if path not in covered]
+                if len(remaining) < len(files):
+                    link_report.ok("Links in module sources are checked under [artifacts]")
+                if remaining:
+                    check_markdown_links(
+                        link_root, remaining, link_report, skip_templates=skip_templates,
+                    )
+
         check_modules(
             root, roles, args.module, report,
-            resolved_within_root, read_utf8, check_markdown_links,
+            resolved_within_root, read_utf8, module_link_check,
         )
     if args.scope in ("spine", "full"):
         check_spine(root, roles, report, args.log_threshold)

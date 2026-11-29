@@ -11,7 +11,7 @@ Enable AI agents to make policy-gated payments with built-in spending controls. 
 
 ## When to Use
 
-Use when: your agent needs to pay for an API call, purchase a service, settle with another agent, enforce per-task spending limits, or manage a non-custodial wallet. Pairs naturally with cost-aware-llm-pipeline and security-review skills.
+Use when: your agent needs to pay for an API call, purchase a service, settle with another agent, enforce per-task spending limits, or manage a non-custodial wallet. Pairs naturally with `cost-aware-llm-pipeline` and (if the security plugin is installed) `security:security-review`.
 
 ## Decision Tree
 
@@ -27,7 +27,7 @@ Choose the integration path based on whether your agent is buying access to a pa
 | Go API charges agents | Use OKX Payments Go seller SDK docs for Gin, Echo, or `net/http` |
 | Rust API charges agents | Use OKX Payments Rust seller SDK docs for Axum |
 | Java API charges agents | Use OKX Payments Java seller SDK docs for Spring Boot 2/3, Java EE, or Jakarta |
-| Python API charges agents | Check the current OKX Payments repository before implementation; a Python seller guide may not be available |
+| Python API charges agents | Use OKX Payments Python seller SDK docs for FastAPI or Flask (fetch the current guide below) |
 
 ## Supported Networks
 
@@ -67,14 +67,16 @@ The payment layer exposes standard MCP tools that slot into any Claude Code or a
       "command": "npx",
       "args": ["-y", "agentpay-mcp@4.3.0"],
       "env": {
-        "AGENT_PRIVATE_KEY": "<secret-reference>",
-        "AGENT_WALLET_ADDRESS": "0x<deployed-wallet-address>",
+        "AGENT_PRIVATE_KEY": "${AGENT_PRIVATE_KEY}",
+        "AGENT_WALLET_ADDRESS": "${AGENT_WALLET_ADDRESS}",
         "CHAIN_ID": "84532"
       }
     }
   }
 }
 ```
+
+Values use `${VAR}` expansion, which Claude Code applies to `.mcp.json`: set `AGENT_PRIVATE_KEY` and `AGENT_WALLET_ADDRESS` (the deployed wallet's `0x` address) in the orchestrator's environment or secret store, never as literals in a committed `.mcp.json`. An unset variable is passed through as the literal `${VAR}` text with a warning in `claude mcp list`, so check that both are set before starting.
 
 ### Available Tools (agent-callable)
 
@@ -448,8 +450,9 @@ app.use(express.json());
 app.use(
   paymentMiddleware(
     {
+      // price is Money (string | number) in USD; the exact scheme's money parser also accepts a leading dollar sign.
       "POST /report": {
-        accepts: [{ scheme: "exact", price: "$0.01", network: "eip155:8453", payTo: process.env.PAY_TO! }],
+        accepts: [{ scheme: "exact", price: "0.01", network: "eip155:8453", payTo: process.env.PAY_TO! }],
       },
     },
     resourceServer,
@@ -587,7 +590,7 @@ main().catch((err) => {
 - **Pin your dependencies**: Always specify an exact version in your MCP config (e.g., `agentpay-mcp@4.3.0`). Verify package integrity before deploying to production.
 - **Audit trails**: Use `get_transaction_history` in post-task hooks to log what was spent and why.
 - **Fail closed**: If the payment tool is unreachable, block the paid action — don't fall back to unmetered access.
-- **Pair with security-review**: Payment tools are high-privilege. Apply the same scrutiny as shell access.
+- **Pair with a security review** (if the security plugin is installed, `security:security-review`): Payment tools are high-privilege. Apply the same scrutiny as shell access.
 - **Test with testnets first**: Use Base Sepolia for development; switch to Base mainnet for production. On Solana, develop against Solana devnet (`solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`) and the free x402.org facilitator before moving to a production facilitator on mainnet.
 - **On Solana, fund USDC not SOL**: The exact-SVM scheme makes the facilitator the transaction fee payer, so a SOL-less wallet still pays. Verify each challenge's `asset` against the expected USDC mint (mainnet `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`, devnet `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) before signing — a wrapped client that pays any asset is a hole in your budget.
 

@@ -18,8 +18,9 @@ Production patterns and non-obvious traps for Prisma ORM in TypeScript backends.
 > Notable API differences across versions:
 > - `relationJoins` (Preview; enable via `previewFeatures = ["relationJoins"]`) can load relations via JOIN rather than separate queries, but may cause row explosion on large 1:N relations or deep `include` — benchmark both approaches
 > - `omit` field modifier and `prisma.$extends` Client Extensions API were added
-> - **Newer installs**: the package may be named `prisma` instead of `@prisma/client`; `PrismaClient` may require a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` may live in `prisma.config.ts` instead of `schema.prisma`
+> - **Newer installs** (Prisma 7, `prisma-client` generator): `PrismaClient` is imported from the generator's required `output` path (e.g. `./generated/prisma/client`) instead of `@prisma/client`; `PrismaClient` may require a driver adapter (e.g. `@prisma/adapter-pg`); `datasource.url` may live in `prisma.config.ts` instead of `schema.prisma`
 > - **Prisma 7 CLI changes**: `migrate dev` no longer runs `prisma generate` or seeds; `migrate diff` dropped `--from-url`/`--to-url`/`--shadow-database-url` (URLs come from `prisma.config.ts`)
+> - **Prisma 8** (release candidates; npm's `latest` tag currently points at an 8.0.0 RC, so a bare `npm i prisma` installs it): a rewrite with a different client (`db.orm.<Model>`) and migration CLI (`prisma migration plan`, `prisma db update` instead of `prisma migrate dev`). The patterns here cover Prisma 6 and 7 only; pin `prisma@7` and `@prisma/client@7` to use them
 
 ## When to Activate
 
@@ -312,11 +313,16 @@ npx prisma migrate dev --name add_column
 # Safe everywhere except local solo dev
 npx prisma migrate deploy
 
-# Check drift without applying
+# Check drift without applying (Prisma 7)
 npx prisma migrate diff \
   --from-migrations ./prisma/migrations \
   --to-schema ./prisma/schema.prisma
 # Prisma 7: the shadow DB URL comes from prisma.config.ts (no --shadow-database-url flag)
+# Prisma 6 and earlier: --to-schema does not exist, and --from-migrations needs a shadow database
+npx prisma migrate diff \
+  --from-migrations ./prisma/migrations \
+  --to-schema-datamodel ./prisma/schema.prisma \
+  --shadow-database-url "$SHADOW_DATABASE_URL"
 ```
 
 ### Manually editing a migration file breaks future deploys
@@ -398,6 +404,6 @@ await prisma.post.deleteMany({ where: { authorId: userId } });
 ## Related Skills
 
 - `nestjs-patterns` — NestJS service layer that integrates Prisma
-- `postgres-patterns` — PostgreSQL-level indexing and connection tuning
-- `database-migrations` — multi-step migration planning for production
-- `backend-patterns` — general API and service layer design
+- (if the dev-toolkit plugin is installed) `dev-toolkit:postgres-patterns` — PostgreSQL-level indexing and connection tuning
+- (if the dev-toolkit plugin is installed) `dev-toolkit:database-migrations` — multi-step migration planning for production
+- (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — general API and service layer design

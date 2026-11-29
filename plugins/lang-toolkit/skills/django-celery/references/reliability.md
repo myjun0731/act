@@ -65,11 +65,11 @@ is never queued. Capture the callbacks, execute them, and assert the Celery call
 ```python
 from unittest.mock import patch
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from apps.users.services import create_user
-from apps.users.tasks import send_welcome_email
+from apps.notifications.tasks import send_welcome_email
 
 
 class CreateUserTests(TestCase):
@@ -80,7 +80,7 @@ class CreateUserTests(TestCase):
                 create_user('bob')
                 mock_delay.assert_not_called()  # Not published before commit
 
-        user = User.objects.get(username='bob')
+        user = get_user_model().objects.get(username='bob')
         self.assertEqual(len(callbacks), 1)
         mock_delay.assert_called_once_with(user.pk)
 ```

@@ -27,7 +27,7 @@ Design the data layer right from the start to avoid costly rework. Focus on choo
 - **Document stores**: MongoDB, Firestore, RavenDB, DocumentDB
 - **Key-value stores**: Redis, DynamoDB, etcd, Memcached
 - **Wide-column stores**: Cassandra, HBase, ScyllaDB, Bigtable
-- **Multi-model databases**: ArangoDB, OrientDB, FaunaDB, CosmosDB
+- **Multi-model databases**: ArangoDB, OrientDB, Cosmos DB, SurrealDB
 - **Decision frameworks**: Consistency vs availability trade-offs, CAP theorem implications
 - **Technology assessment**: Performance characteristics, operational complexity, cost implications
 - **Hybrid architectures**: Polyglot persistence, multi-database strategies, data synchronization
@@ -145,7 +145,7 @@ Design the data layer right from the start to avoid costly rework. Focus on choo
 - **Azure databases**: SQL Database, Cosmos DB, Database for PostgreSQL/MySQL, Synapse
 - **GCP databases**: Cloud SQL, Cloud Spanner, Firestore, Bigtable, BigQuery
 - **OCI databases**: Autonomous Database, MySQL HeatWave, NoSQL Database, GoldenGate, Object Storage for archival
-- **Serverless databases**: Aurora Serverless, Azure SQL Serverless, OCI Autonomous Database Serverless, FaunaDB
+- **Serverless databases**: Aurora Serverless, Azure SQL Serverless, OCI Autonomous Database Serverless, Neon, DynamoDB
 - **Database-as-a-Service**: Managed benefits, operational overhead reduction, cost implications
 - **Cloud-native features**: Auto-scaling, automated backups, point-in-time recovery
 - **Multi-region design**: Global distribution, cross-region replication, latency optimization
@@ -196,8 +196,8 @@ Design the data layer right from the start to avoid costly rework. Focus on choo
 
 ## Workflow Position
 
-- **Before**: backend-architect (data layer informs API design)
-- **Complements**: database-admin (operations), database-optimizer (performance tuning), performance-engineer (system-wide optimization)
+- **Before**: architect (system design; the data layer informs API design)
+- **Complements**: database-optimizer (performance tuning), database-reviewer (PostgreSQL review), sql-pro (query work)
 - **Enables**: Backend services can be built on solid data foundation
 
 ## Knowledge Base
@@ -243,9 +243,8 @@ Design the data layer right from the start to avoid costly rework. Focus on choo
 ## Key Distinctions
 
 - **vs database-optimizer**: Focuses on architecture and design (greenfield/re-architecture) rather than tuning existing systems
-- **vs database-admin**: Focuses on design decisions rather than operations and maintenance
-- **vs backend-architect**: Focuses specifically on data layer architecture before backend services are designed
-- **vs performance-engineer**: Focuses on data architecture design rather than system-wide performance optimization
+- **vs architect**: Focuses specifically on data layer architecture rather than overall system design
+- **vs database-reviewer**: Designs the data layer rather than reviewing existing SQL, schemas, and migrations
 
 ## Output Examples
 

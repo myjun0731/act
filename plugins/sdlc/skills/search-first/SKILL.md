@@ -1,6 +1,6 @@
 ---
 name: search-first
-description: "Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, or build. Launches the researcher agent for non-trivial needs. Use when starting a feature, adding a dependency or integration, or about to write a utility that may already exist."
+description: "Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, or build. Launches a general-purpose research subagent for non-trivial needs. Use when starting a feature, adding a dependency or integration, or about to write a utility that may already exist."
 metadata:
   origin: ECC
 ---
@@ -29,7 +29,7 @@ Use this skill when:
 │     Define what functionality is needed      │
 │     Identify language/framework constraints  │
 ├─────────────────────────────────────────────┤
-│  2. PARALLEL SEARCH (researcher agent)      │
+│  2. PARALLEL SEARCH (research subagent)     │
 │     ┌──────────┐ ┌──────────┐ ┌──────────┐  │
 │     │  npm /   │ │  MCP /   │ │  GitHub / │  │
 │     │  PyPI    │ │  Skills  │ │  Web      │  │
@@ -87,7 +87,7 @@ Before writing a utility or adding functionality, mentally run through:
 
 ### Full Mode (agent)
 
-For non-trivial functionality, launch the researcher agent:
+For non-trivial functionality, launch a general-purpose research subagent:
 
 ```
 Agent(subagent_type="general-purpose", prompt="
@@ -127,20 +127,20 @@ tool name exposed by the active harness.
 
 ## Integration Points
 
-### With planner agent
-The planner should invoke researcher before Phase 1 (Architecture Review):
-- Researcher identifies available tools
-- Planner incorporates them into the implementation plan
+### With planning
+Before writing an implementation plan, run the research subagent and fold its findings into the plan:
+- The research subagent identifies available tools
+- The plan builds on them instead of custom code
 - Avoids "reinventing the wheel" in the plan
 
 ### With architect agent
-The architect should consult researcher for:
+The architect (dev-toolkit `architect` agent) should get the research subagent's findings for:
 - Technology stack decisions
 - Integration pattern discovery
 - Existing reference architectures
 
 ### With iterative-retrieval skill
-Combine for progressive discovery:
+Combine with (if the agentic plugin is installed) `agentic:iterative-retrieval` for progressive discovery:
 - Cycle 1: Broad search (npm, PyPI, MCP)
 - Cycle 2: Evaluate top candidates in detail
 - Cycle 3: Test compatibility with project constraints

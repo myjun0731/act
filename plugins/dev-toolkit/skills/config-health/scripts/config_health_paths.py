@@ -34,11 +34,16 @@ def claude_data_dir(user_home):
 
 
 def read_text(path):
-    """Read a file defensively; return None on any read/decode error."""
+    """Read a file defensively; return None on any read/decode error.
+
+    `utf-8-sig` drops a leading byte order mark (the Windows PowerShell 5.1
+    default), which Claude Code itself accepts in settings.json; reading it
+    as plain UTF-8 made such a file look unreadable.
+    """
     if not os.path.exists(path):
         return None
     try:
-        with open(path, 'r', encoding='utf-8') as f:
+        with open(path, 'r', encoding='utf-8-sig') as f:
             return f.read()
     except (OSError, UnicodeDecodeError):
         return None

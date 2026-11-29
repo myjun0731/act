@@ -7,7 +7,7 @@
 ## Available Examples
 
 ### Complete Examples
-- **[ATM System Testing](../examples/atm-specification.md)**: Comprehensive banking ATM system with 31 test cases
+- **[ATM System Testing](../examples/atm-specification.md)**: Comprehensive banking ATM system with 46 test cases
 
 ### Coming Soon
 
@@ -69,9 +69,9 @@ Duration: 0s, 1s, 30s, 60s, 3600s
 ### Negative Testing Patterns
 
 ```
-# Invalid inputs (using ~ prefix in some PICT variants)
-Email: Valid, Invalid, Empty, TooLong
-Password: Strong, Weak, Empty, SpecialChars
+# Invalid inputs: prefix with ~ so PICT puts at most one invalid value in each test
+Email: Valid, ~Invalid, ~Empty, ~TooLong
+Password: Strong, ~Weak, ~Empty, SpecialChars
 
 # Error conditions
 NetworkStatus: Connected, Slow, Disconnected, Timeout

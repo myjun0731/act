@@ -334,7 +334,7 @@ async function fetchWithRetry<T>(
       lastError = error as Error
 
       if (i < maxRetries - 1) {
-        // Exponential backoff: 1s, 2s, 4s
+        // Exponential backoff between attempts: 1s, 2s (maxRetries = 3)
         const delay = Math.pow(2, i) * 1000
         await new Promise(resolve => setTimeout(resolve, delay))
       }
@@ -449,8 +449,8 @@ production APIs: they reset on deploy, split across replicas, and fail open in
 serverless or multi-instance environments.
 
 Keep the backend layer responsible for choosing the integration point and error
-shape; use `api-design` for the HTTP contract and `security-review` for abuse
-case review.
+shape; use `api-design` for the HTTP contract and (if the security plugin is
+installed) `security:security-review` for abuse case review.
 
 ## Background Jobs & Queues
 

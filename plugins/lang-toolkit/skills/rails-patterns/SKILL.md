@@ -44,7 +44,7 @@ Avoid `app/lib/`, `app/utils/`, `app/managers/`. If something does not fit the d
 
 ### Skinny controllers
 
-Controllers receive a request, delegate to the right object, and render a response. Business logic lives elsewhere. (Per the Ruby patterns rules, extract to a service object when the controller starts carrying multiple responsibilities.)
+Controllers receive a request, delegate to the right object, and render a response. Business logic lives elsewhere. (Extract to a service object when the controller starts carrying multiple responsibilities.)
 
 ### Service objects
 
@@ -66,7 +66,7 @@ For ActiveRecord queries reused across controllers or services, or too complex f
 
 ### Background jobs
 
-Offload anything slow. (Per the Ruby patterns rules, Solid Queue for greenfield Rails 8 with modest throughput; Sidekiq when you need mature observability, high throughput, or existing Redis.) Regardless of adapter: pass IDs not records, make `perform` idempotent, and set `retry_on`/`discard_on` explicitly.
+Offload anything slow. (Solid Queue for greenfield Rails 8 with modest throughput; Sidekiq when you need mature observability, high throughput, or existing Redis.) Regardless of adapter: pass IDs not records, make `perform` idempotent, and set `retry_on`/`discard_on` explicitly.
 
 ### ViewComponent over partials
 
@@ -74,7 +74,7 @@ For view logic with conditional rendering, more than two arguments, or reuse acr
 
 ### Hotwire: Turbo and Stimulus
 
-The default Rails frontend stack. (Per the Ruby patterns rules, prefer Hotwire for server-rendered apps; reach for React/Vue only when interaction complexity justifies the client surface.) Turbo Frames for partial page updates, Turbo Streams for server-driven updates, Stimulus for small client-side behaviors next to the markup.
+The default Rails frontend stack. (Prefer Hotwire for server-rendered apps; reach for React/Vue only when interaction complexity justifies the client surface.) Turbo Frames for partial page updates, Turbo Streams for server-driven updates, Stimulus for small client-side behaviors next to the markup.
 
 ### The Rails 8 Solid stack
 
@@ -411,8 +411,13 @@ module SoftDeletable
     scope :deleted, -> { where.not(deleted_at: nil) }
   end
 
-  def soft_delete! = update!(deleted_at: Time.current)
-  def restore! = update!(deleted_at: nil)
+  def soft_delete!
+    update!(deleted_at: Time.current)
+  end
+
+  def restore!
+    update!(deleted_at: nil)
+  end
 end
 
 # Bad: a "concern" used by exactly one model, holding logic that belongs on it
@@ -472,4 +477,4 @@ If the page is server-rendered with occasional interactivity, Hotwire ships fast
 
 ## Related Skills
 
-- `backend-patterns` — service boundaries and adapter patterns (dev-toolkit)
+- (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — service boundaries and adapter patterns

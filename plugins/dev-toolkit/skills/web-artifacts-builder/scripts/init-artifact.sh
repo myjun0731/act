@@ -1,26 +1,16 @@
 #!/bin/bash
+# Modified by act from anthropics/skills (Apache-2.0); see THIRD_PARTY_NOTICES.md for what changed.
 
 # Exit on error
 set -e
 
-# Detect Node version
-NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
-
-echo "🔍 Detected Node.js version: $NODE_VERSION"
-
-if [ "$NODE_VERSION" -lt 18 ]; then
-  echo "❌ Error: Node.js 18 or higher is required"
+# Check Node version: current create-vite and its react-ts template (Vite 8,
+# @vitejs/plugin-react 6) require Node ^20.19.0 || >=22.12.0
+echo "🔍 Detected Node.js version: $(node -v)"
+if ! node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=12)||(a===20&&b>=19)?0:1)"; then
+  echo "❌ Error: Node.js 20.19+ or 22.12+ is required (current create-vite / Vite 8)"
   echo "   Current version: $(node -v)"
   exit 1
-fi
-
-# Set Vite version based on Node version
-if [ "$NODE_VERSION" -ge 20 ]; then
-  VITE_VERSION="latest"
-  echo "✅ Using Vite latest (Node 20+)"
-else
-  VITE_VERSION="5.4.11"
-  echo "✅ Using Vite $VITE_VERSION (Node 18 compatible)"
 fi
 
 # In-place sed that works on BSD (macOS) and GNU sed. A function, not a "sed -i ''" string:
@@ -36,6 +26,14 @@ sed_inplace() {
 # Check if project name is provided (before anything that touches the system)
 if [ -z "$1" ]; then
   echo "❌ Usage: bash scripts/init-artifact.sh <project-name>"
+  exit 1
+fi
+
+# Refuse an existing non-empty target: create-vite would prompt (or abort without a TTY),
+# and continuing into an existing project would overwrite its configs below.
+if [ -e "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null || echo x)" ]; then
+  echo "❌ Error: '$1' already exists and is not empty."
+  echo "   Choose another project name, or remove that folder (e.g. a half-created one from a failed run) and rerun."
   exit 1
 fi
 
@@ -60,7 +58,7 @@ fi
 
 echo "🚀 Creating new React + Vite project: $PROJECT_NAME"
 
-# Create new Vite project (always use latest create-vite, pin vite version later)
+# Create new Vite project (latest create-vite)
 pnpm create vite "$PROJECT_NAME" --template react-ts
 
 # Navigate into project directory
@@ -74,12 +72,6 @@ sed_inplace 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
 
 echo "📦 Installing base dependencies..."
 pnpm install
-
-# Pin Vite version for Node 18
-if [ "$NODE_VERSION" -lt 20 ]; then
-  echo "📌 Pinning Vite to $VITE_VERSION for Node 18 compatibility..."
-  pnpm add -D vite@$VITE_VERSION
-fi
 
 echo "📦 Installing Tailwind CSS and dependencies..."
 pnpm install -D tailwindcss@3.4.1 postcss autoprefixer @types/node tailwindcss-animate

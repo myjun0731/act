@@ -52,7 +52,8 @@ def classify_events(
         input=prompt,
         capture_output=True,
         encoding="utf-8",
-        timeout=60,
+        # Longer traces (e.g. --max-turns 120) mean a longer prompt to classify.
+        timeout=max(60, 2 * len(trace)),
     )
 
     if result.returncode != 0:

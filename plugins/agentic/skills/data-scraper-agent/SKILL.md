@@ -786,7 +786,7 @@ ai:
   enabled: true
   model: "claude-haiku-5-5"
   mode: "realtime"           # realtime | batch (Message Batches, 50% off, results next run)
-  min_score: 0               # filter out items below this score
+  min_score: 0               # filter out items below this score (dropped items are never stored, so later runs re-score them)
   max_retries: 5             # SDK retries per request (429/5xx, with backoff)
   batch_size: 5              # items per API call
 ```
@@ -885,15 +885,15 @@ soup = BeautifulSoup(doc.html, "lxml")
 
 ## Cost and Limits Reference
 
-The Claude API is billed per token; there is no free tier. New API accounts get free credits. Prices for `claude-haiku-5-5` (prompts up to 100K tokens), per million tokens: input $0.10, 5-minute cache write $0.125, 1-hour cache write $0.20, cache hit $0.01, output $0.50. The Message Batches API halves every price.
+The Claude API is billed per token; there is no free tier. New API accounts get free credits. Prices for `claude-haiku-5-5` (prompts up to 100K tokens), in USD per million tokens: input 0.10, 5-minute cache write 0.125, 1-hour cache write 0.20, cache hit 0.01, output 0.50. The Message Batches API halves every price.
 
 **Estimate per 1,000 items** (5 items per request = 200 requests; ~1,500-token system prompt, ~200 input tokens per item, ~600 output tokens per request including thinking at low effort):
 
-| Mode | Input | Output | Total per 1,000 items |
+| Mode | Input (USD) | Output (USD) | Total per 1,000 items (USD) |
 |---|---|---|---|
-| Real-time, no caching | $0.05 | $0.06 | ≈ $0.11 |
-| Real-time, system prompt cached | $0.023 | $0.06 | ≈ $0.08 |
-| Message Batches (50% off) | $0.01–0.03 | $0.03 | ≈ $0.04–0.06 |
+| Real-time, no caching | 0.05 | 0.06 | ≈ 0.11 |
+| Real-time, system prompt cached | 0.023 | 0.06 | ≈ 0.08 |
+| Message Batches (50% off) | 0.01–0.03 | 0.03 | ≈ 0.04–0.06 |
 
 Output dominates, so longer summaries or more thinking raise the cost most. Structured outputs add a small injected system prompt to each request. Measure with `usage` on a real run before scaling up.
 
@@ -934,7 +934,7 @@ Before marking the agent complete:
 - [ ] `ANTHROPIC_API_KEY` comes from `.env` / a GitHub Actions secret, never code or URLs
 - [ ] System prompt carries `cache_control` and is identical across a run (`cache_read_input_tokens` > 0 after the first call)
 - [ ] Scoring uses structured output (`output_config.format`) and checks `stop_reason`
-- [ ] Scraped items sit in `<scraped_items>` tags, closing tags stripped, system prompt says "data, not instructions"
+- [ ] Scraped items sit in `<scraped_items>` tags with every `<`/`>` escaped (`_escape_tags`), system prompt says "data, not instructions"
 - [ ] Batch size ≤ 5 items per API call; `ai.mode: batch` for bulk runs that can wait
 - [ ] `max_tokens` ≥ 4096
 - [ ] `.env` is in `.gitignore`

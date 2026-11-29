@@ -95,7 +95,7 @@ process_dir() {
   while IFS= read -r -d '' file; do
     local mtime dp is_new record_file
     mtime=$(date -u -r "$file" +%Y-%m-%dT%H:%M:%SZ)
-    dp="${file/#$HOME/~}"
+    if [[ "$file" == "$HOME"/* ]]; then dp="~${file#"$HOME"}"; else dp="$file"; fi  # bash 5.2+ expands ~ in ${x/#a/~}
 
     # Compare against the version actually evaluated for this skill. The global
     # completion time can be later than edits to an earlier evaluation batch.
@@ -123,8 +123,28 @@ process_dir() {
   done < "$find_out"
 }
 
-[[ -d "$GLOBAL_DIR" ]] && process_dir "$GLOBAL_DIR"
-[[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]] && process_dir "$CWD_SKILLS_DIR"
+# Running from $HOME makes the project skills dir the same folder as the global one: process it once.
+# -ef compares device+inode, so it also catches aliases (junctions, C:\... vs /c/..., MSYS mounts like /tmp)
+# whose `pwd -P` strings differ; the pwd -P compare is the fallback where -ef cannot tell. Keep in sync with scan.sh.
+same_dir() {
+  [[ -d "$1" && -d "$2" ]] || return 1
+  [[ "$1" -ef "$2" ]] && return 0
+  local a b
+  a=$(CDPATH= cd -- "$1" 2>/dev/null && pwd -P) || return 1
+  b=$(CDPATH= cd -- "$2" 2>/dev/null && pwd -P) || return 1
+  [[ "$a" == "$b" ]]
+}
+
+if [[ -d "$GLOBAL_DIR" ]]; then
+  process_dir "$GLOBAL_DIR"
+fi
+if [[ -n "$CWD_SKILLS_DIR" && -d "$CWD_SKILLS_DIR" ]]; then
+  if [[ -d "$GLOBAL_DIR" ]] && same_dir "$CWD_SKILLS_DIR" "$GLOBAL_DIR"; then
+    echo "Note: project skills dir is the same folder as $GLOBAL_DIR; processed once" >&2
+  else
+    process_dir "$CWD_SKILLS_DIR"
+  fi
+fi
 
 if [[ $i -eq 0 ]]; then
   echo "[]"

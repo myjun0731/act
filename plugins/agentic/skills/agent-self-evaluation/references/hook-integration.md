@@ -23,14 +23,14 @@ Add this hook to your Claude Code settings (for example `.claude/settings.json`)
 
 ## Integration with the Python Evaluator
 
-The bundled `scripts/evaluate.py` script can be used as a standalone tool:
+The bundled `scripts/evaluate.py` script can be used as a standalone tool. Replace `<skill dir>` with the skill's base directory (the folder that contains SKILL.md, shown when the skill loads), so the command ends in `<skill dir>/scripts/evaluate.py`; the plugin variables are not set in Bash or your shell.
 
 ```bash
 # Pipe agent output directly
-echo "Your agent response here" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/agent-self-evaluation/scripts/evaluate.py"
+echo "Your agent response here" | python3 "<skill dir>/scripts/evaluate.py"
 
 # From files
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/agent-self-evaluation/scripts/evaluate.py" --task task.txt --output response.txt
+python3 "<skill dir>/scripts/evaluate.py" --task task.txt --output response.txt
 ```
 
 To integrate it into hooks, capture the last agent output to a file first, then run the evaluator. For lightweight reminders after shell-based verification, use a simple supported matcher string:

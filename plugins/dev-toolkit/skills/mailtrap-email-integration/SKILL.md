@@ -53,11 +53,22 @@ async function sendEmail(to: string, subject: string, html: string) {
 ```
 
 ```typescript
-// Same call, routed to Sandbox in non-production environments
-const MAILTRAP_ENDPOINT = process.env.NODE_ENV === "production"
+// Same call, routed to Sandbox unless live sending is explicitly enabled.
+// Key on a dedicated variable, not NODE_ENV: staging builds usually run with
+// NODE_ENV=production and would otherwise mail real inboxes.
+const live = process.env.MAILTRAP_SEND_MODE === "live"; // set only in the real production deployment
+if (!live && !process.env.MAILTRAP_INBOX_ID) {
+  throw new Error("MAILTRAP_INBOX_ID is required for sandbox sending");
+}
+const MAILTRAP_ENDPOINT = live
   ? "https://send.api.mailtrap.io/api/send"
   : `https://sandbox.api.mailtrap.io/api/send/${process.env.MAILTRAP_INBOX_ID}`;
+const MAILTRAP_TOKEN = live
+  ? process.env.MAILTRAP_API_TOKEN
+  : process.env.MAILTRAP_SANDBOX_TOKEN;
 ```
+
+Use `MAILTRAP_ENDPOINT` and `MAILTRAP_TOKEN` in place of the hard-coded URL and `MAILTRAP_API_TOKEN` in `sendEmail` above.
 
 ## Anti-Patterns
 
@@ -77,4 +88,4 @@ const MAILTRAP_ENDPOINT = process.env.NODE_ENV === "production"
 
 ## Related Skills
 
-`api-and-interface-design`, `security-and-hardening`, `ci-cd-and-automation`
+`api-design`, `api-connector-builder`, `deployment-patterns`, (if the security plugin is installed) `security:security-review`

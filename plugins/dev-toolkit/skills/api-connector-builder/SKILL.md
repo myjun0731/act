@@ -8,6 +8,8 @@ metadata:
 
 # API Connector Builder
 
+> **Requires:** network access and credentials for the target API, kept in environment variables or a secret manager; at least one existing connector in the repo to copy the pattern from.
+
 Use this when the job is to add a repo-native integration surface, not just a generic HTTP client.
 
 The point is to match the host repository's pattern:
@@ -37,7 +39,7 @@ The point is to match the host repository's pattern:
 
 ### 1. Learn the house style
 
-Inspect at least 2 existing connectors/providers and map:
+Inspect the existing connectors/providers (at least 2 when the repo has them) and map:
 
 - file layout
 - abstraction boundaries

@@ -14,7 +14,7 @@ The halo follows image edges through its per-frame mask. It performs no object d
 
 ## Install
 
-Keep the three .setting files beside install_ito_production_v1.lua. On macOS run the saved installer from its absolute path:
+Keep the three .setting files beside install_ito_production_v1.lua. The installer supports macOS only. On Windows/Linux copy the three .setting files manually into Resolve's user `Fusion/Macros/ITO_Production_v1` folder. On macOS run the saved installer from its absolute path:
 
 ```sh
 "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fuscript" -l lua "/absolute/path/to/reusable/install_ito_production_v1.lua"

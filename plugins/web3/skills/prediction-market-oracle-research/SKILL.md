@@ -17,8 +17,9 @@ forecasting input, oracle-like signal, or decision-intelligence layer.
 - Separate venue mechanics, liquidity, incentives, and resolution rules from the
   implied signal.
 - Call out manipulation, thin liquidity, stale markets, and ambiguous outcomes.
-- For on-chain or execution-linked systems, run `llm-trading-agent-security`
-  before granting any write authority.
+- For on-chain or execution-linked systems, run (if the security plugin is installed)
+  `security:llm-trading-agent-security` before granting any write authority;
+  otherwise apply an equivalent agent-security review.
 
 ## Research Workflow
 

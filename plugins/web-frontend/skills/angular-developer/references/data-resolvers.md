@@ -34,7 +34,7 @@ Add the resolver under the `resolve` key.
 
 ```ts
 private route = inject(ActivatedRoute);
-data = toSignal(this.route.data);
+data = toSignal(this.route.data, {requireSync: true});
 user = computed(() => this.data().user);
 ```
 

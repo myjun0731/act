@@ -12,4 +12,11 @@
 
 - defi-amm-security, evm-token-decimals, nodejs-keccak256 — origin `ECC direct-port adaptation`
 - prediction-market-oracle-research, prediction-market-risk-review
-- 모두 원본 그대로. 거래·송금을 실행하는 스킬이 아니라 코드 검토·설계 지침이다.
+- 거래·송금을 실행하는 스킬이 아니라 코드 검토·설계 지침이다.
+
+### 변경한 내용
+- defi-amm-security: TWAP 틱 계산을 음수 방향 내림(OracleLibrary.consult와 같게)으로, Uniswap v3-core `FullMath`(pragma <0.8.0, 0.8.x에서 컴파일 안 됨)를 OpenZeppelin `Math.mulDiv`로 바꾸고 `TickMath`에도 같은 주의를 달았다. OZ v5 `Ownable` 생성자 인자 추가, `echidna-test` → `echidna`.
+- evm-token-decimals: `decimals()`가 실패하면 18로 가정하던 예시를, 검토된 목록(`KNOWN_DECIMALS`)에 없으면 오류로 멈추는 방식으로 바꿨다.
+- nodejs-keccak256: 예시 주소를 올바른 EIP-55 체크섬 표기로, web3.js 절을 "legacy"(2025년 3월 개발 종료·보관)로 표시, ethers 예시에 빠진 `toUtf8Bytes` import 추가.
+- prediction-market-risk-review: 특정 데이터 업체(Itô) 이름과 `ITO_API_KEY`를 일반 표현("gated or paid data-provider feeds", "data-provider ... API keys")으로 바꿨다.
+- 위에 적은 곳 말고는 원본 그대로.

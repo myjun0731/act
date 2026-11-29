@@ -19,7 +19,7 @@ from anthropic import Anthropic
 
 from connections import create_connection
 
-try:  # Windows 콘솔(cp949 등)에서 비ASCII 출력으로 죽지 않게
+try:  # keep non-ASCII output from crashing on Windows consoles (cp949 etc.)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
@@ -84,11 +84,36 @@ def parse_evaluation_file(file_path: Path) -> list[dict[str, Any]]:
         return []
 
 
-def extract_xml_content(text: str, tag: str) -> str | None:
+def extract_xml_content(text: str | None, tag: str) -> str | None:
     """Extract content from XML tags."""
+    if not text:
+        return None
     pattern = rf"<{tag}>(.*?)</{tag}>"
     matches = re.findall(pattern, text, re.DOTALL)
     return matches[-1].strip() if matches else None
+
+
+# Sonnet/Opus 5.5 think adaptively by default and thinking counts toward max_tokens;
+# 16000 leaves room for it and stays under the SDK's non-streaming timeout limit.
+MAX_TOKENS = 16000
+
+
+def format_tool_result(tool_result: Any) -> str:
+    """Turn an MCP tool result (a list of content blocks) into tool_result text."""
+    if isinstance(tool_result, list):
+        parts = []
+        for block in tool_result:
+            text = getattr(block, "text", None)
+            if text is not None:
+                parts.append(text)
+            elif hasattr(block, "model_dump"):
+                parts.append(json.dumps(block.model_dump(mode="json")))
+            else:
+                parts.append(json.dumps(block, default=str))
+        return "\n".join(parts)
+    if isinstance(tool_result, dict):
+        return json.dumps(tool_result, default=str)
+    return str(tool_result)
 
 
 async def agent_loop(
@@ -104,7 +129,7 @@ async def agent_loop(
     response = await asyncio.to_thread(
         client.messages.create,
         model=model,
-        max_tokens=4096,
+        max_tokens=MAX_TOKENS,
         system=EVALUATION_PROMPT,
         messages=messages,
         tools=tools,
@@ -115,47 +140,53 @@ async def agent_loop(
     tool_metrics = {}
 
     while response.stop_reason == "tool_use":
-        tool_use = next(block for block in response.content if block.type == "tool_use")
-        tool_name = tool_use.name
-        tool_input = tool_use.input
+        # One turn can hold several tool_use blocks (parallel tool use). Every one needs its own
+        # tool_result, and all results go back together in a single user message.
+        tool_results = []
+        for tool_use in (block for block in response.content if block.type == "tool_use"):
+            tool_name = tool_use.name
+            is_error = False
 
-        tool_start_ts = time.time()
-        try:
-            tool_result = await connection.call_tool(tool_name, tool_input)
-            tool_response = json.dumps(tool_result) if isinstance(tool_result, (dict, list)) else str(tool_result)
-        except Exception as e:
-            tool_response = f"Error executing tool {tool_name}: {str(e)}\n"
-            tool_response += traceback.format_exc()
-        tool_duration = time.time() - tool_start_ts
+            tool_start_ts = time.time()
+            try:
+                tool_result = await connection.call_tool(tool_name, tool_use.input)
+                tool_response = format_tool_result(tool_result)
+            except Exception as e:
+                is_error = True
+                tool_response = f"Error executing tool {tool_name}: {str(e)}\n"
+                tool_response += traceback.format_exc()
+            tool_duration = time.time() - tool_start_ts
 
-        if tool_name not in tool_metrics:
-            tool_metrics[tool_name] = {"count": 0, "durations": []}
-        tool_metrics[tool_name]["count"] += 1
-        tool_metrics[tool_name]["durations"].append(tool_duration)
+            if tool_name not in tool_metrics:
+                tool_metrics[tool_name] = {"count": 0, "durations": []}
+            tool_metrics[tool_name]["count"] += 1
+            tool_metrics[tool_name]["durations"].append(tool_duration)
 
-        messages.append({
-            "role": "user",
-            "content": [{
+            result_block = {
                 "type": "tool_result",
                 "tool_use_id": tool_use.id,
                 "content": tool_response,
-            }]
-        })
+            }
+            if is_error:
+                result_block["is_error"] = True
+            tool_results.append(result_block)
+
+        messages.append({"role": "user", "content": tool_results})
 
         response = await asyncio.to_thread(
             client.messages.create,
             model=model,
-            max_tokens=4096,
+            max_tokens=MAX_TOKENS,
             system=EVALUATION_PROMPT,
             messages=messages,
             tools=tools,
         )
         messages.append({"role": "assistant", "content": response.content})
 
-    response_text = next(
-        (block.text for block in response.content if hasattr(block, "text")),
-        None,
-    )
+    # A final turn may carry no text at all (max_tokens stop, thinking only); join every text block.
+    response_text = "".join(
+        block.text for block in response.content if getattr(block, "type", None) == "text"
+    ) or None
     return response_text, tool_metrics
 
 
@@ -377,7 +408,7 @@ Examples:
         report = await run_evaluation(args.eval_file, connection, args.model)
 
         if args.output:
-            args.output.write_text(report)
+            args.output.write_text(report, encoding="utf-8")  # the report has ✅/❌; the locale code page may not
             print(f"\n✅ Report saved to {args.output}")
         else:
             print("\n" + report)

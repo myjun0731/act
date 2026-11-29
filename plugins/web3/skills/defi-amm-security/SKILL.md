@@ -97,9 +97,10 @@ uint32[] memory secondsAgos = new uint32[](2);
 secondsAgos[0] = 1800;
 secondsAgos[1] = 0;
 (int56[] memory tickCumulatives,) = IUniswapV3Pool(pool).observe(secondsAgos);
-int24 twapTick = int24(
-    (tickCumulatives[1] - tickCumulatives[0]) / int56(uint56(30 minutes))
-);
+int56 delta = tickCumulatives[1] - tickCumulatives[0];
+int56 period = int56(uint56(30 minutes));
+int24 twapTick = int24(delta / period);
+if (delta < 0 && (delta % period != 0)) twapTick--; // round toward -infinity, as OracleLibrary.consult does
 uint160 sqrtPriceX96 = TickMath.getSqrtRatioAtTick(twapTick);
 ```
 

@@ -61,6 +61,10 @@ Audit only what Claude Code loads eagerly:
   `./CLAUDE.local.md`, and ancestors of the working directory, plus their `@path`
   imports (up to 4 hops). Subdirectory CLAUDE.md files load on demand: report separately.
   Flag files over 200 lines.
+  When no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists at or above the
+  working directory, every `AGENTS.md` and `.claude/AGENTS.md` there and in its ancestors
+  loads instead (v2.1.277+): count them. With the **Project instructions** setting
+  `claude-md-and-agents-md` they load alongside CLAUDE.md; check `/config` before counting.
 - **Auto memory:** the project's `MEMORY.md` index loads at every session start when auto
   memory is on; the memory files it points to load only when read.
 - **Rules:** `~/.claude/rules/` and `.claude/rules/` (recursive). Rules without

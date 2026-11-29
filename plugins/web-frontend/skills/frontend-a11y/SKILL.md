@@ -249,7 +249,7 @@ Every interactive element must be reachable and operable by keyboard alone.
 ### Custom Dropdown
 
 ```tsx
-export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (value: string) => void }) {
+export function Dropdown({ label, options, onSelect }: { label: string; options: string[]; onSelect: (value: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0); // visually focused option
   const [selectedIndex, setSelectedIndex] = useState(0); // committed selection
@@ -284,20 +284,24 @@ export function Dropdown({ options, onSelect }: { options: string[]; onSelect: (
   };
 
   return (
-    <div
-      role="combobox"
-      aria-expanded={isOpen}
-      aria-haspopup="listbox"
-      aria-controls={listId}
-      // DOM focus stays on the combobox; screen readers follow the active option
-      aria-activedescendant={isOpen ? optionId(activeIndex) : undefined}
-      tabIndex={0}
-      onKeyDown={handleKeyDown}
-      onClick={() => setIsOpen(prev => !prev)}
-    >
-      <span>{options[selectedIndex]}</span>
+    // APG select-only combobox: the listbox is a sibling referenced by aria-controls, not a child
+    <div className="combo">
+      <div
+        role="combobox"
+        aria-label={label}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-controls={listId}
+        // DOM focus stays on the combobox; screen readers follow the active option
+        aria-activedescendant={isOpen ? optionId(activeIndex) : undefined}
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+        onClick={() => setIsOpen(prev => !prev)}
+      >
+        {options[selectedIndex]}
+      </div>
       {isOpen && (
-        <ul id={listId} role="listbox">
+        <ul id={listId} role="listbox" aria-label={label}>
           {options.map((option, index) => (
             <li
               key={option}

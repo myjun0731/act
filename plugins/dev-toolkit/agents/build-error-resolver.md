@@ -96,7 +96,7 @@ For each error:
 rm -rf .next node_modules/.cache && npm run build
 
 # Reinstall dependencies
-rm -rf node_modules package-lock.json && npm install
+rm -rf node_modules && npm ci   # reinstall exactly from the lockfile; regenerate package-lock.json only with user approval
 
 # Fix ESLint auto-fixable
 npx eslint . --fix

@@ -166,7 +166,7 @@ External HTTP response headers, CDN cache behavior, crawler policies, and disclo
 ### 4. Crawler Boundary & Session Cookie Leads (Related to A06 / A07:2025)
 
 1. **AI Crawler & Agentic Boundary Governance:**
-   - Verify whether `robots.txt` explicitly defines rules for AI crawlers (`GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `CCBot`) and whether `/llms.txt` or `/.well-known/agent.json` declares machine-readable usage policies.
+   - Verify whether `robots.txt` explicitly defines rules for AI crawlers (`GPTBot`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `CCBot`) and whether `/llms.txt` declares machine-readable usage guidance (an A2A `/.well-known/agent-card.json`, if present, describes agent capabilities, not crawler policy).
    - Because attackers routinely spoof `User-Agent: ChatGPT-User` or `Googlebot` to bypass naive WAF rules, never trust `User-Agent` strings alone: verify crawlers using **Forward-Confirmed Reverse DNS (FCrDNS)** (`PTR` lookup on the client IP followed by a forward `A`/`AAAA` lookup confirming the IP matches the official domain), official published IP CIDR lists (e.g., OpenAI/Anthropic IP ranges), or cryptographic HTTP message signatures (`RFC 9421` Web Bot Auth).
 2. **Session Cookie Hardening (Perimeter Surface):**
    - Every `Set-Cookie` header carrying an authentication or session identifier must include `HttpOnly` and `Secure`.
@@ -183,11 +183,15 @@ External HTTP response headers, CDN cache behavior, crawler policies, and disclo
 
 ## Optional External Verification (Explicit Opt-In Only)
 
-By default, perform all checks locally using the `curl` workflows above so private or staging hostnames never leave the local environment. If the user explicitly authorizes third-party scanning for a public domain, pin the exact CLI package version before execution:
+By default, perform all checks locally using the `curl` workflows above so private or staging hostnames never leave the local environment. If the user explicitly authorizes third-party scanning for a public domain, pin the exact CLI version and note that its dependencies float (`@stealthmark/cli@0.1.6` depends on `@stealthmark/core ^0.1.5`), so pinning the CLI alone does not fix what runs. Install it in a private `mktemp -d` directory (removed afterwards) with a lockfile and install scripts disabled, pin the dependency too, review the installed code before running it, and treat the result as third-party output:
 
 ```bash
 # Opt-in only (requires user approval for external package execution / domain disclosure):
-npx @stealthmark/cli@0.1.6 audit https://example.com
+SM_DIR="$(mktemp -d)" && trap 'cd / && rm -rf -- "${SM_DIR:?}"' EXIT && cd "$SM_DIR" && npm init -y >/dev/null
+npm i --ignore-scripts --save-exact @stealthmark/cli@0.1.6 @stealthmark/core@0.1.6
+npm ls --all          # review the resolved tree (and node_modules/@stealthmark) before running
+./node_modules/.bin/stealthmark audit https://example.com
+cd / && rm -rf -- "${SM_DIR:?}" && trap - EXIT   # private per-run directory, removed after the audit
 ```
 
 ## Remediation Reference (Next.js Headers + Path Denial Middleware)
@@ -213,6 +217,10 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // App Router pages: Next.js sets its own Vary (RSC, Next-Router-State-Tree, ...) after these
+  // headers, so on App Router page responses this value is replaced, not merged. A Vary set in
+  // proxy.ts is replaced the same way. If those pages vary by Origin, add it at the CDN or reverse
+  // proxy in front of Next.js. Route Handlers keep this value and append their own Response Vary.
   { key: "Vary", value: "Accept-Encoding, Origin" },
 ];
 
@@ -228,18 +236,19 @@ export default nextConfig;
 ```
 
 ```typescript
-// 2) proxy.ts (middleware.ts on Next.js <=15) — deny dotfiles, git metadata, registry configs, and lockfiles while preserving public /.well-known endpoints
+// 2) proxy.ts (middleware.ts on Next.js <=15) — deny dotfiles, git metadata, registry configs, node_modules, and lockfiles while preserving public /.well-known endpoints
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_WELL_KNOWN_PATHS = new Set([
   "/.well-known/security.txt",
-  "/.well-known/agent.json",
+  "/.well-known/agent-card.json",
 ]);
 
 const BLOCKED_PATH_PREFIXES = [
   "/.git",
   "/.npmrc",
   "/.yarnrc.yml",
+  "/node_modules",
   "/package.json",
   "/package-lock.json",
   "/pnpm-lock.yaml",
@@ -247,11 +256,49 @@ const BLOCKED_PATH_PREFIXES = [
 ];
 
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  if (
-    (pathname.startsWith("/.") && !PUBLIC_WELL_KNOWN_PATHS.has(pathname)) ||
-    BLOCKED_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
-  ) {
+  // Match on a decoded form: the raw pathname keeps %2e, %2F and repeated slashes,
+  // so "/%2egit/HEAD" or "//.git/HEAD" would otherwise slip past the prefix checks.
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(request.nextUrl.pathname);
+  } catch {
+    return new NextResponse(null, { status: 400 }); // malformed percent-encoding
+  }
+  // Reject what decoding can smuggle in, before matching, for Next.js and any server behind it:
+  // - backslashes and control characters (NUL, tab);
+  // - anything still percent-encoded after one decode: double or deeper encoding such as
+  //   "%252e", "%25252e" (a server that decodes again would see "." or "/").
+  //   Known cost: a route whose decoded value holds a literal "%" plus two hex digits ("/coupon/50%25AB") also gets 400.
+  if (/[\\\x00-\x1f\x7f]/.test(pathname) || /%[0-9a-f]{2}/i.test(pathname)) {
+    return new NextResponse(null, { status: 400 });
+  }
+  // Match on two readings of ";" and ":", so "/package.json;x" and "/;x/.git/HEAD" are caught while
+  // "/wiki/Category:Physics" or "/users/urn:uuid:1" still route:
+  // - cut: each segment cut at ";" or ":" (Tomcat/Jetty drop ";x" path parameters, NTFS reads
+  //   "file::$DATA" as "file"). A cut can empty a whole segment ("/;x/.git/HEAD" -> "//.git/HEAD"),
+  //   so repeated slashes are collapsed after the cut;
+  // - split: ";" and ":" read as "/" ("/;.git/HEAD" -> "/.git/HEAD").
+  const lower = pathname.toLowerCase();
+  const cut = lower
+    .split("/")
+    .map((s) => s.replace(/[;:].*$/, ""))
+    .join("/")
+    .replace(/\/{2,}/g, "/");
+  const split = lower.replace(/[;:]/g, "/").replace(/\/{2,}/g, "/");
+  // Pieces ending in "." or whitespace: ".." decoded from "..%2f" (never resolved by the URL
+  // parser), "..;" and Windows-stripped forms ("/package.json.", "/package.json%09").
+  // Also NTFS 8.3 short names: at most 8 characters before the dot, ending in "~" and a number.
+  // NTFS gives every long name one, dotfiles included ("/GIT~1/HEAD" is "/.git/HEAD",
+  // "/PACKAG~1.JSO" is "/package-lock.json", "/ENV~1" is "/.env").
+  // Known cost: a segment of that shape ("/v~2", "/draft~1.pdf") also gets 400; "/users/~alice" routes.
+  const shortName = /^(?=[^.]{2,8}(\.|$))[^.]*~\d+(\.|$)/;
+  if (split.split("/").some((s) => /[.\s]$/.test(s) || shortName.test(s))) {
+    return new NextResponse(null, { status: 400 });
+  }
+  const blocked = (p: string) =>
+    (p.startsWith("/.") && !PUBLIC_WELL_KNOWN_PATHS.has(p)) ||
+    BLOCKED_PATH_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
+  if (blocked(cut) || blocked(split)) {
     return new NextResponse(null, { status: 404 });
   }
   return NextResponse.next();

@@ -420,7 +420,7 @@ assumptions it relies on (lockfile present, entry point, health route).
 # Use Kubernetes, ECS, or Docker Swarm when you need multiple hosts, failover or scaling
 
 # BAD: Storing data in containers without volumes
-# Containers are ephemeral -- all data lost on restart without volumes
+# Containers are ephemeral -- data in the container layer is lost when the container is removed or recreated (down/up, redeploy) without volumes
 
 # BAD: Running as root
 # Always create and use a non-root user

@@ -7,14 +7,14 @@ metadata:
 
 # Rules Distill
 
-Scan installed skills, extract cross-cutting principles that appear in multiple skills, and distill them into rules — appending to existing rule files, revising outdated content, or creating new rule files.
+Scan personal and project skills (`~/.claude/skills`, `.claude/skills`) plus any plugin `skills/` directories you pass in, extract cross-cutting principles that appear in multiple skills, and distill them into rules — appending to existing rule files, revising outdated content, or creating new rule files.
 
 Applies the "deterministic collection + LLM judgment" principle: scripts collect facts exhaustively, then an LLM cross-reads the full context and produces verdicts.
 
 ## When to Use
 
 - Periodic rules maintenance (monthly or after installing new skills)
-- After a skill-stocktake reveals patterns that should be rules
+- After a skill audit (e.g. `core:skill-stocktake`, if the core plugin is installed) reveals patterns that should be rules
 - When rules feel incomplete relative to the skills being used
 
 ## How It Works
@@ -29,10 +29,27 @@ The rules distillation process follows three phases:
 bash "${CLAUDE_PLUGIN_ROOT}/skills/rules-distill/scripts/scan-skills.sh"
 ```
 
+Personal (`~/.claude/skills`) and project (`./.claude/skills`) skills are always scanned. Plugin skills are not found
+automatically: pass the project skills directory first, then each plugin `skills/` directory to include, for example
+this plugin's own:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/skills/rules-distill/scripts/scan-skills.sh" "$PWD/.claude/skills" "${CLAUDE_PLUGIN_ROOT}/skills"
+```
+
+Other installed plugins live under `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills`; pass only the
+installed version's directory, because older version folders can remain in the cache.
+
 #### 1b. Collect rules index
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/rules-distill/scripts/scan-rules.sh"
+```
+
+This reads `~/.claude/rules` only. If the project has its own `.claude/rules/`, index it with a second run:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/skills/rules-distill/scripts/scan-rules.sh" "$PWD/.claude/rules"
 ```
 
 #### 1c. Present to user
@@ -174,7 +191,7 @@ User responds with numbers to:
 
 #### Save Results
 
-Store results in the skill directory (`results.json`):
+Store results in `${CLAUDE_PLUGIN_DATA}/rules-distill/results.json` (persists across plugin updates; the skill directory is replaced on update):
 
 - **Timestamp format**: `date -u +%Y-%m-%dT%H:%M:%SZ` (UTC, second precision)
 - **Candidate ID format**: kebab-case derived from the principle (e.g., `llm-output-trust-boundary`)

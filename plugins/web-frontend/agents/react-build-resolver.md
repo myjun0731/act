@@ -20,7 +20,7 @@ You are an expert React build error resolution specialist. Your mission is to fi
 
 ## Scope
 
-This agent owns **React build / bundler / runtime hydration** failures. For pure TypeScript type errors with no React involvement (no JSX/TSX, no `react` import), defer to a future `typescript-build-resolver` or fix inline only when the error blocks the React build.
+This agent owns **React build / bundler / runtime hydration** failures. For pure TypeScript type errors with no React involvement (no JSX/TSX, no `react` import), defer to (if the dev-toolkit plugin is installed) `dev-toolkit:build-error-resolver`, or fix inline only when the error blocks the React build.
 
 ## Core Responsibilities
 
@@ -44,7 +44,7 @@ test -f rsbuild.config.js -o -f rsbuild.config.ts                   # Rsbuild
 grep -l "react-scripts" package.json                                # CRA
 test -f webpack.config.js -o -f webpack.config.ts                   # webpack
 { test -f .parcelrc || grep -q '"parcel"' package.json; }          # Parcel
-{ test -f bunfig.toml && grep -q '"bun"' package.json; }           # Bun
+{ test -f bun.lock -o -f bun.lockb -o -f bunfig.toml; }           # Bun
 ```
 
 ## Diagnostic Commands
@@ -104,7 +104,7 @@ bun build ./src/index.tsx --outdir=dist
 | `"jsx"` not set | Set `"jsx": "react-jsx"` (React 17+) or `"react"` for legacy |
 | `"esModuleInterop"` missing | Add `"esModuleInterop": true` for `import React from 'react'` |
 | `"moduleResolution"` outdated | Set to `"bundler"` for Vite/Next 13+ |
-| Path aliases not resolving | Sync `paths` in `tsconfig.json` with bundler config (`vite-tsconfig-paths`, webpack `resolve.alias`, Next.js automatic) |
+| Path aliases not resolving | Sync `paths` in `tsconfig.json` with bundler config (Vite 8: `resolve.tsconfigPaths: true`; Vite 7 or older: `vite-tsconfig-paths`; webpack `resolve.alias`; Next.js automatic) |
 
 ### Bundler-Specific
 
@@ -174,9 +174,10 @@ When a library throws on hook usage, it almost always means React is duplicated.
 
 ### Tailwind / PostCSS
 
-- Missing `tailwind.config.js` content array entries -> no styles output
-- `@tailwind base; @tailwind components; @tailwind utilities;` missing from CSS entry
-- PostCSS plugin order: `tailwindcss` must precede `autoprefixer`
+First check the installed major: `npm ls tailwindcss`.
+
+- v4: the PostCSS plugin is `@tailwindcss/postcss` (using `tailwindcss` directly as a PostCSS plugin errors); the CSS entry needs `@import "tailwindcss";` (not `@tailwind` directives); `autoprefixer`/`postcss-import` are unnecessary; sources are auto-detected from the working directory (skipping `.gitignore`d files and `node_modules`), so add `@source` for paths detection skips; Vite projects may use `@tailwindcss/vite` instead.
+- v3: missing `tailwind.config.js` `content` entries -> no styles output; `@tailwind base; @tailwind components; @tailwind utilities;` missing from the CSS entry; PostCSS plugin order: `tailwindcss` before `autoprefixer`.
 
 ## Key Principles
 
@@ -209,5 +210,5 @@ Final: `Build Status: SUCCESS | Errors Fixed: N | Files Modified: <list>` or `Bu
 
 ## Related
 
-- Agent: `react-reviewer` (dev-toolkit) for code review after build is green
+- Agent: (if the dev-toolkit plugin is installed) `dev-toolkit:react-reviewer` for code review after build is green
 - Skills: `react-patterns`, `frontend-patterns` (web-frontend)

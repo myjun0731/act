@@ -97,5 +97,5 @@ try {
 ## References
 
 See skill: `springboot-security` for Spring Security authentication and authorization patterns.
-See skill: `quarkus-security` for Quarkus security with JWT/OIDC, RBAC, and CDI.
-See skill: `security-review` for general security checklists.
+See (if the lang-toolkit plugin is installed) `lang-toolkit:quarkus-security` for Quarkus security with JWT/OIDC, RBAC, and CDI.
+See (if the security plugin is installed) `security:security-review` for general security checklists.

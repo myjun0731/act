@@ -55,7 +55,7 @@ The project ships a Claude Code plugin, [`platform-factory-guard`](https://githu
 
 It never executes `pf`, recognizes project configuration such as `pf.yaml` as well as `.platform-factory/`, ignores the per-user plugin directory as a project marker, and fails open. Disable with `PF_GUARD=off`.
 
-Install it as a plugin (requires Node.js 18+):
+Install it as a plugin (its hooks run `node`, so Node.js must be on `PATH`; upstream states no minimum version):
 
 ```text
 /plugin marketplace add CYPT71/platform-factory
@@ -86,7 +86,7 @@ npm install left-pad && pf project freeze && pf build && pf verify .platform-fac
 
 ## Related Skills
 
-- `docker-patterns` - container conventions when a Dockerfile is still involved
-- `deployment-patterns` - rollout and release strategies
+- (if the dev-toolkit plugin is installed) `dev-toolkit:docker-patterns` - container conventions when a Dockerfile is still involved
+- (if the dev-toolkit plugin is installed) `dev-toolkit:deployment-patterns` - rollout and release strategies
 - `kubernetes-patterns` - running the produced image on a cluster
-- `security-review` - reviewing supply-chain and secret handling
+- (if the security plugin is installed) `security:security-review` - reviewing supply-chain and secret handling

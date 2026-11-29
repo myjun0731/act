@@ -6,7 +6,11 @@
 - 라이선스: MIT (아래 원문)
 
 ### 가져온 파일
-- `skills/production-audit`, `skills/search-first` — 변경 내용은 ATTRIBUTION.md
+- 스킬(`skills/<이름>/` 아래 전체): `production-audit`, `search-first`, `orch-pipeline`, `orch-add-feature`, `orch-change-feature`, `orch-fix-defect`, `orch-refine-code`, `orch-build-mvp`, `brownfield-retrospective`, `story-lifecycle`(+ `scripts/ledger.js`), `issue-review`, `growth-log`, `module-governance`, `docs-governance`(+ `references/artifact-role-contract.md`, `scripts/audit-docs.py`·`markdown_links.py`·`module_audit.py`), `product-capability`, `context-and-decisions`(+ `LICENSE`, `references/source.md`, `templates/context.example.md`), `opensource-pipeline`
+- 에이전트 본문: `agents/opensource-forker.md`·`opensource-sanitizer.md`·`opensource-packager.md` → `skills/opensource-pipeline/references/{forker,sanitizer,packager}-protocol.md`
+- 문서: `docs/examples/product-capability-template.md` → `skills/product-capability/templates/product-capability-template.md`
+- `context-and-decisions`는 Matt Pocock의 domain-modeling 스킬(https://github.com/mattpocock/skills, MIT, © 2026 Matt Pocock)을 ECC가 각색한 것이다. 원 라이선스는 `skills/context-and-decisions/LICENSE`.
+- 변경 내용은 ATTRIBUTION.md
 
 ### 원본 라이선스
 

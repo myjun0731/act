@@ -24,7 +24,7 @@ Both sources produce identical Xcode-compatible imagesets. Choose based on need:
 
 | Source | Icons | Requires | Best for |
 |--------|-------|----------|----------|
-| **Iconify API** | 275,000+ from 200+ collections | Internet | Wide selection, specific styles, open source icons |
+| **Iconify API** | 275,000+ from 200+ collections | Internet + macOS (`sips`), python3 for search and collections | Wide selection, specific styles, open source icons |
 | **SF Symbols** | 5,000+ Apple symbols | macOS only | Apple-native style, offline use |
 
 ### 2. Always Match Existing Style
@@ -98,6 +98,8 @@ Browse the SF Symbols app or reference common names:
 ```
 
 Options: `--size <pt>` (default: 68), `--color <hex>` (default: 8E8E93), `--output <dir>` (default: ./icons)
+
+Generation and preview run on macOS only (SVG→PNG via `sips`).
 
 **SF Symbols:**
 ```bash

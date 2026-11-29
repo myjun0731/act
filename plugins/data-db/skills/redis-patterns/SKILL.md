@@ -411,8 +411,8 @@ Use Pub/Sub for fire-and-forget. Switch to Streams if you need guaranteed delive
 
 ## Related
 
-- Skill: `postgres-patterns` — relational data patterns
-- Skill: `backend-patterns` — API and service layer patterns
-- Skill: `database-migrations` — schema versioning
-- Skill: `django-patterns` — Django cache framework integration
-- Agent: `database-reviewer` — full database review workflow
+- (if the dev-toolkit plugin is installed) Skill: `dev-toolkit:postgres-patterns` — relational data patterns
+- (if the dev-toolkit plugin is installed) Skill: `dev-toolkit:backend-patterns` — API and service layer patterns
+- (if the dev-toolkit plugin is installed) Skill: `dev-toolkit:database-migrations` — schema versioning
+- (if the lang-toolkit plugin is installed) Skill: `lang-toolkit:django-patterns` — Django cache framework integration
+- (if the dev-toolkit plugin is installed) Agent: `dev-toolkit:database-reviewer` — full database review workflow

@@ -136,5 +136,5 @@ release-note variant, or create a fresh skill.
 
 ## Related
 
-- `search-first` - General search-before-building workflow.
+- `sdlc:search-first` (if sdlc is installed) - General search-before-building workflow.
 - `skill-stocktake` - Audit installed skills for health, duplicates, and gaps.

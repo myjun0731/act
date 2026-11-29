@@ -51,18 +51,45 @@ rsync -av --exclude='.git' --exclude='node_modules' --exclude='__pycache__' \
 
 ### Step 3: Secret Detection and Stripping
 
-Scan ALL files for these patterns. Extract each secret into an environment variable and add the variable name with a placeholder value (never the real value) to `.env.example`, rather than deleting the setting:
+Scan ALL files for these patterns with `grep -P` or `rg --pcre2` (`(?i)` = any case; several patterns
+use look-aheads, which plain `rg` and the Grep tool reject). Extract each secret into an environment variable and add the variable name with a placeholder value (never the real value) to `.env.example`, rather than deleting the setting:
 
 ```
-# API keys and tokens
-[A-Za-z0-9_]*(KEY|TOKEN|SECRET|PASSWORD|PASS|API_KEY|AUTH)[A-Za-z0-9_]*\s*[=:]\s*['\"]?[A-Za-z0-9+/=_-]{8,}
+# Credential-named assignments, a broader form of sanitizer Step 1 (1a)/(1b)/(2)/(3) (the forker
+# matches identifier values too and leaves them per the rule below the block): the name ENDS in
+# password, passwd, pass, pwd, secret, token or private key, optionally followed by a key, environment
+# or number suffix (auth_token, "password": in JSON, secret_key_base, DB_PASSWORD_PROD, password1).
+# Quoted literals; unquoted values that contain a digit and are not a reference (os.environ[...],
+# process.env.X, settings.X, $VAR); XML elements. tokenizer_name, AUTH_PROVIDER do not match.
+(?i)(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?(\s*:\s*&?[A-Za-z_][A-Za-z0-9_.\[\]]*)?\s*(:=|=>|[=:])\s*([bBrRuUfF]{1,2}(?=['"]))?['"`][^\s'"${<%*][^\s'"`]{7,}['"`]
+(?i)(secret|token|passw(or)?d|pwd|[_-]pass|private[_-]?key)([_-]?(access[_-]?)?key([_-]?(base|id))?|[_-]?(value|prod|production|dev|development|staging|stage|test|qa|uat|live|local|rw|ro|admin|root|old|new|b64|base64|enc|encrypted))*([_-]?v?[0-9]+)?['"]?\]?\s*(:=|=>|[=:])\s*(?![./~])(?![A-Za-z_]+\.[A-Za-z_])(?=[^\s'"]*[0-9])[A-Za-z0-9+/=_.@!*#^&~-]{8,}(?=\s|$)
+(?i)<[A-Za-z0-9_.:-]*(secret|token|passw(or)?d|pwd)>[^\s<$]{8,}</
+
+# Other *key names (STRIPE_KEY, apiKey, accessKey, OPENAI_API_KEY): only a 16+ character value with a
+# digit, so code such as sort_key: "created_at" or cache_key = "users-list-v2" is left alone
+(?i)([_-]|api|access|private|secret)key['"]?\]?\s*(:=|=>|[=:])\s*['"]?(?=[A-Za-z0-9+/=_-]*[0-9])[A-Za-z0-9+/=_-]{16,}
+
+# Laravel APP_KEY, Docker/npm "auth" (base64 user:password), Kubernetes Secret data keys
+base64:[A-Za-z0-9+/]{40,}={0,2}
+(?i)(?<![A-Za-z0-9])_?auth['"]?\s*[=:]\s*['"]?[A-Za-z0-9+/]{16,}={0,2}(?=['"\s,}]|$)
+(?i)(tls\.key|ssh-privatekey|\.dockerconfigjson|\.dockercfg)['"]?\s*:\s*['"]?(?![./~])[A-Za-z0-9+/]{20,}
+# Credentials on a command line or in an Authorization header
+\b(docker|podman|nerdctl|helm)\b.*\blogin\b.*\s(-p|--password)[ =]['"]?[^\s'"$-][^\s'"]{5,}
+\bmysql(dump|admin)?\b.*\s-p['"]?[^\s'"$-][^\s'"]{5,}
+\bcurl\b.*\s(-u|--user)[ =]?['"]?[^\s:'"$]+:[^\s'"$]{6,}
+(?i)authorization['"]?\s*[:=]\s*['"]?(bearer|basic|token)\s+[A-Za-z0-9+/=._~-]{16,}
+
+# Stripe live keys / Slack tokens
+[sr]k_live_[A-Za-z0-9]{16,}
+xox[abprs]-[A-Za-z0-9-]{10,}
 
 # AWS credentials
 AKIA[0-9A-Z]{16}
 (?i)(aws_secret_access_key|aws_secret)\s*[=:]\s*['"]?[A-Za-z0-9+/=]{20,}
 
-# Database connection strings
-(postgres|mysql|mongodb|redis):\/\/[^\s'"]+
+# Database connection strings, and any URL with user:password@
+(?i)(postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?|amqps?)(\+[a-z0-9]+)?:\/\/[^\s'"]+
+(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@'"]+:[^/\s@'"$]+@[^\s'"]+
 
 # JWT tokens (3-segment: header.payload.signature)
 eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+
@@ -86,8 +113,17 @@ SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}
 key-[A-Za-z0-9]{32}
 
 # Generic env file secrets (WARNING — manual review, do NOT auto-strip)
+# Uses a look-ahead, so it needs PCRE: `rg --pcre2` or `grep -P` (plain rg and the Grep tool reject it)
 ^[A-Z_]+=((?!true|false|yes|no|on|off|production|development|staging|test|debug|info|warn|error|localhost|0\.0\.0\.0|127\.0\.0\.1|\d+$).{16,})$
 ```
+
+A match is not always a secret. A quoted value that is an obvious placeholder
+(`GITHUB_TOKEN="your_github_token_here"`), or one of the identifier values listed in sanitizer
+Step 1 under a name without `pass`, `pwd`, `secret` or `private key`
+(`csrf_token = "csrfmiddlewaretoken"`, `AUTH_TOKEN: "Authorization"`,
+`refresh_token: "refresh_token"`; exact match, case included), is program logic or documentation:
+leave it as it is and list it under Warnings in `FORK_REPORT.md`. Any other value is a secret,
+letters-only or not. When a value could be either, treat it as a secret.
 
 **Files to always remove:**
 - `.env` and variants (`.env.local`, `.env.production`, `.env.development`)
@@ -97,11 +133,42 @@ key-[A-Za-z0-9]{32}
 - `.claude/settings.json`
 - `sessions/`
 - `*.map` (source maps expose original source structure and file paths)
+- `.gitleaksignore` (it hides findings from the secret scanner)
 
 **Files to strip content from (not remove):**
 - `docker-compose.yml` — replace hardcoded values with `${VAR_NAME}`
 - `config/` files — parameterize secrets
 - `nginx.conf` — replace internal domains
+
+**Then check with a dedicated scanner.** The patterns above are a backstop: a regex finds only the
+shapes it was written for. After stripping, run gitleaks, or TruffleHog if gitleaks is not
+installed, over `TARGET_DIR`. It has no git history yet, so a directory scan covers it. Strip every
+finding the same way, and re-run until the scan is clean. A finding on an obvious placeholder
+(`changeme`, `your-token-here`, `YOUR_TOKEN_HERE`, `xxxxxxxx`, a run of `0` or `X`) is not a secret:
+leave it, list it under Warnings in `FORK_REPORT.md` with the rule ID and file:line, and do not
+re-run for it. The flags make the scan ignore the project's own `.gitleaks.toml`, `gitleaks:allow`
+and `trufflehog:ignore`; a `.gitleaksignore` cannot be ignored, so it is reported:
+
+```bash
+[ -e TARGET_DIR/.gitleaksignore ] && echo "SUPPRESSION FILE: .gitleaksignore (gitleaks applies it whatever the flags say; remove it from TARGET_DIR)"
+if command -v gitleaks >/dev/null 2>&1; then
+  tmp=$(mktemp -d); mkdir "$tmp/noignore"
+  printf '[extend]\nuseDefault = true\n' > "$tmp/gitleaks.toml"   # the built-in rules, never the project's config
+  gitleaks dir --no-banner --redact --exit-code 2 --config "$tmp/gitleaks.toml" \
+    --gitleaks-ignore-path "$tmp/noignore" --ignore-gitleaks-allow TARGET_DIR
+  echo "gitleaks rc=$? (0 = clean, 2 = findings, other = scan error)"
+  rm -rf "$tmp"
+elif command -v trufflehog >/dev/null 2>&1; then
+  trufflehog filesystem TARGET_DIR --no-verification --no-update --no-ignore-tag --fail --fail-on-scan-errors
+  echo "trufflehog rc=$? (0 = clean, 183 = findings, other = scan error)"
+else
+  echo "SECRET SCANNER NOT RUN: neither gitleaks nor trufflehog is installed"
+fi
+```
+
+On `SUPPRESSION FILE`, remove that file and re-run. If the scanner is missing or ends with a scan
+error, say so under Warnings in `FORK_REPORT.md`. Do not report the fork as clean. The sanitizer
+stage requires the scanner and fails without it.
 
 ### Step 4: Internal Reference Replacement
 

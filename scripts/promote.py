@@ -1,24 +1,27 @@
 #!/usr/bin/env python
-"""act 채널 승격 — 한 채널에서 다음 채널로 올린다(브랜치 머지 + 접미사 재설정).
+"""act channel promotion - move one channel up to the next (branch merge + suffix reset).
 
-흐름:  dev ──dev-to-beta──> beta ──beta-to-rc──> rc ──rc-to-ga──> main
+Flow:  dev ──dev-to-beta──> beta ──beta-to-rc──> rc ──rc-to-ga──> main
 
-각 승격은 상위 브랜치를 대상 브랜치로 머지하고(충돌 시 상위 내용 우선 -X theirs),
-마켓플레이스 버전의 단계 접미사를 대상 채널로 바꿔(시드 1로 리셋) 커밋·push 한다.
-태그·GitHub Release 는 승격 뒤 대상 브랜치에서 release.py 로 따로 만든다(안내 출력).
+Each promotion merges the upstream branch into the target branch (conflicts favour upstream content, -X theirs),
+switches the stage suffix of the marketplace version to the target channel (seed reset to 1), commits and pushes.
+-X theirs does not settle modify/delete or rename conflicts. When the merge still conflicts, the script prints the
+conflicting paths, aborts the merge itself (git merge --abort), checks the original branch out again and exits 1, so
+nothing is left half merged; resolve the conflict by hand (merge without the script) and run it again.
+Tags and the GitHub Release are made afterwards on the target branch with release.py (instructions are printed).
 
-  dev-to-beta :  1.x.y-dev.N  -> 1.x.y-beta.1   (브랜치 beta)
-  beta-to-rc  :  1.x.y-beta.N -> 1.x.y-rc.1     (브랜치 rc)
-  rc-to-ga    :  1.x.y-rc.N   -> 1.x.y          (브랜치 main; 정식)
+  dev-to-beta :  1.x.y-dev.N  -> 1.x.y-beta.1   (branch beta)
+  beta-to-rc  :  1.x.y-beta.N -> 1.x.y-rc.1     (branch rc)
+  rc-to-ga    :  1.x.y-rc.N   -> 1.x.y          (branch main; GA)
 
-※ 포인트 릴리스로 새 트레인을 시작할 때는 main 에서 CHANGELOG 에 새 베이스(1.x.(y+1)) 섹션을
-   추가하고 dev 로 back-merge 한 뒤 dev 에서 다시 시드를 쌓는다. RSR(main 핫픽스)도 dev 로 back-merge 할 것.
+Note: to start a new train for a point release, add the new base (1.x.(y+1)) section to CHANGELOG on main,
+   back-merge into dev, and build seeds on dev again. Back-merge RSR (main hotfixes) into dev as well.
 
-사용
-  python scripts/promote.py dev-to-beta          # 미리보기
-  python scripts/promote.py dev-to-beta --run     # 실제 머지·커밋·push
+Usage
+  python scripts/promote.py dev-to-beta          # preview
+  python scripts/promote.py dev-to-beta --run     # real merge, commit and push
 """
-import argparse, re, subprocess, sys
+import argparse, json, re, subprocess, sys
 from pathlib import Path
 
 try:
@@ -40,7 +43,7 @@ HOPS = {
 def git(*args, check=True):
     r = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, encoding="utf-8")
     if check and r.returncode != 0:
-        sys.exit(f"[promote] git {' '.join(args)} 실패:\n{r.stderr.strip()}")
+        sys.exit(f"[promote] git {' '.join(args)} 실패:\n{(r.stdout + r.stderr).strip()}")
     return r
 
 
@@ -52,6 +55,26 @@ def read_mkt_version():
     return v.group(1) if v else None
 
 
+def ref_mkt_version(ref):
+    """marketplace.json metadata.version as of ref (a branch). Read from the commit, not the working tree."""
+    r = git("show", f"{ref}:.claude-plugin/marketplace.json", check=False)
+    if r.returncode != 0:
+        sys.exit(f"[promote] {ref} 에서 marketplace.json 을 읽지 못했습니다:\n{r.stderr.strip()}")
+    return (json.loads(r.stdout).get("metadata") or {}).get("version")
+
+
+def require_synced(b):
+    """Local branch b must exist and be the same commit as origin/b (so a stale local branch is not promoted and pushed)."""
+    local = git("rev-parse", "--verify", "--quiet", f"refs/heads/{b}", check=False)
+    remote = git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{b}", check=False)
+    if remote.returncode != 0:
+        sys.exit(f"[promote] origin/{b} 가 없습니다. 먼저 push 하세요.")
+    if local.returncode != 0:
+        sys.exit(f"[promote] 로컬 {b} 브랜치가 없습니다. git checkout {b} 로 origin/{b} 를 받아 두세요.")
+    if local.stdout.strip() != remote.stdout.strip():
+        sys.exit(f"[promote] 로컬 {b} 이 origin/{b} 과 다릅니다. 먼저 push/pull 하세요.")
+
+
 def base_version(ver):
     return re.split(r"[-+]", ver, maxsplit=1)[0] if ver else ver
 
@@ -61,7 +84,7 @@ def set_mkt_version(newv):
     m = re.search(r'"metadata"\s*:\s*\{', text)
     head, tail = text[: m.end()], text[m.end():]
     tail2 = re.sub(r'("version"\s*:\s*")[^"]*(")', r"\g<1>" + newv + r"\g<2>", tail, count=1)
-    MKT.write_text(head + tail2, encoding="utf-8")
+    MKT.write_text(head + tail2, encoding="utf-8", newline="\n")
 
 
 def main():
@@ -74,9 +97,18 @@ def main():
 
     if git("status", "--porcelain").stdout.strip():
         sys.exit("[promote] 커밋하지 않은 변경이 있습니다. 먼저 정리하세요.")
-    git("fetch", "--quiet", "origin", check=False)
+    if git("fetch", "--quiet", "origin", check=False).returncode != 0:
+        if a.run:
+            sys.exit("[promote] git fetch origin 실패. origin 과 동기화를 확인할 수 없습니다.")
+        print("[promote] ! git fetch origin 실패 — 마지막으로 받은 origin 기준으로 미리 봅니다.")
+    for b in (src, tgt):
+        require_synced(b)
 
-    cur = read_mkt_version()
+    # The new version is computed from the upstream (src) branch's version, not from the checked-out branch
+    # (so running it on the target branch does not roll back to the target's old version).
+    cur = ref_mkt_version(src)
+    if not cur:
+        sys.exit(f"[promote] {src} 의 marketplace.json 에 metadata.version 이 없습니다.")
     base = base_version(cur)
     newv = base if suffix is None else f"{base}-{suffix}.1"
 
@@ -89,8 +121,22 @@ def main():
         print(f"이후: git checkout {tgt} && python scripts/release.py --stage {nxt} --push")
         return
 
+    orig = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     git("checkout", tgt)
-    git("merge", "-X", "theirs", "--no-ff", src, "-m", f"promote: {src} -> {tgt}")
+    m = git("merge", "-X", "theirs", "--no-ff", src, "-m", f"promote: {src} -> {tgt}", check=False)
+    if m.returncode != 0:
+        conflicted = git("diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+        print((m.stdout + m.stderr).strip())
+        in_merge = git("rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
+        aborted = (not in_merge) or git("merge", "--abort", check=False).returncode == 0
+        back = git("checkout", orig, check=False).returncode == 0 if orig != tgt else True
+        print("[promote] 머지 충돌(-X theirs 로 풀리지 않는 삭제/이름변경 충돌 등):" if conflicted else "[promote] 머지 실패.")
+        for f in conflicted:
+            print(f"  - {f}")
+        if aborted and back:
+            sys.exit(f"[promote] 머지를 취소했습니다(git merge --abort). {orig} 브랜치로 돌아왔고 아무것도 커밋·push 하지 않았습니다.\n"
+                     f"충돌을 직접 해결해 {tgt} 에 머지·push 한 뒤 다시 실행하세요.")
+        sys.exit(f"[promote] 머지 취소에 실패했습니다. {tgt} 브랜치에서 git merge --abort 를 실행한 뒤 git checkout {orig} 하세요.")
     if read_mkt_version() != newv:
         set_mkt_version(newv)
         git("add", ".claude-plugin/marketplace.json")

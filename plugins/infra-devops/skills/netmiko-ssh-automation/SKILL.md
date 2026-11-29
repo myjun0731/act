@@ -50,7 +50,6 @@ device = {
     "conn_timeout": 10,
     "auth_timeout": 20,
     "banner_timeout": 15,
-    "read_timeout_override": 30,
 }
 
 try:
@@ -66,6 +65,10 @@ except NetmikoTimeoutException:
 except ReadTimeout:
     print("Command read timed out")
 ```
+
+Set the read timeout per command with `read_timeout=`. Do not also put
+`read_timeout_override` in the device dict: when set, it replaces every
+per-command `read_timeout` (in `send_command` and `send_command_timing`).
 
 Use placeholder addresses from documentation ranges in examples. Keep real
 inventory in an ignored local file or a secrets-managed system.
@@ -83,6 +86,8 @@ def collect_show(device: dict[str, Any], command: str) -> dict[str, Any]:
             output = conn.send_command(command, read_timeout=45)
         return {"host": host, "ok": True, "output": output}
     except (NetmikoAuthenticationException, NetmikoTimeoutException, ReadTimeout) as exc:
+        return {"host": host, "ok": False, "error": type(exc).__name__}
+    except Exception as exc:  # e.g. refused port, SSHException, bad device_type: report it, keep the batch running
         return {"host": host, "ok": False, "error": type(exc).__name__}
 
 results = []

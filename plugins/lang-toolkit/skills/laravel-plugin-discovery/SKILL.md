@@ -9,7 +9,7 @@ metadata:
 
 Find, evaluate, and choose healthy Laravel packages using the LaraPlugins.io MCP server.
 
-> **Requires the LaraPlugins MCP server.** This plugin does not bundle it. Configure it first (see [MCP Requirement](#mcp-requirement)); if the `SearchPluginTool` / `GetPluginDetailsTool` tools are not available in the session, tell the user the MCP is missing and fall back to Packagist/GitHub research instead of inventing health scores.
+> **Requires the LaraPlugins MCP server.** This plugin does not bundle it. Configure it first (see [MCP Requirement](#mcp-requirement)); if no `mcp__laraplugins__*` tools (such as `search-plugin-tool` / `get-plugin-details-tool`) are available in the session, tell the user the MCP is missing and fall back to Packagist/GitHub research instead of inventing health scores.
 
 ## When to Use
 
@@ -34,27 +34,35 @@ No API key required — the server is free for the Laravel community.
 
 ## MCP Tools
 
-The LaraPlugins MCP provides two primary tools:
+The LaraPlugins MCP exposes these tools (in Claude Code they appear as `mcp__laraplugins__<tool-name>`). The two used most are `search-plugin-tool` and `get-plugin-details-tool`; the server also provides:
 
-### SearchPluginTool
+- `search-plugin-semantic-tool` — natural-language search (`query`, optional `limit` 1-25); best for use-case queries such as "a package for PDF invoices with custom templates"
+- `get-plugin-lists-tool` — curated package lists (optional `list` slug)
+- `get-curated-tool-recommendations` — curated non-package tool recommendations by category (optional `category`)
+
+### search-plugin-tool
 
 Search packages by keyword, health score, vendor, and version compatibility.
 
 **Parameters:**
 - `text_search` (string, optional): Keyword to search (e.g. "permission", "admin", "api")
-- `health_score` (string, optional): Filter by health band — `Healthy`, `Medium`, `Unhealthy`, or `Unrated`
+- `health_score` (string, optional): Filter by health band — `healthy`, `medium`, `unhealthy`, or `unrated` (lowercase)
 - `laravel_compatibility` (string, optional): Filter by Laravel version — `"5"`, `"6"`, `"7"`, `"8"`, `"9"`, `"10"`, `"11"`, `"12"`, `"13"`
-- `php_compatibility` (string, optional): Filter by PHP version — `"7.4"`, `"8.0"`, `"8.1"`, `"8.2"`, `"8.3"`, `"8.4"`, `"8.5"`
+- `php_version` (string, optional): Filter by PHP version — `"5.0"` … `"7.4"`, `"8.0"`, `"8.1"`, `"8.2"`, `"8.3"`, `"8.4"`, `"8.5"`
 - `vendor_filter` (string, optional): Filter by vendor name (e.g. "spatie", "laravel")
-- `page` (number, optional): Page number for pagination
+- `is_secure` (boolean, optional): Only packages with the LaraPlugins Secure badge
+- `return_archived` (boolean, optional, default false): Include archived packages
+- `page` (integer, optional): Page number for pagination
 
-### GetPluginDetailsTool
+### get-plugin-details-tool
 
-Fetch detailed metrics, readme content, and version history for a specific package.
+Fetch detailed metrics, readme content, security advisories, and version history for a specific package.
 
 **Parameters:**
-- `package` (string, required): Full Composer package name (e.g. "spatie/laravel-permission")
-- `include_versions` (boolean, optional): Include version history in response
+- `package` (string): Full Composer package name (e.g. "spatie/laravel-permission")
+- `include_versions` (boolean, optional, default false): Include version history in response
+- `include_readme` (boolean, optional, default false): Include the full README markdown
+- `include_security_advisories` (boolean, optional, default false): Include security advisories (CVEs, active advisories)
 
 ---
 
@@ -64,7 +72,7 @@ Fetch detailed metrics, readme content, and version history for a specific packa
 
 When the user wants to discover packages for a feature:
 
-1. Use `SearchPluginTool` with relevant keywords
+1. Use `search-plugin-tool` (or `search-plugin-semantic-tool` for a natural-language description) with relevant keywords
 2. Apply filters for health score, Laravel version, or PHP version
 3. Review the results with package names, descriptions, and health indicators
 
@@ -72,7 +80,7 @@ When the user wants to discover packages for a feature:
 
 When the user wants to assess a specific package:
 
-1. Use `GetPluginDetailsTool` with the package name
+1. Use `get-plugin-details-tool` with the package name (add `include_security_advisories: true` before recommending it)
 2. Review health score, last updated date, Laravel version support
 3. Check vendor reputation and risk indicators
 
@@ -80,7 +88,7 @@ When the user wants to assess a specific package:
 
 When the user needs Laravel or PHP version compatibility:
 
-1. Search with `laravel_compatibility` filter set to their version
+1. Search with the `laravel_compatibility` and/or `php_version` filter set to their version
 2. Or get details on a specific package to see its supported versions
 
 ---
@@ -90,9 +98,9 @@ When the user needs Laravel or PHP version compatibility:
 ### Example: Find Authentication Packages
 
 ```
-SearchPluginTool({
+search-plugin-tool({
   text_search: "authentication",
-  health_score: "Healthy"
+  health_score: "healthy"
 })
 ```
 
@@ -105,7 +113,7 @@ Returns packages matching "authentication" with healthy status:
 ### Example: Find Laravel 12 Compatible Packages
 
 ```
-SearchPluginTool({
+search-plugin-tool({
   text_search: "admin panel",
   laravel_compatibility: "12"
 })
@@ -116,7 +124,7 @@ Returns packages compatible with Laravel 12.
 ### Example: Get Package Details
 
 ```
-GetPluginDetailsTool({
+get-plugin-details-tool({
   package: "spatie/laravel-permission",
   include_versions: true
 })
@@ -132,9 +140,9 @@ Returns:
 ### Example: Find Packages by Vendor
 
 ```
-SearchPluginTool({
+search-plugin-tool({
   vendor_filter: "spatie",
-  health_score: "Healthy"
+  health_score: "healthy"
 })
 ```
 
@@ -148,21 +156,21 @@ Returns all healthy packages from vendor "spatie".
 
 | Health Band | Meaning |
 |-------------|---------|
-| `Healthy` | Active maintenance, recent updates |
-| `Medium` | Occasional updates, may need attention |
-| `Unhealthy` | Abandoned or infrequently maintained |
-| `Unrated` | Not yet assessed |
+| `healthy` | Active maintenance, recent updates |
+| `medium` | Occasional updates, may need attention |
+| `unhealthy` | Abandoned or infrequently maintained |
+| `unrated` | Not yet assessed |
 
-**Recommendation**: Prefer `Healthy` packages for production applications.
+**Recommendation**: Prefer `healthy` packages for production applications.
 
 ### By Laravel Version
 
 | Version | Notes |
 |---------|-------|
-| `13` | Latest Laravel |
-| `12` | Current stable |
-| `11` | Still widely used |
-| `10` | Legacy but common |
+| `13` | Current release |
+| `12` | Security fixes only (until Feb 2027) |
+| `11` | End of life (Mar 2026) |
+| `10` | End of life |
 | `5`-`9` | Deprecated |
 
 **Recommendation**: Match the target project's Laravel version.
@@ -171,9 +179,9 @@ Returns all healthy packages from vendor "spatie".
 
 ```typescript
 // Find healthy, Laravel 12 compatible packages for permissions
-SearchPluginTool({
+search-plugin-tool({
   text_search: "permission",
-  health_score: "Healthy",
+  health_score: "healthy",
   laravel_compatibility: "12"
 })
 ```
@@ -216,10 +224,10 @@ The detailed response includes:
 
 ## Best Practices
 
-1. **Always filter by health** — Use `health_score: "Healthy"` for production projects
+1. **Always filter by health** — Use `health_score: "healthy"` for production projects
 2. **Match Laravel version** — Always check `laravel_compatibility` matches the target project
 3. **Check vendor reputation** — Prefer packages from known vendors (spatie, laravel, etc.)
-4. **Review before recommending** — Use GetPluginDetailsTool for a comprehensive assessment
+4. **Review before recommending** — Use `get-plugin-details-tool` for a comprehensive assessment
 5. **No API key needed** — The MCP is free, no authentication required
 
 ---
@@ -229,4 +237,4 @@ The detailed response includes:
 - `laravel-patterns` — Laravel architecture and patterns
 - `laravel-tdd` — Test-driven development for Laravel
 - `laravel-security` — Laravel security best practices
-- `documentation-lookup` — General library documentation lookup (Context7)
+- (if the dev-toolkit plugin is installed) `dev-toolkit:documentation-lookup` — General library documentation lookup (Context7)

@@ -164,12 +164,13 @@ Combine scene extraction with text generation:
 ```python
 from videodb import SceneExtractionType
 
-# First index scenes
-scenes = video.index_scenes(
+# First index scenes (index_scenes returns the scene index ID, a str)
+scene_index_id = video.index_scenes(
     extraction_type=SceneExtractionType.time_based,
     extraction_config={"time": 10},
     prompt="Describe the visual content in this scene.",
 )
+scenes = video.get_scene_index(scene_index_id) or []  # list of scene records
 
 # Get transcript for spoken context
 transcript_text = video.get_transcript_text()

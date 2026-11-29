@@ -131,7 +131,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/frontend-design-direction/scripts/check-evide
 
 The record contains:
 
-- `contract`: the checkable product constraints or a local contract reference.
+- `contract`: a nonempty string — the checkable product constraints, or a relative path/reference to a local contract file.
 - `targetViewports`: a nonempty array of viewport strings from the contract,
   such as `["390x844", "1440x900"]`. Each target requires a matching `viewport`
   entry in `renderedEvidence`; one mobile capture cannot cover a desktop target.

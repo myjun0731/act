@@ -16,6 +16,7 @@ Analyze test coverage, identify gaps, and generate missing tests to reach 80%+ c
 | Python `unittest` (`tests/test_*.py`, no pytest config) | `python -m coverage run --source=<package> -m unittest discover -s tests; python -m coverage json` (`;`, not `&&`: a failing test exits 1 and would skip the report) |
 | `Cargo.toml` | `cargo llvm-cov --json` |
 | `pom.xml` with JaCoCo | `mvn test jacoco:report` |
+| `build.gradle(.kts)` with the `jacoco` plugin | `./gradlew test jacocoTestReport` (HTML under `build/reports/jacoco/test/html/`; XML needs `reports { xml.required = true }`) |
 | `go.mod` | `go test -coverprofile=coverage.out ./...` |
 
 If the coverage tool is not installed (`pytest-cov`, `coverage`, `@vitest/coverage-v8`, `cargo-llvm-cov`, JaCoCo plugin), say so and ask before installing it — installing is a project or system change. For Python without `coverage`, the standard library gives line coverage with no install:

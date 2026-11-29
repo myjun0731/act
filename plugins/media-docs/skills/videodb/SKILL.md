@@ -133,7 +133,7 @@ video = coll.upload(file_path="/path/to/video.mp4")
 ### Transcript + subtitle
 
 ```python
-# force=True skips the error if the video is already indexed
+# force=True avoids the "already exists" error (the server may re-index, which can incur cost)
 video.index_spoken_words(force=True)
 text = video.get_transcript_text()
 stream_url = video.add_subtitle()
@@ -298,7 +298,7 @@ except InvalidRequestError as e:
 
 | Scenario | Error message | Solution |
 |----------|--------------|----------|
-| Indexing an already-indexed video | `Spoken word index for video already exists` | Use `video.index_spoken_words(force=True)` to skip if already indexed |
+| Indexing an already-indexed video | `Spoken word index for video already exists` | Use `video.index_spoken_words(force=True)` (avoids the error; the server may re-index, which can incur cost) |
 | Scene index already exists | `Scene index with id XXXX already exists` | Extract the existing `scene_index_id` from the error with `re.search(r"id\s+([a-f0-9]+)", str(e))` |
 | Search finds no matches | `InvalidRequestError: No results found` | Catch the exception and treat as empty results (`shots = []`) |
 | Reframe times out | Blocks indefinitely on long videos | Use `start`/`end` to limit segment, or pass `callback_url` for async |
@@ -322,8 +322,8 @@ Use `ws_listener.py` to capture WebSocket events during recording sessions. Desk
 #### Quick Start
 
 1. **Choose state dir**: `STATE_DIR="${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}"`
-2. **Start listener** from the project directory, so it reads the project's `.env`: `VIDEODB_EVENTS_DIR="$STATE_DIR" python "${CLAUDE_SKILL_DIR}/scripts/ws_listener.py" --clear "$STATE_DIR" &`
-3. **Get WebSocket ID**: `cat "$STATE_DIR/videodb_ws_id"`
+2. **Start listener** from the project directory, so it reads the project's `.env`. Remove a stale ID first: `rm -f "$STATE_DIR/videodb_ws_id"; VIDEODB_EVENTS_DIR="$STATE_DIR" python "${CLAUDE_SKILL_DIR}/scripts/ws_listener.py" --clear "$STATE_DIR" &`
+3. **Get WebSocket ID** once the listener has written it: `for i in $(seq 60); do [ -s "$STATE_DIR/videodb_ws_id" ] && break; sleep 0.5; done; cat "$STATE_DIR/videodb_ws_id"`
 4. **Run capture code** (see reference/capture.md for the full workflow)
 5. **Events written to**: `$STATE_DIR/videodb_events.jsonl`
 
@@ -354,9 +354,10 @@ if events_file.exists():
 
 transcripts = [e["data"]["text"] for e in events if e.get("channel") == "transcript"]
 cutoff = time.time() - 300
+# Visual results arrive as "scene_index" (the channel name in VideoDB's SDKs) or "visual_index"
 recent_visual = [
     e for e in events
-    if e.get("channel") == "visual_index" and e["unix_ts"] > cutoff
+    if e.get("channel") in ("scene_index", "visual_index") and e["unix_ts"] > cutoff
 ]
 ```
 

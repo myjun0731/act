@@ -26,7 +26,9 @@ def generate_spec(
     """
     skill_content = skill_path.read_text(encoding="utf-8")
     prompt_template = (PROMPTS_DIR / "spec_generator.md").read_text(encoding="utf-8")
-    base_prompt = prompt_template.replace("{skill_content}", skill_content)
+    # Fill the path first so a literal "{skill_path}" inside the skill text stays untouched.
+    base_prompt = (prompt_template.replace("{skill_path}", str(skill_path))
+                   .replace("{skill_content}", skill_content))
 
     last_error: Exception | None = None
 

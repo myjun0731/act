@@ -112,7 +112,8 @@ BGP_SUMMARY_RE = re.compile(
     r"(?P<input_queue>\d+)\s+"
     r"(?P<output_queue>\d+)\s+"
     r"(?P<uptime>\S+)\s+"
-    r"(?P<state_or_prefixes>\S+)$",
+    # States can carry a reason in parentheses: "Idle (Admin)", "Idle (PfxCt)".
+    r"(?P<state_or_prefixes>\S+(?: \([^)]*\))?)\s*$",
     re.M,
 )
 

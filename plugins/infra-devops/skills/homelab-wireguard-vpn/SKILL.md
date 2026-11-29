@@ -141,7 +141,7 @@ def generate_keypair() -> tuple[str, str]:
     """Generate a WireGuard keypair. Returns (private_key, public_key)."""
     private = subprocess.check_output(["wg", "genkey"]).decode().strip()
     public = subprocess.run(
-        ["wg", "pubkey"], input=private.encode(), capture_output=True
+        ["wg", "pubkey"], input=private.encode(), capture_output=True, check=True
     ).stdout.decode().strip()
     return private, public
 

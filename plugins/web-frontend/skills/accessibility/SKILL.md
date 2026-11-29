@@ -138,7 +138,7 @@ Switch(
 
 ## Best Practices Checklist
 
-- [ ] Interactive elements meet the **24x24px** (Web) or **44x44pt** (Native) target size.
+- [ ] Interactive elements meet the **24x24 CSS px** (Web), **44x44pt** (iOS) or **48x48dp** (Android) target size.
 - [ ] Focus indicators are clearly visible and high-contrast.
 - [ ] Modals **contain focus** while open, and release it cleanly on close (`Escape` key or close button).
 - [ ] Dropdowns and menus restore focus to the trigger element on close.
@@ -158,5 +158,5 @@ Switch(
 
 - `frontend-patterns`
 - `design-system`
-- `liquid-glass-design`
-- `swiftui-patterns`
+- (if the mobile plugin is installed) `mobile:liquid-glass-design`
+- (if the mobile plugin is installed) `mobile:swiftui-patterns`

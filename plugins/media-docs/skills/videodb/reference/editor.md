@@ -230,12 +230,12 @@ There are two ways to add captions to video.
 
 ### Method 1: Subtitle Workflow (simplest)
 
-Use `video.add_subtitle()` to burn subtitles directly onto a video stream. This uses the `videodb.timeline.Timeline` internally:
+Use `video.add_subtitle()` to burn subtitles directly onto a video stream. This calls the server-side `add_subtitles` workflow and returns a stream URL:
 
 ```python
 from videodb import SubtitleStyle
 
-# Video must have spoken words indexed first (force=True skips if already done)
+# Video must have spoken words indexed first (force=True avoids the "already exists" error; the server may re-index, which can incur cost)
 video.index_spoken_words(force=True)
 
 # Add subtitles with default styling
@@ -266,7 +266,7 @@ from videodb.editor import (
     CaptionAnimation,
 )
 
-# Video must have spoken words indexed first (force=True skips if already done)
+# Video must have spoken words indexed first (force=True avoids the "already exists" error; the server may re-index, which can incur cost)
 video.index_spoken_words(force=True)
 
 # Create a caption asset
@@ -437,11 +437,11 @@ VideoDB has two separate timeline systems. They are **not interchangeable**:
 | | `videodb.timeline.Timeline` | `videodb.editor.Timeline` (Editor API) |
 |---|---|---|
 | **Import** | `from videodb.timeline import Timeline` | `from videodb.editor import Timeline as EditorTimeline` |
-| **Assets** | `VideoAsset`, `AudioAsset`, `ImageAsset`, `TextAsset` | `CaptionAsset`, `Clip`, `Track` |
+| **Assets** | `VideoAsset`, `AudioAsset`, `ImageAsset`, `TextAsset` (from `videodb.asset`) | `videodb.editor.VideoAsset`, `AudioAsset`, `ImageAsset`, `TextAsset`, `CaptionAsset` (wrapped in `Clip`, placed on `Track`) |
 | **Methods** | `add_inline()`, `add_overlay()` | `add_track()` with `Track` / `Clip` |
-| **Best for** | Video composition, overlays, multi-clip editing | Caption/subtitle styling with animations |
+| **Best for** | Existing legacy code only (deprecated: emits `DeprecationWarning`) | All new composition, captions, transitions, effects |
 
-Do not mix assets from one API into the other. `CaptionAsset` only works with the Editor API. `VideoAsset` / `AudioAsset` / `ImageAsset` / `TextAsset` only work with `videodb.timeline.Timeline`.
+Do not mix the two APIs' classes: `videodb.asset.*` assets work only with `videodb.timeline.Timeline`, and `videodb.editor.*` assets work only with the Editor `Timeline`. `CaptionAsset` exists only in the Editor API.
 
 ## Limitations & Constraints
 

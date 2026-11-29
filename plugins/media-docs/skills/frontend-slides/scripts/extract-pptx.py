@@ -13,8 +13,9 @@ import json
 import os
 import sys
 from pptx import Presentation
+from pptx.shapes.picture import Picture
 
-try:  # Windows 콘솔(cp949 등)에서 비ASCII 출력으로 죽지 않게
+try:  # keep non-ASCII output from crashing Windows consoles (cp949 etc.)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
@@ -54,7 +55,7 @@ def extract_pptx(file_path, output_dir="."):
                     )
 
             # Extract images
-            if shape.shape_type == 13:  # Picture type
+            if isinstance(shape, Picture):  # includes PlaceholderPicture
                 image = shape.image
                 image_bytes = image.blob
                 image_ext = image.ext
@@ -75,7 +76,7 @@ def extract_pptx(file_path, output_dir="."):
         # Extract speaker notes
         if slide.has_notes_slide:
             notes_frame = slide.notes_slide.notes_text_frame
-            slide_data["notes"] = notes_frame.text
+            slide_data["notes"] = notes_frame.text if notes_frame is not None else ""
 
         slides_data.append(slide_data)
 

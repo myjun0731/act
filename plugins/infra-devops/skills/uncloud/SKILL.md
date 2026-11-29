@@ -164,10 +164,12 @@ services:
           import common_proxy
         }
         basic_auth /admin/* {
-          admin $2a$14$...
+          admin <bcrypt-hash>
         }
       }
 ```
+
+Replace `<bcrypt-hash>` with the output of `caddy hash-password`. A bcrypt hash starts with `$2a` or `$2b`; in a Compose file write each dollar sign in it as `$$` so variable interpolation leaves it alone.
 
 Template functions available inside `x-caddy`:
 - `{{upstreams [service] [port]}}` — healthy container IPs
@@ -231,12 +233,16 @@ To expose an external device (e.g. BMC, NAS, router UI) via Caddy without runnin
 https://device.example.com {
     reverse_proxy https://192.168.1.x {
         transport http {
-            tls_insecure_skip_verify   # needed for self-signed BMC certs
+            tls_trust_pool file /etc/caddy/device.pem   # trust the device's own self-signed cert
+            # tls_server_name bmc.local                 # if the cert's name is not the dialed IP
+            # tls_insecure_skip_verify turns off upstream cert checks (MITM on this hop): isolated mgmt networks only
         }
     }
     log
 }
 ```
+
+`/etc/caddy/device.pem` is a path inside the Caddy container. Uncloud bind-mounts the host directory `/var/lib/uncloud/caddy` there read-only, so copy the device's certificate (PEM) to `/var/lib/uncloud/caddy/device.pem` on every machine that runs Caddy. To avoid the file, embed the certificate instead: `tls_trust_pool inline { trust_der <base64-DER-cert> }`.
 
 For plaintext upstream: `reverse_proxy http://192.168.1.x:port`
 
@@ -338,7 +344,7 @@ uc deploy --recreate
 | Mistake | Fix |
 |---------|-----|
 | Editing the Caddyfile directly | Use `x-caddy` in compose or `--caddyfile` on `uc service run` |
-| Proxying an HTTPS upstream with self-signed cert | Add `transport http { tls_insecure_skip_verify }` |
+| Proxying an HTTPS upstream with self-signed cert | Trust the device's cert: `transport http { tls_trust_pool file /etc/caddy/device.pem }` with the PEM copied to `/var/lib/uncloud/caddy/device.pem` on every Caddy machine (or `tls_trust_pool inline { trust_der <base64-DER-cert> }`); use `tls_insecure_skip_verify` only on an isolated management network, knowing it disables upstream certificate checks |
 | `uc caddy config` shows no user-defined blocks | Caddy admin socket unreachable — check `uc inspect caddy` and `uc logs caddy` |
 | Service can't reach external LAN IP from container | Verify Caddy container's host can route to target network |
 | Volumes lost after `uc service rm` | Named volumes persist; only anonymous volumes are auto-removed |

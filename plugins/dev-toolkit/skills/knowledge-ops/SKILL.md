@@ -38,7 +38,7 @@ Prefer the live workspace model:
 - **Format:** Markdown files with frontmatter
 - **Types:** user preferences, feedback, project context, reference
 - **Use for:** quick-access context that persists across conversations
-- **Automatically loaded at session start**
+- **MEMORY.md index (first 200 lines / 25KB) loads at session start; topic files are read on demand**
 
 ### Layer 3: MCP Memory Server (Structured Knowledge Graph)
 - **Access:** MCP memory tools (create_entities, create_relations, add_observations, search_nodes)
@@ -123,7 +123,7 @@ Pull knowledge from multiple sources into one place:
 
 ```
 # Short-term: current session context
-Use TodoWrite for in-session task tracking
+Use the task tools where the session has them (TaskCreate/TaskUpdate; TodoWrite only when CLAUDE_CODE_ENABLE_TASKS=0) for in-session tracking
 
 # Medium-term: project memory files
 Write to ~/.claude/projects/*/memory/ for cross-session recall

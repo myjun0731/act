@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scripts.grader import ComplianceResult
 from scripts.parser import ComplianceSpec, ObservationEvent
+from scripts.runner import _redact_home_path
 from scripts.scenario_generator import Scenario
 
 
@@ -38,7 +39,7 @@ def generate_report(
     lines.append("")
     lines.append(f"| Metric | Value |")
     lines.append(f"|--------|-------|")
-    lines.append(f"| Skill | `{skill_path}` |")
+    lines.append(f"| Skill | `{_redact_home_path(str(skill_path))}` |")
     lines.append(f"| Spec | {spec.id} |")
     lines.append(f"| Scenarios | {len(results)} |")
     lines.append(f"| Overall Compliance | {overall:.0%} |")

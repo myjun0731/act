@@ -4,6 +4,8 @@ Angular Aria (`@angular/aria`) is a collection of headless, accessible directive
 
 **As an AI Agent, your role is to provide the HTML structure and CSS styling**, while the directives handle the complex accessibility logic.
 
+> **Version:** the API below is for `@angular/aria` v22. Check the installed version first: up to 21.2.2, accordion triggers/panels used `panelId` (21.2.3 switched to the `[panel]` reference used below); all of v21 used `[(values)]` on listboxes and had `ngComboboxInput` / `ngComboboxPopupContainer` (removed in v22.0).
+
 ## Styling Headless Components
 
 Because Angular Aria components are headless, they do not come with default styles. You **must** use CSS to style different states based on the ARIA attributes or structural classes the directives automatically apply.
@@ -44,11 +46,11 @@ export class App {
 ```html
 <div ngAccordionGroup [multiExpandable]="false">
   <div class="accordion-item">
-    <button ngAccordionTrigger panelId="panel-1" class="accordion-header">
+    <button ngAccordionTrigger [panel]="panel1" class="accordion-header">
       Section 1
       <span class="icon">▼</span>
     </button>
-    <div ngAccordionPanel panelId="panel-1" class="accordion-panel">
+    <div ngAccordionPanel #panel1="ngAccordionPanel" class="accordion-panel">
       <ng-template ngAccordionContent>
         <p>Lazy loaded content here.</p>
       </ng-template>
@@ -98,7 +100,7 @@ export class App {
 
 ```html
 <!-- horizontal or vertical orientation -->
-<ul ngListbox [(values)]="selectedItems" orientation="horizontal" [multi]="true">
+<ul ngListbox [(value)]="selectedItems" orientation="horizontal" [multi]="true">
   <li ngOption value="apple" class="option">Apple</li>
   <li ngOption value="banana" class="option">Banana</li>
 </ul>
@@ -126,37 +128,56 @@ Target `[aria-selected="true"]` for selected state and `:focus-visible` or `[dat
 
 ## 3. Combobox, Select, and Multiselect
 
-These patterns combine `ngCombobox` with a popup containing an `ngListbox`.
+These patterns combine `ngCombobox` with an `ngComboboxPopup` template whose content is an `ngListbox` marked `ngComboboxWidget`.
 
-- **Combobox**: Text input + popup (used for Autocomplete).
-- **Select**: Readonly Combobox + single-select Listbox.
-- **Multiselect**: Readonly Combobox + multi-select Listbox.
+- **Combobox**: `ngCombobox` on the text `<input>` itself + popup (used for Autocomplete; bind the typed text with `[(value)]`).
+- **Select**: `ngCombobox` on a non-editable trigger element + single-select Listbox.
+- **Multiselect**: same as Select, with `[multi]="true"` on the Listbox.
 
-**Usage:** The Combobox is a low-level primitive directive that synchronizes a text input with a popup, serving as the foundational logic for autocomplete, select, and multiselect patterns. Use it specifically for building custom filtering, unique selection requirements, or specialized input-to-popup coordination that deviates from standard, documented components.
+**Usage:** The Combobox is a low-level primitive directive that synchronizes a trigger (text input or button-like element) with a popup, serving as the foundational logic for autocomplete, select, and multiselect patterns. Use it specifically for building custom filtering, unique selection requirements, or specialized input-to-popup coordination that deviates from standard, documented components.
 
 **Imports:**
 
-```
-  import {Combobox, ComboboxInput, ComboboxPopupContainer} from '@angular/aria/combobox';
-  import {Listbox, Option} from '@angular/aria/listbox';
+```ts
+import {Combobox, ComboboxPopup, ComboboxWidget} from '@angular/aria/combobox';
+import {Listbox, Option} from '@angular/aria/listbox';
+import {OverlayModule} from '@angular/cdk/overlay'; // positions the popup
 ```
 
-**Directives:** `ngCombobox`, `ngComboboxInput`, `ngComboboxPopupContainer`, `ngListbox`, `ngOption`.
+**Directives:** `ngCombobox` (inputs/models: `expanded`, `value`, `readonly`, `disabled`, `alwaysExpanded`), `ngComboboxPopup` (on an `ng-template`, requires `[combobox]`), `ngComboboxWidget` (on the popup's listbox; takes `[activeDescendant]`), `ngListbox`, `ngOption`.
+
+```ts
+// Component: selection model + popup state
+protected readonly open = signal(false);
+protected readonly selectedValue = signal<string[]>([]);
+```
 
 ```html
 <!-- Example: Standard Select -->
-<div ngCombobox [readonly]="true">
-  <button ngComboboxInput class="select-trigger">
-    {{ selectedValue() || 'Choose an option' }}
-  </button>
+<div ngCombobox #combobox="ngCombobox" [(expanded)]="open" class="select-trigger">
+  {{ selectedValue()[0] || 'Choose an option' }}
+</div>
 
-  <ng-template ngComboboxPopupContainer>
-    <ul ngListbox [(values)]="selectedValue" class="dropdown-menu">
+<ng-template
+  [cdkConnectedOverlay]="{origin: combobox.element, usePopover: 'inline', matchWidth: true}"
+  [cdkConnectedOverlayOpen]="open()"
+>
+  <ng-template ngComboboxPopup [combobox]="combobox">
+    <ul
+      ngListbox
+      ngComboboxWidget
+      #lb="ngListbox"
+      focusMode="activedescendant"
+      [(value)]="selectedValue"
+      [activeDescendant]="lb.activeDescendant()"
+      (click)="open.set(false)"
+      class="dropdown-menu"
+    >
       <li ngOption value="option1">Option 1</li>
       <li ngOption value="option2">Option 2</li>
     </ul>
   </ng-template>
-</div>
+</ng-template>
 ```
 
 **Styling Strategy:**
@@ -225,7 +246,6 @@ Use flexbox for the menubar. Hide/show submenus based on the trigger's state.
 .menubar {
   display: flex;
   gap: 10px;
-  list-style: none;
   padding: 0;
 }
 .menu {
@@ -233,7 +253,7 @@ Use flexbox for the menubar. Hide/show submenus based on the trigger's state.
   border: 1px solid #ccc;
   padding: 5px 0;
 }
-.menu li {
+.menu [ngMenuItem] {
   padding: 5px 15px;
   cursor: pointer;
 }
@@ -303,11 +323,23 @@ Groups related controls (like text formatting).
 
 **Directives:** `ngToolbar`, `ngToolbarWidget`, `ngToolbarWidgetGroup`.
 
+`ngToolbarWidget` takes only `id`/`disabled` and `ngToolbarWidgetGroup` only `disabled` (since v22.2; v22.0–22.1 had a required widget `value` and a group `multi`). The toolbar handles arrow-key focus; toggle/radio state is yours — bind `aria-pressed` / `aria-checked` from signals.
+
+```ts
+// Component
+protected readonly bold = signal(false);
+protected readonly italic = signal(false);
+protected readonly align = signal<'left' | 'right'>('left');
+```
+
 ```html
-<div ngToolbar class="toolbar">
-  <div ngToolbarWidgetGroup [multi]="true" role="group" aria-label="Formatting">
-    <button ngToolbarWidget value="bold" class="tool-btn">B</button>
-    <button ngToolbarWidget value="italic" class="tool-btn">I</button>
+<div ngToolbar class="toolbar" aria-label="Text formatting">
+  <button ngToolbarWidget class="tool-btn" [attr.aria-pressed]="bold()" (click)="bold.set(!bold())">B</button>
+  <button ngToolbarWidget class="tool-btn" [attr.aria-pressed]="italic()" (click)="italic.set(!italic())">I</button>
+
+  <div ngToolbarWidgetGroup role="radiogroup" aria-label="Alignment">
+    <button ngToolbarWidget role="radio" class="tool-btn" [attr.aria-checked]="align() === 'left'" (click)="align.set('left')">Left</button>
+    <button ngToolbarWidget role="radio" class="tool-btn" [attr.aria-checked]="align() === 'right'" (click)="align.set('right')">Right</button>
   </div>
 </div>
 ```

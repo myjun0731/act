@@ -18,6 +18,10 @@
 # Perfect for email attachments, printing, or embedding in documents.
 set -euo pipefail
 
+# Exact Playwright version to install. Each Playwright release pins its own Chromium build, so a
+# fixed version keeps the browser download one-time and the output stable. Override if needed.
+PLAYWRIGHT_VERSION="${PLAYWRIGHT_VERSION:-1.65.1}"
+
 # --- Colors ---
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -211,7 +215,7 @@ const page = await browser.newPage({
 });
 
 // Load the presentation
-await page.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle' });
+await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
 
 // Wait for fonts to load
 await page.evaluate(() => document.fonts.ready);
@@ -372,9 +376,9 @@ cat > "$TEMP_DIR/package.json" << 'PKG'
 PKG
 
 # Install Playwright into the temp directory
-npm install playwright &>/dev/null || {
-    err "Failed to install Playwright."
-    err "Try running: npm install playwright"
+npm install "playwright@${PLAYWRIGHT_VERSION}" &>/dev/null || {
+    err "Failed to install Playwright ${PLAYWRIGHT_VERSION}."
+    err "Try running: npm install playwright@${PLAYWRIGHT_VERSION}"
     rm -rf "$TEMP_DIR"
     exit 1
 }

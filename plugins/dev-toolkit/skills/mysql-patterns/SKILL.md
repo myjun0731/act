@@ -245,10 +245,19 @@ acceptable. It is not a replacement for normal transactional consistency.
 SQLAlchemy example:
 
 ```python
+import os
+
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 
 engine = create_engine(
-    "mysql+mysqlconnector://app:secret@db.internal/app",
+    URL.create(
+        "mysql+mysqlconnector",
+        username=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        host=os.environ["DB_HOST"],
+        database=os.environ["DB_NAME"],
+    ),
     pool_size=10,
     max_overflow=5,
     pool_timeout=30,
@@ -291,7 +300,7 @@ Useful first-pass commands:
 
 ```sql
 SHOW FULL PROCESSLIST;
-SHOW ENGINE INNODB STATUS\G;
+SHOW ENGINE INNODB STATUS\G
 SHOW VARIABLES LIKE 'slow_query_log';
 SHOW VARIABLES LIKE 'long_query_time';
 ```
@@ -315,10 +324,10 @@ write.
 
 ```sql
 -- MySQL 8.0.22+ and current MariaDB
-SHOW REPLICA STATUS\G;
+SHOW REPLICA STATUS\G
 
 -- Legacy: MySQL before 8.4 and MariaDB; removed in MySQL 8.4 (syntax error there)
-SHOW SLAVE STATUS\G;
+SHOW SLAVE STATUS\G
 ```
 
 Check the engine/version before standardizing on one command. Monitor replica
@@ -409,5 +418,5 @@ When this skill is used for review, return:
 - Skill: `postgres-patterns` - PostgreSQL-specific schema and query patterns
 - Skill: `database-migrations` - migration planning and rollout safety
 - Skill: `backend-patterns` - API and service-layer patterns
-- Skill: `security-review` - secret handling, auth, and least privilege
+- Skill: (if the security plugin is installed) `security:security-review` - secret handling, auth, and least privilege
 - Agent: `database-reviewer` - broader database review workflow

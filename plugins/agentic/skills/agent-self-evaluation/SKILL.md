@@ -1,6 +1,6 @@
 ---
 name: agent-self-evaluation
-description: Use after completing any non-trivial task. The agent self-rates its output on 5 axes — accuracy, completeness, clarity, actionability, conciseness — with concrete evidence per criterion. Produces a structured 1-5 scorecard with specific improvement suggestions.
+description: Self-rates a completed task's output on 5 axes — accuracy, completeness, clarity, actionability, conciseness — with concrete evidence per criterion. Use after completing any non-trivial task. Produces a structured 1-5 scorecard with specific improvement suggestions.
 metadata:
   origin: ECC
 ---
@@ -25,7 +25,7 @@ After completing a complex task, the agent pauses to rate its own output against
 - [High-score example](examples/high-score-example.md) — a fully verified evaluation report
 - [Low-score example](examples/low-score-example.md) — an evaluation that identifies substantive gaps
 - [Report template](templates/evaluation-report.md) — copy-ready scorecard and scoring triggers
-- [Evaluator script](scripts/evaluate.py) — optional heuristic first pass for file or piped output
+- [Evaluator script](scripts/evaluate.py) — optional heuristic first pass for file or piped output; run it as `python3 "${CLAUDE_SKILL_DIR}/scripts/evaluate.py"`
 
 ## Core Concepts
 
@@ -95,7 +95,7 @@ If any axis scored 3 or below:
 
 1. State what you would do differently
 2. If the gap is fixable in < 30 seconds (missing link, unclear phrasing), fix it now
-3. If the gap requires rework, flag it explicitly: "This axis scored [reason] because [evidence]. Re-running with [specific fix] would likely raise it to [score]."
+3. If the gap requires rework, flag it explicitly: "This axis scored [score]/5 because [evidence]. Re-running with [specific fix] would likely raise it to [target score]."
 
 ## Code Examples
 
@@ -188,5 +188,5 @@ FAIL: "Score: 3. I don't like Python decorators."
 ## Related Skills
 
 - `agent-eval` — Head-to-head comparison of different coding agents on benchmark tasks
-- `verification-before-completion` (dev-toolkit) — Systematic verification of outputs against expected results
-- `security-review` — Security-focused code review checklist
+- (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` — Systematic verification of outputs against expected results
+- (if the security plugin is installed) `security:security-review` — Security-focused code review checklist

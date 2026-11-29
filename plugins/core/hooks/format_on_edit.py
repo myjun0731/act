@@ -1,13 +1,14 @@
 #!/usr/bin/env python
-"""PostToolUse: 편집한 파일을, 프로젝트가 prettier를 쓰도록 설정돼 있을 때만 자동 포맷.
-- prettier 설정(.prettierrc* · prettier.config.* · package.json 의 "prettier" 키)이 있고
-- 그 프로젝트의 node_modules/prettier 가 있을 때만 실행 → 아니면 조용히 no-op.
-- 편집 파일에서 가장 가까운 node_modules/prettier 를 쓴다(세션 폴더와 다른 하위 패키지·모노레포에서도 동작).
-- 단, 실행 폴더와 편집 파일이 세션 작업 폴더 안이고 node_modules 밖일 때만 실행한다(남의 저장소·의존성
-  트리 안의 prettier 를 실행하지 않음).
-- npx(.cmd 셈) 대신 node 로 prettier 의 JS 진입점을 직접 실행한다(셸·cmd.exe 를 거치지 않음 — 파일 이름의
-  & | 같은 문자가 명령으로 해석되지 않게).
-안전: 설정 안 한 프로젝트는 절대 건드리지 않음."""
+"""PostToolUse: auto-format the edited file, but only when the project is set up to use prettier.
+- Runs only when a prettier config exists (.prettierrc*, prettier.config.*, or a "prettier" key in
+  package.json) and the project has node_modules/prettier; otherwise it is a silent no-op.
+- Uses the node_modules/prettier closest to the edited file (works in sub-packages and monorepos
+  that differ from the session folder).
+- Runs only when both the run folder and the edited file are inside the session workspace and outside
+  node_modules (it never runs prettier from someone else's repository or a dependency tree).
+- Runs prettier's JS entry point directly with node instead of npx (a .cmd shim), so no shell or
+  cmd.exe is involved and characters such as & or | in a file name are not read as commands.
+Safety: projects without a prettier config are never touched."""
 import sys, json, os, subprocess, shutil
 
 try:
@@ -32,7 +33,7 @@ def _pkg_has_prettier(d):
         return False
 
 def find_prettier_root(start):
-    """설정을 가진 가장 가까운 상위 디렉터리를 돌려준다(없으면 None)."""
+    """Return the closest ancestor directory that has a prettier config (None if there is none)."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(25):
         if any(os.path.exists(os.path.join(d, n)) for n in CFG_NAMES) or _pkg_has_prettier(d):
@@ -44,7 +45,7 @@ def find_prettier_root(start):
     return None
 
 def install_root(start, fallback):
-    """prettier 가 설치된(node_modules/prettier) 가장 가까운 상위 디렉터리. 없으면 설정 루트."""
+    """Closest ancestor directory with prettier installed (node_modules/prettier); otherwise the config root."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(25):
         if os.path.isdir(os.path.join(d, "node_modules", "prettier")):
@@ -58,13 +59,14 @@ def install_root(start, fallback):
 def _inside(child, parent):
     try:
         return os.path.commonpath([os.path.normcase(child), os.path.normcase(parent)]) == os.path.normcase(parent)
-    except ValueError:  # 다른 드라이브
+    except ValueError:  # different drive
         return False
 
 def trusted_run_dir(path, root, workspace):
-    """prettier 를 실행할 폴더. 그 폴더의 node_modules/prettier 코드를 실행하므로, 세션 작업 폴더(workspace)
-    안이면서 node_modules(남의 패키지 트리) 밖인 곳만 허용한다 — 받아 둔 저장소·의존성 안의 파일을 편집했다고
-    그 안의 prettier 코드가 실행되지 않게. 조건을 못 맞추면 None(포맷 안 함)."""
+    """Folder to run prettier in. Its node_modules/prettier code gets executed, so only a folder inside the
+    session workspace and outside node_modules (someone else's package tree) is allowed: editing a file in a
+    downloaded repository or a dependency must not run the prettier code inside it. None (no formatting)
+    when the conditions are not met."""
     ws = os.path.realpath(workspace)
     run_dir = os.path.realpath(install_root(path, root))
     target = os.path.realpath(path)
@@ -77,7 +79,7 @@ def trusted_run_dir(path, root, workspace):
     return run_dir
 
 def prettier_entry(run_dir):
-    """run_dir/node_modules/prettier 의 package.json bin 이 가리키는 JS 진입점. 패키지 폴더 밖을 가리키면 None."""
+    """JS entry point named by the package.json bin of run_dir/node_modules/prettier. None if it points outside the package folder."""
     pkg_dir = os.path.realpath(os.path.join(run_dir, "node_modules", "prettier"))
     try:
         with open(os.path.join(pkg_dir, "package.json"), encoding="utf-8") as f:
@@ -101,7 +103,11 @@ def main():
     if not isinstance(data, dict):
         sys.exit(0)
     ti = data.get("tool_input") or {}
+    if not isinstance(ti, dict):
+        sys.exit(0)
     path = ti.get("file_path") or ""
+    if not isinstance(path, str):
+        sys.exit(0)
     if not path or not os.path.isfile(path):
         sys.exit(0)
     if os.path.splitext(path)[1].lower() not in EXTS:
@@ -117,8 +123,9 @@ def main():
     if not entry or not node or not node.lower().endswith(("node", "node.exe")):
         sys.exit(0)
     try:
-        # npx(.cmd 셈)를 거치지 않고 node 로 prettier 진입점을 직접 실행한다. Windows 에서 .cmd 는 cmd.exe 가
-        # 인자를 다시 해석하므로, 파일 이름의 & | 같은 문자가 명령으로 주입될 수 있다(BatBadBut 류).
+        # Run prettier's entry point directly with node, not through npx (a .cmd shim). On Windows cmd.exe
+        # re-parses a .cmd file's arguments, so characters such as & or | in a file name could be injected as
+        # commands (the BatBadBut class of bugs).
         subprocess.run([node, entry, "--write", os.path.realpath(path)],
                        cwd=run_dir, capture_output=True, timeout=30, shell=False)
     except Exception:

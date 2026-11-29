@@ -30,6 +30,6 @@ Names after the first node in the table also carry the ITO_V28_ prefix. Use a ne
 
 The original RGB file used the unavailable ChannelBooleans registry identifier and an invalid image input name. V28 uses the live registered ChannelBoolean with Background and Foreground connected to RGBBase. It preserves the original selectors 4/3/2. The resulting effect is channel remapping, slight scale and directional smear; its historical filename does not establish separate-channel spatial displacement.
 
-SubjectHalo is a static rectangular effect mask plus a position adjustment. It performs no subject detection or tracking. Bloom and Halo otherwise retain their original numeric parameters. Original settings and failure evidence remain preserved.
+SubjectHalo is a static rectangular effect mask plus a position adjustment. It performs no subject detection or tracking. Bloom and Halo otherwise retain their original numeric parameters. One exception in effect: both SoftGlow nodes store their size as `GlowSize`, but Fusion saves the SoftGlow size control as `XGlowSize` (with `LockXY`/`YGlowSize`), so the preserved 18/12 sizes are most likely ignored on import and SoftGlow's default size applies. Set the glow size by hand when tuning these examples. Original settings and failure evidence remain preserved.
 
 These native tests are separate from the finished V28 film, whose source-derived treatments use rendered media. They do not modify that film or its portable archive.

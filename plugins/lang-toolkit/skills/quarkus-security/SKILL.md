@@ -62,6 +62,9 @@ quarkus.oidc.credentials.secret=${OIDC_SECRET}
 
 ### Custom Authentication Filter
 
+Prefer `quarkus-smallrye-jwt` or `quarkus-oidc` (above) for token checks. If you must write a filter,
+it has to fail closed until real validation exists:
+
 ```java
 @Provider
 @Priority(Priorities.AUTHENTICATION)
@@ -87,8 +90,8 @@ public class CustomAuthFilter implements ContainerRequestFilter {
   }
 
   private boolean validateToken(String token) {
-    // Token validation logic
-    return true;
+    // Implement signature, expiry and issuer checks here; never ship this stub.
+    throw new UnsupportedOperationException("token validation not implemented");
   }
 }
 ```
@@ -267,14 +270,29 @@ public class PasswordService {
   }
 }
 
+// Registration DTO. @Size counts UTF-16 chars, not bytes: max = 64 keeps ASCII passwords inside
+// bcrypt's 72-byte limit, but non-ASCII characters take 2-4 bytes, so register() checks the bytes too.
+public record RegisterUserDto(
+    @NotBlank @Email String email,
+    @NotBlank @Size(min = 12, max = 64) String password
+) {}
+
 // In service
 @ApplicationScoped
 public class UserService {
   @Inject
   PasswordService passwordService;
 
+  // Elytron's bcrypt hashes the NFC-normalized UTF-8 bytes and ignores everything after byte 72
+  private static final int BCRYPT_MAX_BYTES = 72;
+
   @Transactional
-  public User register(CreateUserDto dto) {
+  public User register(@Valid RegisterUserDto dto) {
+    byte[] passwordBytes = Normalizer.normalize(dto.password(), Normalizer.Form.NFC)
+        .getBytes(StandardCharsets.UTF_8);
+    if (passwordBytes.length > BCRYPT_MAX_BYTES) {
+      throw new BadRequestException("Password must be at most 72 bytes in UTF-8");
+    }
     String hashedPassword = passwordService.hash(dto.password());
     User user = new User();
     user.email = dto.email();

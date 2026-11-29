@@ -36,12 +36,12 @@ Use a conventional Laravel layout with clear layer boundaries (HTTP, services/ac
 ```
 app/
 ├── Actions/            # Single-purpose use cases
-├── Console/
+├── Console/            # Laravel <=10 (11+: created on demand, e.g. make:command)
 ├── Events/
-├── Exceptions/
+├── Exceptions/         # Laravel <=10 (11+: configure in bootstrap/app.php)
 ├── Http/
 │   ├── Controllers/
-│   ├── Middleware/
+│   ├── Middleware/     # 11+: created on demand; register in bootstrap/app.php
 │   ├── Requests/       # Form request validation
 │   └── Resources/      # API resources
 ├── Jobs/
@@ -59,7 +59,7 @@ resources/
 ├── views/
 └── lang/
 routes/
-├── api.php
+├── api.php             # 11+: created by `php artisan install:api`
 ├── web.php
 └── console.php
 ```
@@ -99,7 +99,7 @@ final class OrdersController extends Controller
 
 ### Routing and Controllers
 
-Prefer route-model binding and resource controllers for clarity.
+Prefer route-model binding and resource controllers for clarity. On Laravel 11+, run `php artisan install:api` first: it creates `routes/api.php` and installs Sanctum, which the `auth:sanctum` examples below need.
 
 ```php
 use Illuminate\Support\Facades\Route;

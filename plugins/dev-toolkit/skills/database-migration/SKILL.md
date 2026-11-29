@@ -154,7 +154,8 @@ module.exports = {
 module.exports = {
   up: async (queryInterface) => {
     await queryInterface.sequelize.query(
-      // NULL-safe and portable (PostgreSQL: IS DISTINCT FROM; MySQL: NOT (full_name <=> name))
+      // Portable form; it skips rows where name IS NULL but full_name is not.
+      // Fully NULL-safe: PostgreSQL `full_name IS DISTINCT FROM name`, MySQL `NOT (full_name <=> name)`
       "UPDATE users SET full_name = name WHERE full_name IS NULL OR full_name <> name",
     );
   },
@@ -199,6 +200,7 @@ module.exports = {
 // Migration 2 (backfill): copy and transform existing rows (batch it on large tables)
 module.exports = {
   up: async (queryInterface) => {
+    // PostgreSQL syntax; on MySQL write CAST(age AS SIGNED) (MySQL CAST does not accept INTEGER)
     await queryInterface.sequelize.query(`
       UPDATE users
       SET age_int = CAST(age AS INTEGER)
@@ -226,53 +228,80 @@ module.exports = {
 
 ### Complex Data Migration
 
+Split it the same way: add and backfill the new columns in one migration, and drop the old
+column in a later one, after the app reads only the new columns.
+
 ```javascript
+// Migration 1 (expand + backfill): add the new columns and copy the data
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    // Get all records
-    const [users] = await queryInterface.sequelize.query(
-      "SELECT id, address_string FROM users",
-    );
+    // One transaction for the columns and the copy. On PostgreSQL (transactional
+    // DDL) a crash part-way rolls everything back, so a rerun starts clean.
+    // MySQL commits each ALTER implicitly: there a failed run leaves the columns
+    // behind, so run `down` (or drop street/city/state) before retrying.
+    // On large tables, batch the copy by primary key instead (one transaction
+    // per batch); then a failed run also needs `down` before a retry.
+    await queryInterface.sequelize.transaction(async (transaction) => {
+      for (const column of ["street", "city", "state"]) {
+        await queryInterface.addColumn(
+          "users", column, { type: Sequelize.STRING }, { transaction },
+        );
+      }
 
-    // Transform each record
-    for (const user of users) {
-      const addressParts = user.address_string.split(",");
-
-      await queryInterface.sequelize.query(
-        `UPDATE users
-         SET street = :street,
-             city = :city,
-             state = :state
-         WHERE id = :id`,
-        {
-          replacements: {
-            id: user.id,
-            street: addressParts[0]?.trim(),
-            city: addressParts[1]?.trim(),
-            state: addressParts[2]?.trim(),
-          },
-        },
+      const [users] = await queryInterface.sequelize.query(
+        "SELECT id, address_string FROM users WHERE address_string IS NOT NULL",
+        { transaction },
       );
-    }
 
-    // Drop old column
+      for (const user of users) {
+        const addressParts = user.address_string.split(",");
+
+        await queryInterface.sequelize.query(
+          `UPDATE users
+           SET street = :street,
+               city = :city,
+               state = :state
+           WHERE id = :id`,
+          {
+            replacements: {
+              id: user.id,
+              street: addressParts[0]?.trim() ?? null,
+              city: addressParts[1]?.trim() ?? null,
+              state: addressParts[2]?.trim() ?? null,
+            },
+            transaction,
+          },
+        );
+      }
+    });
+  },
+
+  down: async (queryInterface) => {
+    // address_string is still in place, so nothing needs reconstructing
+    for (const column of ["street", "city", "state"]) {
+      await queryInterface.removeColumn("users", column);
+    }
+  },
+};
+
+// Deploy: app reads street/city/state, then stops using address_string
+
+// Migration 2 (contract): drop the old column in its own later deploy
+module.exports = {
+  up: async (queryInterface) => {
     await queryInterface.removeColumn("users", "address_string");
   },
 
   down: async (queryInterface, Sequelize) => {
-    // Reconstruct original column
     await queryInterface.addColumn("users", "address_string", {
       type: Sequelize.STRING,
     });
 
+    // CONCAT_WS skips NULL parts (PostgreSQL and MySQL)
     await queryInterface.sequelize.query(`
       UPDATE users
-      SET address_string = CONCAT(street, ', ', city, ', ', state)
+      SET address_string = CONCAT_WS(', ', street, city, state)
     `);
-
-    await queryInterface.removeColumn("users", "street");
-    await queryInterface.removeColumn("users", "city");
-    await queryInterface.removeColumn("users", "state");
   },
 };
 ```

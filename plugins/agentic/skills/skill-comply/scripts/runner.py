@@ -9,6 +9,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
@@ -182,6 +183,40 @@ def _scenario_env(gh_bin: Path, source: dict[str, str] | None = None) -> dict[st
     return env
 
 
+def _rmtree(path: Path) -> None:
+    """Remove a directory tree, including Git's read-only object files on Windows.
+
+    Windows refuses to delete read-only files, so a failed delete there clears the
+    read-only bit and retries once. A symlink or junction entry is changed with
+    ``follow_symlinks=False`` (never through the link); without that support the
+    error is raised. On POSIX this is a plain ``shutil.rmtree``.
+    """
+    if os.name != "nt":
+        shutil.rmtree(path)
+        return
+
+    def _retry(func, failed_path, exc) -> None:
+        if isinstance(exc, tuple):  # onerror passes sys.exc_info()
+            exc = exc[1]
+        if not isinstance(exc, PermissionError):
+            raise exc
+        is_junction = getattr(os.path, "isjunction", lambda _p: False)
+        if os.path.islink(failed_path) or is_junction(failed_path):
+            # Never chmod through a link: following it could clear the read-only bit
+            # on a file outside the sandbox. Change the link entry itself, or give up.
+            if os.chmod not in os.supports_follow_symlinks:
+                raise exc
+            os.chmod(failed_path, stat.S_IWRITE, follow_symlinks=False)
+        else:
+            os.chmod(failed_path, stat.S_IWRITE)
+        func(failed_path)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_retry)
+    else:
+        shutil.rmtree(path, onerror=_retry)
+
+
 def _validate_sandbox_base() -> None:
     """Reject links at the base itself; trusted parent aliases remain usable.
 
@@ -226,7 +261,7 @@ def _setup_sandbox(
     if sandbox_dir.is_symlink():
         raise ValueError("Sandbox directory must not be a symlink")
     if sandbox_dir.exists():
-        shutil.rmtree(sandbox_dir)
+        _rmtree(sandbox_dir)
     sandbox_dir.mkdir(parents=True)
     _git(sandbox_dir, "init")
     if fixtures_dir is not None:
@@ -372,7 +407,7 @@ def _prepare_aux_dir(sandbox_dir: Path, suffix: str) -> Path:
             valid = False
         if not valid:
             raise ValueError("Refusing to replace an unowned auxiliary directory")
-        shutil.rmtree(auxiliary)
+        _rmtree(auxiliary)
     auxiliary.mkdir(mode=0o700, parents=True)
     (auxiliary / _AUX_MARKER).write_text(json.dumps(expected), encoding="utf-8")
     return auxiliary

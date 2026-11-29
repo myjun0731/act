@@ -28,7 +28,7 @@ Activate this skill for:
 - producing a structured human-readable debug report
 
 Do not use this skill as the primary source for:
-- feature verification after code changes; use `verification-before-completion` (dev-toolkit)
+- feature verification after code changes; use (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion`
 - framework-specific debugging when a narrower skill already exists
 - runtime promises the current harness cannot enforce automatically
 
@@ -138,7 +138,7 @@ Good pattern:
 
 ## Integration with other skills
 
-- Use `verification-before-completion` (dev-toolkit) after recovery if code was changed.
+- Use (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` after recovery if code was changed.
 - Record the failure pattern in project notes when it is worth turning into a rule or skill later.
 - Use `council` when the issue is not technical failure but decision ambiguity.
 

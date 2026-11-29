@@ -30,13 +30,13 @@ tools.
 
 - Check market liquidity, spread, resolution rules, stale prices, and source
   timestamps.
-- Separate public venue data from Itô gated data.
+- Separate public venue data from gated or paid data-provider feeds.
 - Do not mix public and private sources without labels.
 
 ### Security
 
 - Do not request or store private keys, seed phrases, or passwords.
-- Keep `ITO_API_KEY` and venue API keys out of logs and docs.
+- Keep data-provider and venue API keys out of logs and docs.
 - Use read-only scopes by default.
 - Require circuit breakers, spend limits, dry runs, and human approval before
   any private implementation adds execution.

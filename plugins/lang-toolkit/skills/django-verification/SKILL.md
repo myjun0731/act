@@ -134,7 +134,7 @@ bandit -r . -f json -o bandit-report.json
 gitleaks detect --source . --verbose
 
 # Environment variable check
-python -c "from django.core.exceptions import ImproperlyConfigured; from django.conf import settings; settings.DEBUG"
+python manage.py shell -c "from django.conf import settings; print('DEBUG =', settings.DEBUG)"
 ```
 
 Report:
@@ -152,14 +152,15 @@ python manage.py check
 # Collect static files
 python manage.py collectstatic --noinput --clear
 
-# Create superuser (if needed for tests)
-echo "from apps.users.models import User; User.objects.create_superuser('admin@example.com', 'admin')" | python manage.py shell
+# Create superuser (if needed for tests): skipped when it already exists, fails if ADMIN_PASSWORD is unset
+python manage.py shell -v0 -c "import sys; from django.contrib.auth import get_user_model as g; sys.exit(0 if g().objects.filter(username='admin').exists() else 1)" \
+  || DJANGO_SUPERUSER_PASSWORD="${ADMIN_PASSWORD:?set ADMIN_PASSWORD}" python manage.py createsuperuser --noinput --username admin --email admin@example.com
 
 # Database integrity
 python manage.py check --database default
 
 # Cache verification (if using Redis)
-python -c "from django.core.cache import cache; cache.set('test', 'value', 10); print(cache.get('test'))"
+python manage.py shell -c "from django.core.cache import cache; cache.set('test', 'value', 10); print(cache.get('test'))"
 ```
 
 ## Phase 7: Performance Checks
@@ -170,7 +171,7 @@ python -c "from django.core.cache import cache; cache.set('test', 'value', 10); 
 # Look for duplicate queries in SQL panel
 
 # Query count analysis
-django-admin debugsqlshell  # If django-debug-sqlshell installed
+python manage.py debugsqlshell  # requires django-debug-toolbar in INSTALLED_APPS
 
 # Check for missing indexes
 python manage.py shell << EOF
@@ -402,7 +403,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:14
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -414,15 +415,15 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
@@ -455,7 +456,9 @@ jobs:
           pytest --cov=apps --cov-report=xml --cov-report=term-missing
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
 ```
 
 ## Quick Reference

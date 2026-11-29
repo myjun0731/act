@@ -107,9 +107,23 @@ func generateIcon(_ spec: IconSpec, outputDir: String) throws {
             return true
         }
 
-        guard let tiffData = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiffData),
-              let pngData = bitmap.representation(using: .png, properties: [:]) else {
+        // Render into an explicit pixel buffer: tiffRepresentation would rasterize at the main
+        // screen's backing scale, doubling every PNG on a Retina display.
+        let px = Int(pixelSize.rounded())
+        guard let bitmap = NSBitmapImageRep(
+                  bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
+                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            throw IconError.pngCreation("Failed to create bitmap for \(spec.assetName)\(scale.suffix)")
+        }
+        bitmap.size = imageSize
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(origin: .zero, size: imageSize))
+        NSGraphicsContext.restoreGraphicsState()
+
+        guard let pngData = bitmap.representation(using: .png, properties: [:]) else {
             throw IconError.pngCreation("Failed to create PNG for \(spec.assetName)\(scale.suffix)")
         }
 
@@ -119,7 +133,7 @@ func generateIcon(_ spec: IconSpec, outputDir: String) throws {
         } catch {
             throw IconError.fileWrite("Failed to write \(fileName): \(error.localizedDescription)")
         }
-        print("  \(fileName) (\(Int(pixelSize))x\(Int(pixelSize)))")
+        print("  \(fileName) (\(px)x\(px))")
     }
 
     // Write Contents.json
@@ -194,6 +208,12 @@ if args.count < 3 || args.contains("--help") || args.contains("-h") {
 
 let symbolName = args[1]
 let assetName = args[2]
+
+// The asset name becomes a directory and file names: allow no path separators or "..".
+if assetName.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"#, options: .regularExpression) == nil || assetName.contains("..") {
+    fputs("ERROR: invalid asset name '\(assetName)' (letters, digits, _ . - only; no path separators)\n", stderr)
+    exit(1)
+}
 
 var baseSize: CGFloat = 68
 var colorHex = "8E8E93"

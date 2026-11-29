@@ -41,8 +41,7 @@ Install the `mcp-atlassian` MCP server. This exposes Jira tools directly to your
       "JIRA_URL": "https://YOUR_ORG.atlassian.net",
       "JIRA_USERNAME": "your.email@example.com",
       "JIRA_API_TOKEN": "your-api-token"
-    },
-    "description": "Jira issue tracking — search, create, update, comment, transition"
+    }
   }
 }
 ```

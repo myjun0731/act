@@ -1,23 +1,25 @@
 ---
 name: setup
-description: core 플러그인 초기 설정. 플러그인으로 배포할 수 없는 권한 허용목록, 상태줄, env, 규칙(rules) 파일, 다른 플러그인이 내놓은 settings 조각을 ~/.claude 에 병합하고 자동 업데이트를 켠다. "core 설정", "초기 설정 적용", "/core:setup" 요청에 쓴다.
+description: Initial setup for the core plugin. Merges into ~/.claude the things a plugin cannot ship — the permission allowlist, status line, env, rules files, and settings fragments contributed by other plugins — and turns on auto-update. Use for requests like "set up core", "apply the initial setup", or "/core:setup".
 disable-model-invocation: true
 ---
 
 # core:setup
 
-이 스킬 폴더의 `setup.py`를 실행해 `~/.claude/settings.json` 등에 설정을 병합한다.
+Run `setup.py` in this skill folder to merge settings into `~/.claude/settings.json` and related files.
 
-1. 먼저 미리보기를 돌린다. 아무것도 바꾸지 않는다.
+1. First run a preview. It changes nothing.
    ```
-   python "<이 스킬의 base directory>/setup.py"
+   python "<this skill's base directory>/setup.py"
    ```
-2. 출력된 변경 목록을 사용자에게 그대로 보여 주고, 적용할지 묻는다.
-   - `statusLine: 이미 다른 상태줄을 쓰는 중이라 그대로 둠`이 나오면, 바꿀지 따로 물어본다. 바꾸겠다고 하면 `--force-statusline`을 붙인다.
-3. 사용자가 동의하면 `--apply`를 붙여 다시 실행한다.
-4. 출력된 백업 경로와 결과를 한두 줄로 알려 준다. 새 세션부터 반영된다는 것도 알린다.
+2. Show the user the printed list of changes as-is, and ask whether to apply it.
+   - If the output has a `statusLine:` note saying a different status line is already in use and was left alone (it ends with a `--force-statusline` hint), ask separately whether to replace it. If the user says yes, add `--force-statusline`.
+3. If the user agrees, run it again with `--apply`.
+4. Report the printed backup path and the result in a line or two. Also tell the user that the changes take effect from the next session.
 
-주의
-- 사용자 동의 없이 `--apply`를 실행하지 않는다.
-- `python`이 없으면 `py`로 실행한다.
-- 이미 적용돼 있으면 "이미 모두 적용돼 있습니다"가 나오고 끝난다. 여러 번 실행해도 안전하다.
+Notes
+- Never run `--apply` without the user's consent.
+- If `python` is not available, run it with `py`.
+- The preview can also list rules to remove from `permissions.allow`: the exact entries in `settings/base.json` `retiredAllow` (`Bash(git branch:*)` and `Bash(git remote:*)`), which an earlier setup added and no longer ships because they pre-approved destructive subcommands such as `git branch -D`. Nothing else in the allowlist is removed. Point this out to the user before applying.
+- If everything is already applied, the script prints a `[core:setup vX.Y.Z]` line saying everything is already applied (plus any notes) and exits. It is safe to run repeatedly.
+- If `settings.json` is not valid JSON or has an unexpected shape, the script names the problem and exits without changing anything. If writing fails during `--apply`, it prints the backup path; fix the cause and run `--apply` again.
