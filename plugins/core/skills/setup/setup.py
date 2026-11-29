@@ -1,13 +1,13 @@
 #!/usr/bin/env python
-"""core:setup — 플러그인으로 배포할 수 없는 설정을 ~/.claude 에 병합한다.
+"""core:setup — 플러그인으로 배포할 수 없는 설정을 Claude 설정 폴더(CLAUDE_CONFIG_DIR, 없으면 ~/.claude)에 병합한다.
 
 기본은 미리보기(아무것도 쓰지 않음). --apply 를 붙여야 실제로 쓴다.
 
 하는 일
-  1. settings/base.json 의 env · permissions.allow 를 ~/.claude/settings.json 에 병합 (덮어쓰기 아님)
-  2. 상태줄 스크립트를 고정 경로(~/.claude/managed/core/)에 복사하고 statusLine 을 그쪽으로 지정
+  1. settings/base.json 의 env · permissions.allow 를 <설정 폴더>/settings.json 에 병합 (덮어쓰기 아님)
+  2. 상태줄 스크립트를 고정 경로(<설정 폴더>/managed/core/)에 복사하고 statusLine 을 그쪽으로 지정
      - 사용자가 이미 다른 statusLine 을 쓰고 있으면 건드리지 않음 (--force-statusline 으로 교체)
-  3. 같은 마켓플레이스에서 설치된 플러그인의 rules-payload/ 를 ~/.claude/rules/<플러그인>/ 로 복사
+  3. 같은 마켓플레이스에서 설치된 플러그인의 rules-payload/ 를 <설정 폴더>/rules/<플러그인>/ 로 복사
      settings-payload/*.json 은 settings.json 에 합친다 (dict 재귀, list 합집합)
   4. 이 마켓플레이스가 git 기반이면 자동 업데이트를 켬 (extraKnownMarketplaces.<이름>.autoUpdate)
   5. settings.json 을 고치기 전에 settings.json.bak-core-<시각> 으로 백업
@@ -152,6 +152,14 @@ def main():
         claude = Path(os.environ["CLAUDE_CONFIG_DIR"]).expanduser()
     else:
         claude = Path.home() / ".claude"
+
+    def shown(path):
+        """로그에 실제 경로를 보인다. 기본 폴더(~/.claude) 안이면 짧게, 아니면(CLAUDE_CONFIG_DIR 등) 전체 경로."""
+        try:
+            rel = Path(path).relative_to(Path.home() / ".claude").as_posix()
+            return "~/.claude" if rel == "." else "~/.claude/" + rel
+        except ValueError:
+            return Path(path).as_posix()
     plugins_dir = claude / "plugins"
     PLUGINS_DIR = plugins_dir
     settings_p = claude / "settings.json"
@@ -224,7 +232,7 @@ def main():
         have = {f.relative_to(dst).as_posix(): f.read_bytes() for f in dst.rglob("*.md")} if dst.is_dir() else {}
         if files != have:
             rules_todo.append((name, p))
-            log.append(f"rules: {name} → ~/.claude/rules/{name}/ ({len(files)}개 파일)")
+            log.append(f"rules: {name} → {shown(dst)}/ ({len(files)}개 파일)")
 
     # 6) settings-payload: 같은 마켓플레이스 플러그인이 내놓은 settings 조각을 합친다
     for name, p in payload_sources(marketplace, reg, "settings-payload", trusted):
@@ -244,11 +252,11 @@ def main():
         for line in notes:
             print("  · " + line)
         return
-    print(f"[core:setup v{version}] {'적용' if a.apply else '미리보기 (아직 아무것도 바꾸지 않음)'}")
+    print(f"[core:setup v{version}] {'적용' if a.apply else '미리보기 (아직 아무것도 바꾸지 않음)'} — 대상: {shown(claude)}")
     for line in log:
         print("  - " + line)
     if sl_stale:
-        print("  - 상태줄 스크립트를 ~/.claude/managed/core/ 에 복사")
+        print(f"  - 상태줄 스크립트를 {shown(managed)}/ 에 복사")
     for line in notes:
         print("  · " + line)
     if not a.apply:
