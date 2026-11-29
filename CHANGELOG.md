@@ -4,6 +4,17 @@
 
 ## [2.1.0] - 2026-11-27
 
+**실동작 테스트 5차 — 설치·다운로드가 필요하던 항목.** 격리 환경(스크래치 venv, 로컬 pnpm, 체크섬 확인한 jq 1.8.2, 스크래치 Playwright 브라우저 폴더, 격리 `CLAUDE_CONFIG_DIR`)에서 실제로 돌렸다. 찾은 결함:
+- **[high] skill-stocktake 가 Windows 에서 전혀 동작하지 않음**: `scan.sh`·`save-results.sh` 가 jq 에 Bash 프로세스 치환(`<(...)`)을 넘겨, Git Bash + jq.exe 에서 `/proc/<pid>/fd/63` 을 열지 못해 스캔부터 실패했다. 파이프·임시 파일로 바꿨다. 실제 jq 로 스캔→저장(--replace)→quick-diff(변경 없음 → 변경·신규 감지)→병합·입력 거부 10개 모두 통과(설치본 0.5.3 은 첫 단계 실패).
+- **[high] web-artifacts-builder 생성물이 빌드·번들되지 않음**: 의존성을 버전 고정 없이 설치해, 지금 받으면 TypeScript 7(`baseUrl` 제거, TS5102)·react-day-picker 10·react-resizable-panels 4 가 들어와 동봉 컴포넌트(calendar·resizable)가 타입 오류, 번들 단계는 pnpm 12 가 빌드 스크립트를 막아(`ERR_PNPM_IGNORED_BUILDS`) parcel 설치 실패, 새 Vite 템플릿의 `/favicon.svg` 링크로 Parcel 해석 실패. `baseUrl` 제거, react-day-picker `^9`·react-resizable-panels `^2` 고정, pnpm 10+ 에서 parcel 네이티브 빌드만 `--allow-build`, 아이콘 링크는 이름과 무관하게 삭제. 새 폴더에서 init→build→bundle 전 과정 통과(270KB 단일 HTML, 브라우저 렌더·콘솔 오류 0).
+- **[high] mcp-builder 가 최신 mcp 에서 깨짐**: `requirements.txt`·설치 안내에 `mcp` 상한이 없어 지금 받으면 mcp 2.3 이 설치되는데, 2.x 는 `streamablehttp_client`·`FastMCP`(스킬이 가르치는 서버 API)를 바꿔 `connections.py` 가 import 단계에서 죽었다. `mcp>=1.1.0,<2` 로 고정, 2.x 가 깔려 있으면 원인을 알려 주고 멈춤, Python 가이드에 버전 주석. 평가 스크립트 기본 모델을 퇴역한 `claude-3-7-sonnet-20250219` 에서 `claude-sonnet-5-5` 로, API 키가 없으면 서버 연결 전에 한 줄로 안내. mcp 1.30 으로 로컬 stdio 서버 연결·도구 목록·호출(한글) 확인.
+- **[medium] skill-comply 가 Windows 절대 경로가 든 준비 명령을 조용히 건너뜀**: POSIX `shlex.split` 이 역슬래시를 지워 `C:\Users\…` 가 `C:Users…` 가 되고 "샌드박스 밖"으로 버려졌다. Windows 에서는 비 POSIX 분할 후 따옴표만 벗긴다. 자체 테스트 243개 중 240 통과(남은 3개는 확장자 없는 셸 스크립트를 테스트가 직접 실행하는 Windows 한계, 실제 실행 경로와 무관). 생성기 오류에 stdout 꼬리를 넣어 `claude -p` 가 stderr 없이 실패하던 원인(이 PC: 독립 CLI 로그인 만료)이 보이게 했다. 문서의 "dry run 은 비용 없음"도 바로잡았다(생성용 `claude -p` 2회).
+- **[low] frontend-slides 다운로드 크기**: export-pdf 첫 실행 다운로드를 "100MB 이상"으로 적었으나 실측 약 750MB(chromium·headless shell·ffmpeg). 실측치와 `PLAYWRIGHT_BROWSERS_PATH` 로 격리하는 법을 적었다. extract-pptx(한글 제목·본문·메모·이미지)·export-pdf(2쪽 PDF) 모두 실제 동작.
+- **[low] test-coverage 의 unittest 명령**: `&&` 로 이어 테스트가 하나라도 실패하면 보고서(json)가 안 만들어졌다. `;` 와 `--source` 로 바꿨다. coverage.py 측정이 표준 라이브러리 trace 결과(100%)와 일치.
+- 확인만 한 것: 공식 마켓을 넣은 격리 설정에서 act `allinone`(의존 15개)·claude-egene 1.2.1 `egene-allinone`(의존 12개) 모두 로드 실패 0.
+- 못 한 것: skill-comply 실제 dry run·전체 실행 — 이 PC 의 독립 `claude` CLI 로그인이 만료돼 `claude -p` 가 인증 실패. mcp-builder 평가 실행 — API 키 없음.
+- 버전: dev-toolkit 0.12.3, agentic 0.4.2, media-docs 0.1.2 (core 0.5.4 는 이번 묶음에 포함).
+
 **[low] core:setup 로그가 실제 대상 경로를 보이지 않음 — core 0.5.4.** `CLAUDE_CONFIG_DIR`이나 `--home` 으로 다른 폴더에 적용해도 로그가 `~/.claude/rules/…`·`~/.claude/managed/core/` 라고 찍었다(동작은 올바른 폴더에 했음; claude-egene 1.2.1 zip 을 격리 설정에 설치해 `/core:setup` 을 돌리다 발견). 첫 줄에 대상 설정 폴더를 보이고, 각 항목도 실제 경로로 찍는다(기본 폴더면 `~/.claude/…` 로 짧게). 세 가지 대상(`CLAUDE_CONFIG_DIR`·`--home`·기본)에서 확인, 실제 `~/.claude` 무변경.
 
 **[medium] guard_secrets 회귀 수정 — core 0.5.3.** 0.5.2 가 키 이름을 `^id_…`(이름 시작)으로, `credential`을 구분자로 떨어진 토큰으로만 보게 좁히면서 0.4.0 이 막던 `deploy_id_rsa`·`backup-id_ed25519`·`old_id_dsa`·`gcpcredentials.json`·`awscredentials` 쓰기가 통과했다(커밋 보안 리뷰 지적). 키 이름(id_rsa·id_dsa·id_ecdsa·id_ed25519)과 `credential`이 이름 어디에 있어도 막고, 코드·문서 확장자(`CredentialService.java`·`credentials-guide.md`·`valid_ecdsa.py`)와 공개키 `.pub`만 통과시킨다. 3개 도구 × 46개 이름 × 2개 경로 형식 + 잘못된 stdin 5종(281건) 통과, 0.5.2 는 같은 표에서 우회 이름 14개를 놓침.
