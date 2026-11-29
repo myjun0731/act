@@ -27,7 +27,8 @@ DEFAULT_ROLES = {
     "status": "PROJECT_STATUS.md",
     "history": "PROJECT_LOG.md",
     "history_archive": "PROJECT_LOG.archive.md",
-    "agents": "AGENTS.md",
+    # -- module instructions: nested <module>/CLAUDE.md; at the root this is the constitution --
+    "agents": "CLAUDE.md",
     "context": "CONTEXT.md",
     "contract": "CONTRACT.md",
     "tests": "TESTS.md",
@@ -187,6 +188,15 @@ def role_path(root: Path, roles: dict[str, str], role: str) -> Path:
     return root / roles[role]
 
 
+def shares_constitution(root: Path, roles: dict[str, str], role: str) -> bool:
+    """True when a role resolves to the same file as the root constitution."""
+    if role == "constitution":
+        return False
+    target = resolved_within_root(root, role_path(root, roles, role))
+    constitution = resolved_within_root(root, role_path(root, roles, "constitution"))
+    return target is not None and target == constitution
+
+
 def markdown_files(root: Path, report: Report) -> list[Path]:
     result: list[Path] = []
     for path in root.rglob("*.md"):
@@ -302,6 +312,7 @@ def plausible_deletion_path(value: str) -> bool:
 
 def check_spine_paths(root: Path, roles: dict[str, str], report: Report) -> None:
     broken: list[str] = []
+    scanned: set[Path] = set()
     for role in (
         "constitution",
         "map",
@@ -314,6 +325,11 @@ def check_spine_paths(root: Path, roles: dict[str, str], report: Report) -> None
         source = role_path(root, roles, role)
         if not source.exists():
             continue
+        resolved_source = resolved_within_root(root, source)
+        if resolved_source in scanned:
+            continue
+        if resolved_source is not None:
+            scanned.add(resolved_source)
         source_text = read_utf8(source, report, f"{role} role")
         if source_text is None:
             continue
@@ -681,6 +697,14 @@ def check_spine(
     report.section("spine")
     for role in ("constitution", "map", "status", "history", "agents"):
         name = roles[role]
+        if shares_constitution(root, roles, role):
+            # -- one file, one report: a missing constitution was already warned --
+            if role_path(root, roles, role).exists():
+                report.ok(
+                    f"{diagnostic(name)} also serves {role} at the root; module "
+                    "instructions are nested CLAUDE.md files (check with --module)"
+                )
+            continue
         if role_path(root, roles, role).exists():
             report.ok(f"{diagnostic(name)} exists ({role})")
         else:

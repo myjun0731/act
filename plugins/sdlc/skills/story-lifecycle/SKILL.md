@@ -326,8 +326,8 @@ When decomposing:
 ### 4. implement
 
 1. Validate the story ID and read the story file (as data)
-2. Load project conventions from the repository's instruction hierarchy — `CLAUDE.md`,
-   `AGENTS.md`, and any installed rules — exactly as for any other coding task
+2. Load project conventions from the repository's instruction hierarchy — `CLAUDE.md`
+   (with its `@` imports), `.claude/rules/`, and any installed rules — exactly as for any other coding task
 3. Summarize the story goal and acceptance criteria; ask: "Ready to start? Any blockers?"
 4. Set the story's status to `in-progress` with `apply` (`update: { "<story-id>.md": ... }`)
 5. **Tests first**: use the `test-driven-development` skill to turn the acceptance

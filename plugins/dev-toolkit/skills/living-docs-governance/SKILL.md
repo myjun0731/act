@@ -31,7 +31,7 @@ Do **not** use this for a throwaway script or create a parallel documentation sy
 
 Inspect the repository's current instruction and documentation surfaces first:
 
-- harness instructions such as `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, or their equivalent;
+- Claude Code instructions: `CLAUDE.md` (root and nested), `CLAUDE.local.md`, and `.claude/rules/`;
 - `README`, architecture docs, ADRs, runbooks, roadmaps, changelogs, status pages, and docs indexes;
 - generated docs and external systems that may already be canonical.
 
@@ -56,11 +56,13 @@ The discipline is **one canonical owner per fact**. Other files link to that own
 
 ### 3. Wire the active harness honestly
 
-Use the instruction surface for the harness that actually runs in the repository:
+Use Claude Code's instruction surface:
 
-- Codex and harness-neutral projects commonly use `AGENTS.md`.
-- Claude Code projects commonly use `CLAUDE.md`.
-- Other harnesses should use their supported project-instruction surface.
+- `CLAUDE.md` at the repository root is the constitution; keep it under about 200 lines.
+- A nested `CLAUDE.md` in a subdirectory loads on demand when Claude works there; use it for module rules.
+- `.claude/rules/*.md` with `paths:` frontmatter scopes a rule to matching files.
+- If the repository already has an `AGENTS.md`, reuse it with an `@AGENTS.md` import in `CLAUDE.md`
+  instead of copying it.
 
 Keep the harness file short. Add signposts to the canonical map, status, and recent history instead of copying their contents.
 
@@ -100,10 +102,10 @@ History is append-oriented for traceability, but not immutable at the expense of
 ### Module-local maintenance
 
 For an authorized new business module or a confirmed responsibility change,
-use optional `module-governance`, when installed, to connect local harness instructions to the existing
+use optional `module-governance`, when installed, to connect the module's nested `CLAUDE.md` to the existing
 context, contract, and decision owners. Keep global rules at project scope;
 update only affected navigation and lifecycle records here. Ordinary fixes
-with unchanged boundaries do not require a new local AGENTS/CONTEXT pair.
+with unchanged boundaries do not require a new module `CLAUDE.md`/`CONTEXT.md` pair.
 If unavailable, report the optional capability rather than installing it or
 copying its workflow into project instructions.
 
@@ -113,7 +115,7 @@ Start with a role map, not four new files:
 
 | Role | Canonical source | Gap or action |
 |---|---|---|
-| Constitution | `AGENTS.md` | Link existing contribution rules |
+| Constitution | `CLAUDE.md` | Link existing contribution rules |
 | Map | `docs/architecture.md` | Add ownership and "find X" table |
 | Status | `docs/roadmap.md` | Add blockers and delete-zone section |
 | History | `docs/adr/README.md` | Use ADRs for durable decisions; Git for routine changes |

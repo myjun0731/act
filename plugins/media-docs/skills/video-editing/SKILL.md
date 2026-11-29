@@ -47,7 +47,7 @@ use a supported local control path when consent or capability is absent.
 
 ```
 Screen Studio / raw footage
-  → Claude / Codex
+  → Claude Code
   → FFmpeg
   → Remotion
   → ElevenLabs / fal.ai
@@ -65,9 +65,9 @@ Collect the source material:
 
 Output: raw files ready for organization.
 
-## Layer 2: Organization (Claude / Codex)
+## Layer 2: Organization (Claude Code)
 
-Use Claude Code or Codex to:
+Use Claude Code to:
 - **Transcribe and label**: generate transcript, identify topics and themes
 - **Plan structure**: decide what stays, what gets cut, what order works
 - **Identify dead sections**: find pauses, tangents, repeated takes
@@ -314,7 +314,7 @@ identify the 5 most engaging 30-second clips for social media."
 
 | Tool | Strength | Weakness |
 |------|----------|----------|
-| Claude / Codex | Organization, planning, code generation | Not the creative taste layer |
+| Claude Code | Organization, planning, code generation | Not the creative taste layer |
 | FFmpeg | Deterministic cuts, batch processing, format conversion | No visual editing UI |
 | Remotion | Programmable overlays, composable scenes, reusable templates | Learning curve for non-devs |
 | Screen Studio | Polished screen recordings immediately | Only screen capture |

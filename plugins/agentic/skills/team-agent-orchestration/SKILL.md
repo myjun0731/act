@@ -1,6 +1,6 @@
 ---
 name: team-agent-orchestration
-description: "Run team-based orchestration for agent squads: work items with owners and scope, agent Kanban state, branch isolation, control pane visibility, and merge gates. Use when coordinating multiple agents in parallel across branches or worktrees — multi-agent fan-out, agent Kanban, squad coordination, or merging agent output into one product."
+description: "Run team-based orchestration for Claude Code squads (named subagents, agent teams, worktree sessions): work items with owners and scope, agent Kanban state, branch isolation, control pane visibility, and merge gates. Use when coordinating parallel agents across branches or worktrees and merging their output into one product."
 metadata:
   origin: ECC
 ---
@@ -11,8 +11,8 @@ Use this skill when agents are being managed like a team rather than a single as
 
 ## When To Activate
 
-- The task spans multiple agents, tools, harnesses, branches, or worktrees.
-- The user mentions team orchestration, agent Kanban, squad, conductor, control pane, manager, desktop app, Zellij, tmux, Devin, Codex, Claude Code, or multi-agent work.
+- The task spans multiple Claude Code subagents, teammates, sessions, branches, or worktrees.
+- The user mentions team orchestration, agent Kanban, squad, conductor, control pane, manager, agent teams, agent view, dmux, tmux, worktrees, or multi-agent work.
 - A project needs shared workflow state across people and agents.
 - Existing agent fan-out is producing output but not mergeable product.
 
@@ -20,7 +20,7 @@ Use this skill when agents are being managed like a team rather than a single as
 
 Treat every agent as a teammate with a narrow contract:
 
-- **Owner**: the person or agent accountable for the work item.
+- **Owner**: the person or named Claude Code agent (subagent, teammate, or worktree session) accountable for the work item.
 - **Scope**: files, branch, tool surface, and forbidden areas.
 - **State**: backlog, ready, running, review, blocked, merged, or archived.
 - **Evidence**: tests, screenshots, logs, review notes, or eval reports.
@@ -46,10 +46,11 @@ Each card should fit this schema:
 {
   "id": "agent-card-001",
   "title": "Build dynamic workflow skill",
-  "owner": "codex",
+  "owner": "implementer",
   "state": "running",
-  "branch": "product/dynamic-workflow-team-orchestration",
-  "worktree": ".",
+  "mode": "worktree-session",
+  "branch": "worktree-dynamic-workflow",
+  "worktree": ".claude/worktrees/dynamic-workflow",
   "acceptance": [
     "Skill exists",
     "Tests cover required concepts",
@@ -63,19 +64,40 @@ Each card should fit this schema:
 ## Team-Based Orchestration Flow
 
 1. **Shape the board**: convert fuzzy ambition into work items with owners and merge gates.
-2. **Pick execution mode**: single-agent, dynamic workflow mode, dmux/tmux, worktree fan-out, or external desktop orchestrator.
+2. **Pick execution mode**: single session, dynamic workflow mode, named subagents, an agent team, or worktree sessions (see the mapping below).
 3. **Assign boundaries**: one owner per card, clear file scope, and no overlapping writes without an integrator.
 4. **Run agents**: each agent writes evidence and handoff notes, not just code.
 5. **Review in sequence**: tests first, then diff review, then security/risk checks, then content/product polish.
 6. **Merge deliberately**: one integrator resolves conflicts and updates the control pane or status artifact.
 7. **Extract reusable skill**: if the card pattern repeats, promote it into `skills/`.
 
+## Mapping Cards to Claude Code
+
+| Card `mode` | Claude Code mechanism | Owner is | Isolation |
+| --- | --- | --- | --- |
+| `subagent` | Named subagent in `.claude/agents/<name>.md` (`name`, `description`, `tools`, `model`, `effort`) | The subagent name, e.g. `implementer`, `reviewer` | Shared checkout; add `isolation: worktree` for writes |
+| `agent-team` | Agent team (experimental, `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`; not in `-p`) | The teammate name the lead assigns | Shared checkout, so one file set per teammate; teammates message each other and share a task list |
+| `worktree-session` | `claude --worktree <name>` (optionally `--tmux`); unattended work can use `claude --bg` and agent view (`claude agents`) | The worktree or session name (`claude -n <name>`) | `.claude/worktrees/<name>/` on branch `worktree-<name>` |
+
+Use different models per owner where it pays: for example `model: opus` for planner and reviewer, `sonnet` for implementers, `haiku` for docs or triage. Keep the reviewer a different agent from the implementer so it reviews code it did not write.
+
+```markdown
+---
+name: implementer
+description: Implements one Kanban card inside its assigned file scope and writes a handoff note.
+tools: Read, Edit, Write, Bash, Grep, Glob
+model: sonnet
+isolation: worktree
+---
+Work only on the files listed in the card. Finish with a handoff note listing changed files, tests run, and open risks.
+```
+
 ## Control Pane Requirements
 
 A useful control pane for team orchestration should show:
 
 - Active work items and their agent Kanban state.
-- Owner, harness, branch, worktree, and last heartbeat.
+- Owner, execution mode, model, branch, worktree, and last heartbeat.
 - Links to handoff artifacts, tests, screenshots, and PRs.
 - Blockers grouped by owner and unblock action.
 - Merge readiness by gate, not vibes.

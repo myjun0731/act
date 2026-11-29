@@ -1,44 +1,58 @@
 ---
 name: dmux-workflows
-description: Multi-agent orchestration using dmux (tmux pane manager for AI agents). Patterns for parallel agent workflows across Claude Code, Codex, OpenCode, and other harnesses. Use when running multiple agent sessions in parallel or coordinating multi-agent development workflows.
+description: Parallel Claude Code sessions with dmux (a tmux pane manager that gives each pane its own git worktree), compared with Claude Code's native options - worktree sessions, worktree subagents, background sessions and agent teams. Use when splitting work across several Claude Code sessions at once.
 metadata:
   origin: ECC
 ---
 
 # dmux Workflows
 
-Orchestrate parallel AI agent sessions using dmux, a tmux pane manager for agent harnesses.
+Run several Claude Code sessions side by side with dmux, a tmux pane manager for coding agents, or with Claude Code's own parallel features.
 
 ## When to Activate
 
-- Running multiple agent sessions in parallel
-- Coordinating work across Claude Code, Codex, and other harnesses
+- Running multiple Claude Code sessions in parallel
+- Choosing between dmux and native Claude Code parallelism (worktrees, subagents, background sessions, agent teams)
 - Complex tasks that benefit from divide-and-conquer parallelism
 - User says "run in parallel", "split this work", "use dmux", or "multi-agent"
 
 ## What is dmux
 
-dmux is a tmux-based orchestration tool that manages AI agent panes:
-- Press `n` to create a new pane with a prompt
-- Press `m` to merge pane output back to the main session
-- Supports: Claude Code, Codex, OpenCode, Cline, Gemini, Qwen
+dmux is a tmux-based tool that manages agent panes. Its README lists Claude Code among the supported agents; this skill uses only Claude Code panes.
+- Press `n` to create a new pane: dmux creates a git worktree and branch for it and starts the agent with your prompt
+- Press `m` to open the pane menu and choose **Merge** to bring the pane's branch back into your main branch
+- Other keys: `t` terminal pane, `j`/`Enter` jump to pane, `f` browse the pane's worktree, `x` close pane, `s` settings, `q` quit
 
-**Install:** Install dmux from its repository after reviewing the package. See [github.com/standardagents/dmux](https://github.com/standardagents/dmux)
+**Install:** review the package first, then `npm install -g dmux` and run `dmux` from your project directory. See [github.com/standardagents/dmux](https://github.com/standardagents/dmux).
 
 ## Quick Start
 
 ```bash
-# Start dmux session
+# Start dmux from the repo root
 dmux
 
-# Create agent panes (press 'n' in dmux, then type prompt)
+# Create Claude Code panes (press 'n', then type the prompt)
 # Pane 1: "Implement the auth middleware in src/auth/"
 # Pane 2: "Write tests for the user service"
 # Pane 3: "Update API documentation"
 
-# Each pane runs its own agent session
-# Press 'm' to merge results back
+# Each pane is its own Claude Code session in its own worktree
+# Press 'm' on a finished pane and choose Merge
 ```
+
+## dmux vs Native Claude Code Parallelism
+
+| Option | How | Isolation | Best for |
+|--------|-----|-----------|----------|
+| **dmux** | `dmux`, then `n` per pane | Worktree + branch per pane | Watching many interactive sessions in one tmux layout, with a merge menu |
+| **Worktree session** | `claude --worktree <name>` (`-w`); add `--tmux` for a tmux session | `.claude/worktrees/<name>/` on branch `worktree-<name>` | A few long-lived parallel sessions without extra tooling |
+| **Worktree subagent** | Subagent with `isolation: worktree` in its frontmatter | Own worktree, result returns to the caller | Programmatic fan-out inside one session |
+| **Background session** | `claude --bg "<prompt>"`; monitor with `claude agents` (agent view) | Moves into its own worktree before its first edit (unless `worktree.bgIsolation` is `"none"`) | Fire-and-forget tasks you check on later |
+| **Agent team** (experimental) | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, then ask for teammates | Own context, **shared** working directory | Work where teammates must message each other and share a task list |
+
+Notes:
+- Agent teams are off by default, not available in `-p`, and teammates share one checkout, so give each teammate different files. With the `teammateMode` setting at `"auto"`, teammates open in split panes inside tmux or iTerm2.
+- A `.worktreeinclude` file copies gitignored files (such as `.env`) into new worktrees.
 
 ## Workflow Patterns
 
@@ -54,7 +68,7 @@ Pane 1 (Research): "Research best practices for rate limiting in Node.js.
 Pane 2 (Implement): "Implement rate limiting middleware for our Express API.
   Start with a basic token bucket, we'll refine after research completes."
 
-# After Pane 1 completes, merge findings into Pane 2's context
+# After Pane 1 completes, paste or @-reference its findings in Pane 2
 ```
 
 ### Pattern 2: Multi-File Feature
@@ -74,20 +88,27 @@ Pane 3: "Create the billing dashboard UI components"
 Run tests in one pane, fix in another:
 
 ```
-Pane 1 (Watcher): "Run the test suite in watch mode. When tests fail,
-  summarize the failures."
+Pane 1 (Watcher, terminal pane via 't'): run the test suite in watch mode
 
-Pane 2 (Fixer): "Fix failing tests based on the error output from pane 1"
+Pane 2 (Fixer): "Fix failing tests based on the test watcher output"
 ```
 
-### Pattern 4: Cross-Harness
+### Pattern 4: Model and Effort per Pane
 
-Use different AI tools for different tasks:
+Match model and effort to the task. dmux starts each pane's session itself, so set them inside the pane: `/effort` and `/model` open pickers where `s` switches the current session only; typing the value directly (`/effort <level>`, `/model <name>`) also saves it as your default for new sessions.
 
 ```
-Pane 1 (Claude Code): "Review the security of the auth module"
-Pane 2 (Codex): "Refactor the utility functions for performance"
-Pane 3 (Claude Code): "Write E2E tests for the checkout flow"
+Pane 1 (/model -> opus, /effort high): "Review the security of the auth module"
+Pane 2 (/model -> sonnet):             "Refactor the utility functions for performance"
+Pane 3 (/model -> haiku, /effort low): "Update the changelog and README for the new flags"
+```
+
+Without dmux, pass the flags at launch:
+
+```bash
+# One terminal each
+claude -w sec-review --tmux --model opus --effort high
+claude -w refactor-utils --tmux --model sonnet
 ```
 
 ### Pattern 5: Code Review Pipeline
@@ -102,44 +123,43 @@ Pane 3: "Review src/api/ for test coverage gaps"
 # Merge all reviews into a single report
 ```
 
+For review-only work an agent team is a good fit: the reviewers can challenge each other's findings before the lead writes the report.
+
 ## Best Practices
 
 1. **Independent tasks only.** Don't parallelize tasks that depend on each other's output.
 2. **Clear boundaries.** Each pane should work on distinct files or concerns.
 3. **Merge strategically.** Review pane output before merging to avoid conflicts.
-4. **Use git worktrees.** For file-conflict-prone work, use separate worktrees per pane.
-5. **Resource awareness.** Each pane uses API tokens — keep total panes under 5-6.
+4. **Rely on worktrees.** dmux and `claude --worktree` already isolate each session; agent teammates do not, so split their files.
+5. **Resource awareness.** Each pane is a full Claude Code session using tokens. Keep total panes under 5-6 and put routine panes on cheaper models.
 
 ## Git Worktree Integration
 
-For tasks that touch overlapping files:
+dmux creates a worktree per pane. For manual control, use Claude Code's worktree flag instead of raw `git worktree`:
 
 ```bash
-# Create worktrees for isolation
-git worktree add -b feat/auth ../feature-auth HEAD
-git worktree add -b feat/billing ../feature-billing HEAD
+# One isolated session per feature, each in its own tmux session (one terminal each)
+claude -w feature-auth --tmux
+claude -w feature-billing --tmux
 
-# Run agents in separate worktrees
-# Pane 1: cd ../feature-auth && claude
-# Pane 2: cd ../feature-billing && claude
-
-# Merge branches when done
-git merge feat/auth
-git merge feat/billing
+# Branches are worktree-feature-auth and worktree-feature-billing
+git merge worktree-feature-auth
+git merge worktree-feature-billing
 ```
 
 ## Complementary Tools
 
 | Tool | What It Does | When to Use |
 |------|-------------|-------------|
-| **dmux** | tmux pane management for agents | Parallel agent sessions |
-| **Superset** | Terminal IDE for 10+ parallel agents | Large-scale orchestration |
-| **Claude Code Agent tool** | In-process subagent spawning | Programmatic parallelism within a session |
-| **Codex multi-agent** | Built-in agent roles | Codex-specific parallel work |
+| **dmux** | tmux pane management with per-pane worktrees | Many visible interactive sessions |
+| **`claude --worktree` / `--tmux`** | Native isolated session | A few parallel sessions, no extra install |
+| **Subagents (Agent tool)** | In-session workers, optionally `isolation: worktree` | Programmatic parallelism within a session |
+| **`claude --bg` + `claude agents`** | Background sessions and agent view | Dispatch and monitor unattended tasks |
+| **Agent teams** | Lead + teammates with messaging and a shared task list | Coordinated, discussion-heavy work |
 
 ## Troubleshooting
 
 - **Pane not responding:** Switch to the pane directly or inspect it with `tmux capture-pane -pt <session>:0.<pane-index>`.
-- **Merge conflicts:** Use git worktrees to isolate file changes per pane.
-- **High token usage:** Reduce number of parallel panes. Each pane is a full agent session.
+- **Merge conflicts:** Keep each pane on distinct files; resolve in the main pane before merging the next branch.
+- **High token usage:** Reduce the number of parallel panes or move routine panes to `haiku`/`sonnet`.
 - **tmux not found:** Install with `brew install tmux` (macOS) or `apt install tmux` (Linux).

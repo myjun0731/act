@@ -29,7 +29,8 @@ At least one of:
 - **firecrawl** — `firecrawl_search`, `firecrawl_scrape`, `firecrawl_crawl`
 - **exa** — `web_search_exa`, `web_search_advanced_exa`, `crawling_exa`
 
-Both together give the best coverage. Configure in `~/.claude.json` or `~/.codex/config.toml`.
+Both together give the best coverage. Add them with `claude mcp add` (user or local scope is stored in
+`~/.claude.json`; `--scope project` writes a shared `.mcp.json`), and check with `claude mcp list` or `/mcp`.
 
 ## Untrusted Sources
 

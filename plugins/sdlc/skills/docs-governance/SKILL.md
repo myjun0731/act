@@ -61,20 +61,24 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/docs-governance/scripts/audit-docs.py" --r
 
 `modules` requires a selected directory. `full` also accepts `--module`; other
 scopes reject it rather than silently skipping the requested checks. The module
-check finds local `AGENTS.md` and `CONTEXT.md`, or reports the nearest ancestor
-and mapped project sources as shared candidates. Missing local files are review
-prompts, not a demand to create two files per directory. It checks selected
+check finds a local nested `CLAUDE.md` and `CONTEXT.md`, or reports the nearest
+ancestor and mapped project sources as shared candidates. The root `CLAUDE.md`
+is the constitution: it is not counted as module evidence unless the selected
+module is the repository root. Path-scoped `.claude/rules/*.md` with `paths:`
+frontmatter are an alternative the audit does not check. Missing local files are
+review prompts, not a demand to create two files per directory. It checks selected
 carriers' local links relative to each source using the same contained-path and
-Markdown checks as the artifact audit. It never infers harness loading from
+Markdown checks as the artifact audit. It never infers instruction loading from
 file presence.
 
 After mechanical checks, inspect the actual module code, callers, contracts and
 tests: compare responsibilities and import/call boundaries with documented
 rules, and terminology with the canonical context source. Report concrete
 contradictions with source paths; unknown business intent remains unverified.
-Confirm that shared candidates really cover the module and that the host loads
-applicable instructions. Reuse existing contract and ADR owners rather than
-copying them into `AGENTS.md`. Passing links is not passing this semantic review.
+Confirm that shared candidates really cover the module and that Claude Code
+loads the applicable instructions. Reuse existing contract and ADR owners rather than
+copying them into a module `CLAUDE.md`. Passing links is not passing this
+semantic review.
 
 The audit reads repository files and Git history but does not create, rewrite,
 archive, stage, or commit anything. It reports:

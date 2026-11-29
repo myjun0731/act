@@ -1,13 +1,13 @@
 ---
 name: context-budget
-description: Routes live context checks to the native Codex or Claude Code meter without scanning files, and performs a bounded static component audit only when explicitly requested. Use for context-budget requests about remaining capacity or installed context overhead.
+description: Routes live context checks to Claude Code's /context, /usage and /skill-doctor (or status line context_window fields) without scanning files, and runs a bounded static audit of CLAUDE.md, rules, skills, MCP and agents only when explicitly asked. Use for context-budget or remaining-capacity questions.
 metadata:
   origin: ECC
 ---
 
 # Context Budget
 
-Use the provider's native meter for live session usage. Keep the separate,
+Use Claude Code's native meters for live session usage. Keep the separate,
 estimated installation audit behind an explicit opt-in.
 
 ## Default: Live Context
@@ -20,49 +20,60 @@ For this default path:
 
 - Do not call or use tools.
 - Do not scan or read files.
-- Do not run shell commands, provider CLIs, debug logging, or MCP discovery.
+- Do not run shell commands, `claude` subcommands, debug logging, or MCP discovery.
 - Reply with only the native command and one short explanation.
 
-Route by the active harness:
+Route by the question:
 
-| Harness | Native command | Guidance |
+| Question | Native command | Guidance |
 | --- | --- | --- |
-| Codex CLI | `/status` | Shows current token usage and remaining context capacity. Use `/statusline` and enable **Context stats** plus **Token counters** for a persistent footer meter. |
-| Codex app | `/status` | Shows current thread context usage and rate limits. |
-| Claude Code | `/context` | Shows the live context breakdown. Use `/context all` for expanded items. |
-| Other or unknown | None verified | State that this skill cannot read live provider state and ask which harness is active. |
+| What is in the window, how much is left | `/context` | Live breakdown of the context window by category. |
+| Session cost, plan limits, activity | `/usage` | `/cost` and `/stats` are aliases. |
+| Which skills cost context, which are used | `/skill-doctor` | Per-skill context cost and usage frequency. |
+| A persistent meter | status line | The status line command receives `context_window.used_percentage` / `remaining_percentage` (may be null early in a session), `context_window.context_window_size` and `cost.total_cost_usd` on stdin. See the [status line docs](https://code.claude.com/docs/en/statusline). |
 
-These commands are documented in the [Codex command reference](https://developers.openai.com/codex/cli/slash-commands) and [Claude Code command reference](https://code.claude.com/docs/en/commands).
+See the [Claude Code command reference](https://code.claude.com/docs/en/commands).
 
-A skill cannot invoke a TUI slash command on the user's behalf. Never replace
+A skill cannot invoke a slash command on the user's behalf. Never replace
 the native command with an estimated scan and never infer an audit request from
-phrases such as “context is heavy” or “how much is left.”
+phrases such as "context is heavy" or "how much is left."
 
 ## Explicit Static Audit
 
 Run an installation/configuration audit only when the user explicitly says
-`--audit`, “audit installed components,” or equivalent unambiguous wording.
+`--audit`, "audit installed components," or equivalent unambiguous wording.
 `--verbose` changes report detail; it does not opt into an audit by itself.
 
-If the audit scope is ambiguous, ask for the harness and installation root
-before reading anything. Keep every audit bounded and read-only:
+If the audit scope is ambiguous, ask for the project root and whether to include
+`~/.claude/` before reading anything. Keep every audit bounded and read-only:
 
-1. Inspect only the named plugin/install root and the named harness's known
-   configuration files.
-2. Never recursively enumerate the workspace root, home directory, provider
-   cache, transcripts, debug logs, or unrelated worktrees.
-3. Never launch a provider CLI, MCP server, or debug session to count tools.
+1. Inspect only the named project root, `~/.claude/` when included, and the named
+   plugin install roots.
+2. Never recursively enumerate the home directory, `~/.claude/projects/`
+   transcripts, plugin caches outside the named roots, debug logs, or unrelated worktrees.
+3. Never launch `claude`, an MCP server, or a debug session to count tools.
 4. Cap inventory output at 50 entries per component class. Summarize the rest.
 5. Do not write temporary logs or copy configuration content into the report.
 
-Audit only the component metadata relevant to eager discovery:
+Audit only what Claude Code loads eagerly:
 
-- agent and skill descriptions;
-- command descriptions when the harness discovers them eagerly;
-- always-loaded instruction files in the explicitly named scope;
-- configured MCP tool schemas when an existing bounded manifest exposes them.
+- **CLAUDE.md:** `~/.claude/CLAUDE.md`, `./CLAUDE.md` or `./.claude/CLAUDE.md`,
+  `./CLAUDE.local.md`, and ancestors of the working directory, plus their `@path`
+  imports (up to 4 hops). Subdirectory CLAUDE.md files load on demand: report separately.
+  Flag files over 200 lines.
+- **Auto memory:** the project's `MEMORY.md` index loads at every session start when auto
+  memory is on; the memory files it points to load only when read.
+- **Rules:** `~/.claude/rules/` and `.claude/rules/` (recursive). Rules without
+  `paths:` frontmatter load eagerly; rules with `paths:` load only for matching files.
+- **Skills listing:** `description` + `when_to_use` of each skill (truncated at 1,536
+  characters each). The whole listing is budgeted at 1% of the context window
+  (`skillListingBudgetFraction` setting or `SLASH_COMMAND_TOOL_CHAR_BUDGET`).
+- **Agents:** `description` of each subagent in `.claude/agents/`, `~/.claude/agents/`
+  and plugin `agents/`.
+- **MCP:** count configured servers in `.mcp.json` and `~/.claude.json` only. Tool
+  schemas cannot be measured statically; say so and point to `/context`.
 
-Full skill, agent, command, and rule bodies are generally on-demand content.
+Full skill, agent and command bodies, and path-scoped rules, are on-demand content.
 Report their disk size separately from estimated eager overhead instead of
 adding every body to the session baseline.
 
@@ -70,22 +81,24 @@ adding every body to the session baseline.
 
 Return a compact report containing:
 
-- harness and exact paths inspected;
-- estimated eager/discovery overhead by component class;
-- installed counts and the heaviest metadata entries;
+- exact paths inspected;
+- estimated eager overhead by component class;
+- installed counts and the heaviest entries;
 - assumptions, unavailable measurements, and up to three optimizations.
 
 Every calculated token number is an estimate of static configuration overhead,
-not live session context. Do not claim that an estimate is provider-reported,
-current, exact, or evidence of realized savings. Direct the user back to the
-native live-context command for current usage.
+not live session context. Do not claim that an estimate is reported by Claude Code,
+current, exact, or evidence of realized savings. Direct the user back to `/context`
+for current usage and `/skill-doctor` for measured skill cost.
 
 ## Optional Selected-Record Diagnostic
 
 Inspect a persisted record only when the user explicitly selects that file for this diagnostic. This is separate from the default live-context request and the installation audit.
 
-For a local file diagnostic, explicitly select a stable, regular JSONL file or a snapshot you
-intend to inspect. Replace the example path below; this does not find or reconnect a session.
+Claude Code stores sessions at `~/.claude/projects/<project>/<session-id>.jsonl`. The format is
+internal and changes between versions; prefer `/export` when you need the conversation itself.
+For this diagnostic, explicitly select a stable, regular JSONL file or a snapshot you
+intend to inspect. Replace the example path below; this does not find or resume a session.
 The snippet prints aggregate byte counts only. It reads one line at a time, so memory use depends
 on the largest record; avoid very large records and actively growing files.
 
@@ -123,11 +136,11 @@ EOF
 ```
 
 The three categories add up to the original file bytes, including line endings and blank lines.
-`attachment` is an exact record-type filter, not a guarantee about a harness's current internal
+`attachment` is an exact record-type filter, not a guarantee about Claude Code's current internal
 schema. Other records have a different string `type`; malformed JSON, invalid UTF-8, nonobject
 values, missing or non-string types, and blank lines are unclassified. Neither category means
 "conversation," and the percentage is only a share of persisted bytes.
 
 These counts do not establish active context, remaining room, token usage, billing, or what a
-reconnect loads. For current harness-reported context and usage, use the version-appropriate
-[`/context` and `/usage` commands (`/cost` is an alias)](https://code.claude.com/docs/en/commands).
+resume loads. For current context and usage, use
+[`/context` and `/usage` (`/cost` is an alias)](https://code.claude.com/docs/en/commands).

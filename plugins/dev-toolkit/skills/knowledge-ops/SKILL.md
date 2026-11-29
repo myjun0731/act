@@ -92,7 +92,9 @@ Update any relevant indexes or summary files.
 
 ### Conversation Sync
 Periodically sync conversation history into the knowledge base:
-- Sources: Claude session files, Codex sessions, other agent sessions
+- Sources: Claude Code sessions. Prefer `/export [filename]`, which writes the conversation as plain text.
+- Raw transcripts live at `~/.claude/projects/<project>/<session-id>.jsonl`; their format is internal and changes between versions, so don't build a parser that depends on it. Note that `cleanupPeriodDays` (default 30) deletes old ones.
+- Other conversation exports you import yourself can go through the same pipeline as user-supplied input
 - Destination: knowledge base repo
 - Generate a session index for quick browsing
 - Commit and push
@@ -112,7 +114,7 @@ When the information affects active execution:
 
 ### Cross-Source Knowledge Sync
 Pull knowledge from multiple sources into one place:
-- Claude/ChatGPT/Grok conversation exports
+- Claude Code session exports (`/export`) and other conversation exports you import
 - Browser bookmarks
 - GitHub activity events
 - Write status summary, commit and push

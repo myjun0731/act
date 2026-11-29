@@ -1,62 +1,91 @@
 ---
 name: skill-host-compat
-description: Lint skills for Codex/Cursor-safe frontmatter and Claude-only substitutions before a skill PR.
+description: Read-only Claude Code compatibility check for a skill - frontmatter fields, name, listing length, substitutions, location/precedence, invocation flags, context fork and plugin namespacing. Use before a skill PR or when a skill does not load, list or trigger as expected.
 metadata:
   origin: ECC
 ---
 
-# Skill Host Compatibility
+# Skill Host Compatibility (Claude Code)
 
-Check the skill directory you are checking for host compatibility before opening a
-skill PR. The check is for Codex and Cursor copies, not Claude-only runtime quality.
-Nothing is bundled to run it: perform the checks below by reading the files (for
-example with `grep`), or run your repository's own host-compat validator if it has one.
+Check one skill directory against the documented Claude Code skill contract before
+opening a skill PR. This is a read-only checklist: read the files (for example with
+`grep`/`awk`), report findings, and change nothing. Runtime behavior is out of scope
+(see `skill-comply`). Reference: [Claude Code skills](https://code.claude.com/docs/en/skills).
 
 ## When to Activate
 
-- Adding or editing a skill that will also ship to Codex or Cursor
-- Copying a skill into `.agents/skills/` or `.cursor/skills/`
-- A review asks whether a skill is safe to install into Codex or Cursor
-- CI reports host-compatibility findings
+- Adding or editing a skill under `~/.claude/skills/`, `.claude/skills/` or a plugin's `skills/`
+- A skill does not appear in `/`, never triggers, or loads the wrong copy
+- A review asks whether a skill's frontmatter or substitutions are valid
+- CI reports skill-compatibility findings
 
-## Core Concepts
+## Checks
 
-The canonical copy is the skill directory you are checking. Codex loads
-`.agents/skills/`. Cursor loads `.cursor/skills/`. Syncing those copies is
-usually manual.
+Each check is PASS or FAIL unless marked WARN. Report FAILs separately from WARNs.
 
-A plain `SKILL.md` validator usually only checks that `name` / `description`
-are usable YAML. These checks are the cross-tree gate:
-
-1. Claude-only substitutions in executable `bash` / `sh` / `zsh` fences
-   in Codex/Cursor projections (`${CLAUDE_SESSION_ID}`, `${CLAUDE_SKILL_DIR}`, `${CLAUDE_PLUGIN_ROOT}`,
-   `${CLAUDE_PROJECT_DIR}`, `$ARGUMENTS`) fail. Codex leaves those tokens
-   as literal text. In a Codex copy, rewrite `${CLAUDE_PROJECT_DIR}` to
-   `$(pwd)` or an explicit path.
-2. A Codex copy may only use `name`, `description`, `metadata`, `license`,
-   and `allowed-tools` (the set Codex's bundled skill-creator validator
-   accepts; the runtime loader reads `name`, `description` and `metadata` and
-   ignores other keys). A top-level `origin:` key may stay on the canonical
-   copy and must be stripped on the Codex copy.
-3. A skill that is meant to ship to Codex must have `.agents/skills/<name>/`.
-   Cursor copies are optional; when present, `name:` must match the directory.
-4. Checklist items (When to Activate, Anti-Patterns, name matches directory,
-   500/800 line caps) are warnings, not failures, unless the user asks for a
-   strict check.
+1. **Frontmatter block.** `---` on line 1 and a closing `---`. FAIL otherwise.
+2. **Known fields only.** Top-level keys must be in the documented list:
+   `name`, `description`, `when_to_use`, `argument-hint`, `arguments`,
+   `disable-model-invocation`, `user-invocable`, `allowed-tools`, `disallowed-tools`,
+   `model`, `effort`, `context`, `agent`, `background`, `hooks`, `paths`, `shell`,
+   `metadata`, `license`, `compatibility`. Unknown keys (`version:`, top-level `origin:`,
+   `tools:`) are silently ignored, so FAIL them: move provenance into `metadata`.
+3. **Field values.** `effort` is one of low/medium/high/xhigh/max; `shell` is bash or
+   powershell; `model` is a `/model` value or `inherit`; booleans use
+   true/false/yes/no/on/off/1/0; `compatibility` is a string of at most 500 characters.
+   FAIL on anything else.
+4. **Name.** `name` (or the directory name, its default) has no zero-width or control
+   characters and no `<` or `>` (FAIL). WARN if `name` differs from the directory name.
+5. **Listing length.** The skill listing truncates `description` + `when_to_use` at
+   1,536 characters: FAIL above that. WARN when `description` is missing or has no
+   concrete trigger ("Use when ..."). `/skill-doctor` shows what the skill actually costs.
+6. **Substitutions.** Claude Code replaces the dollar-brace form of these variables when
+   the skill loads, everywhere in the file, and a backslash does not stop it. The
+   `CLAUDE_SKILL_DIR` variable is valid in every skill; `CLAUDE_PLUGIN_ROOT` FAILs
+   outside a plugin's `skills/`. Any other `CLAUDE_*` variable not in the documented set
+   (`SESSION_ID`, `PROJECT_DIR`, `PLUGIN_DATA`, `EFFORT`, `SKILL_DIR`, `PLUGIN_ROOT`)
+   FAILs. To mention a variable without expanding it, write its bare name, as this file
+   does. WARN on shell positionals (`\$1`) in fences: Claude Code substitutes `$N`
+   (0-based) with arguments, so put a backslash before the `$` of a literal shell
+   positional (a backslash does work for these). WARN on every exclamation mark placed
+   directly before a backtick-quoted command: that command runs before the content
+   reaches Claude, and the skill fails to load if it errors or Bash is denied.
+7. **Location and precedence.** Enterprise beats personal (`~/.claude/skills/<name>/`),
+   personal beats project (`.claude/skills/<name>/`), and a skill beats
+   `.claude/commands/<name>.md`. WARN on any same-name copy in a higher-precedence
+   location: the copy you are editing is shadowed. Nested `<subdir>/.claude/skills/`
+   and root skills both load; plugin skills never collide (they are namespaced).
+8. **Invocation flags.** `disable-model-invocation: true` together with
+   `user-invocable: false` leaves no way to invoke the skill: FAIL. WARN when a skill
+   with side effects (deploy, send, delete) lacks `disable-model-invocation: true`.
+   `skillOverrides` in settings can change local skills; plugin skills are managed with `/plugin`.
+9. **Fork.** `agent` or `background` without `context: fork` has no effect: FAIL.
+   `context` other than `fork`: FAIL. `agent` must name an existing subagent type
+   (a built-in type such as Explore, Plan or general-purpose — `/agents` lists every
+   available type — or one in `.claude/agents/`, `~/.claude/agents/` or the plugin's
+   `agents/`): FAIL otherwise. WARN on `context: fork` without `agent`.
+10. **Plugin namespacing.** A plugin skill is invoked as `/<plugin>:<skill>`, where
+    `<plugin>` is `name` in `.claude-plugin/plugin.json`. WARN on bare `/<skill>`
+    references to plugin skills in the skill's own docs.
 
 ## Code Examples
 
-Point the checks at the skill directory you are checking (`SKILL_PATH` below):
-
 ```bash
 SKILL_PATH=path/to/skill-dir
-# 1. Claude-only substitutions (inspect hits inside bash/sh/zsh fences)
-grep -nE '\$\{CLAUDE_(SESSION_ID|SKILL_DIR|PLUGIN_ROOT|PROJECT_DIR)\}|\$ARGUMENTS' "$SKILL_PATH"/SKILL.md
-# 2. Frontmatter keys of a Codex copy
-sed -n '1,/^---$/{p}' .agents/skills/"$(basename "$SKILL_PATH")"/SKILL.md
+F="$SKILL_PATH/SKILL.md"
+# 1-2. Frontmatter keys not in the documented list
+awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {exit} f' "$F" \
+  | grep -oE '^[A-Za-z_-]+:' | tr -d ':' \
+  | grep -vxE 'name|description|when_to_use|argument-hint|arguments|disable-model-invocation|user-invocable|allowed-tools|disallowed-tools|model|effort|context|agent|background|hooks|paths|shell|metadata|license|compatibility'
+# 5. Approximate listing length (upper bound: includes key names and indentation)
+awk 'NR==1 {next} /^---$/ {exit} /^[A-Za-z_-]+:/ {k=/^(description|when_to_use):/} k' "$F" | wc -c
+# 6. Substitution tokens and load-time commands to review (\x60 is a backtick)
+grep -nE '[$][{]CLAUDE_[A-Z_]+[}]|[$]ARGUMENTS|(^|[^\\])[$][0-9]' "$F"
+grep -nP '(^|\s)!\x60[^\x60]+\x60' "$F"
+# 7. Same-name copies that shadow or are shadowed
+ls -d ~/.claude/skills/"$(basename "$SKILL_PATH")" .claude/skills/"$(basename "$SKILL_PATH")" \
+  .claude/commands/"$(basename "$SKILL_PATH")".md 2>/dev/null
 ```
-
-Report failures (rules 1–3) separately from checklist warnings (rule 4).
 
 Slash command:
 
@@ -66,30 +95,32 @@ Slash command:
 
 ## Anti-Patterns
 
-Codex and Cursor projections must resolve Claude-only substitutions in executable blocks. Canonical Claude-scoped examples remain valid. POSIX `$1` and `${1}` parameters are ambiguous and require review rather than failing this gate. This fence is the
-forbidden pattern:
+These fail the check:
 
-```bash
-echo "${CLAUDE_SESSION_ID}"
-ls "${CLAUDE_SKILL_DIR}"
-node "${CLAUDE_PLUGIN_ROOT}/scripts/setup.js" $ARGUMENTS
-cd "${CLAUDE_PROJECT_DIR}"
+```yaml
+---
+name: deploy-prod
+version: 1.2.0                  # unknown field, ignored
+origin: ECC                     # unknown top-level field; use metadata.origin
+agent: Explore                  # no effect without context: fork
+disable-model-invocation: true
+user-invocable: false           # with the line above: nobody can invoke it
+---
 ```
 
-Do not add `version:` or `origin:` to a Codex copy under `.agents/skills/`.
-Do not treat a passing plain `SKILL.md` validator run as Codex-safe. Do not require
-every `skills/` entry to have a Cursor copy.
+Do not use the `CLAUDE_PLUGIN_ROOT` variable in a personal or project skill; use
+`CLAUDE_SKILL_DIR`. Do not treat "it parses as YAML" as passing: unknown keys
+parse fine and are ignored.
 
 ## Best Practices
 
-- Keep a canonical `origin:` key if your contribution template calls for it.
-- Drop `origin`, `version`, and `argument-hint` on the Codex copy.
-- Show host-portable commands in bash fences (`npx` or a resolved root). Rewrite `${CLAUDE_PROJECT_DIR}` in Codex copies to `$(pwd)` or an
-  explicit path. Keep valid Claude-scoped forms in canonical instructions; resolve host variables in the target projection.
+- Keep provenance in `metadata` (`metadata.origin`), not in new top-level keys.
+- Reference bundled files through the `CLAUDE_SKILL_DIR` variable so the skill works from any location.
+- Put trigger wording in `description` (or `when_to_use`) and keep the pair short.
 - Run these checks before the repository's test suite when the change is a new skill.
 
 ## Related Skills
 
-- `skill-comply` — runtime behavioral traces, not host-portability
-- `skill-stocktake` (core) — holistic audit of installed skills
-- `skill-scout` (core) — search existing skills before creating a new one
+- `skill-comply` - runtime behavioral traces, not static compatibility
+- `skill-stocktake` (core) - holistic audit of installed skills
+- `skill-scout` (core) - search existing skills before creating a new one

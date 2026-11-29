@@ -28,7 +28,7 @@ does not grant permission for unrelated code, commits, pushes, or business choic
 
 ### 1. Discover the boundary before creating documents
 
-Read applicable project and ancestor harness instructions, the existing map,
+Read the applicable root and ancestor `CLAUDE.md` files, the existing map,
 requirements, relevant code, and contracts. Identify the module's responsibilities,
 non-responsibilities, state ownership, and actual consumers. Directory names alone
 do not establish a bounded context. Surface material ambiguities instead of
@@ -39,16 +39,20 @@ authorization constraints still apply; do not run an unrelated development workf
 
 ### 2. Separate project-wide rules from local rules
 
-The project-level instruction source owns global constraints, module navigation,
-and cross-module collaboration. A local `AGENTS.md` owns only additional module
-constraints: responsibilities, state ownership, public-interface pointers, and
-verification entry points. Local rules cannot waive project-wide constraints.
+The root `CLAUDE.md` owns global constraints, module navigation, and
+cross-module collaboration. A nested `<module>/CLAUDE.md` owns only additional
+module constraints: responsibilities, state ownership, public-interface pointers,
+and verification entry points. Claude Code loads it on demand when it works in
+that directory, not at launch. Local rules cannot waive project-wide constraints.
+When rules follow file patterns rather than one directory, a path-scoped
+`.claude/rules/<topic>.md` with `paths:` frontmatter is the alternative.
 
-Reuse an established `CLAUDE.md` or other active harness surface instead of
-forcing a rename or maintaining two copies. If parent instructions already
-cover the module and no local rule is missing, link that source and do not create
-a redundant local file. Follow an existing explicit local-entrypoint requirement.
-Do not claim that a harness automatically loads every nested instruction file.
+If the module already has an `AGENTS.md`, reuse it with an `@AGENTS.md` import
+line in the module `CLAUDE.md` instead of maintaining two copies. If parent
+instructions already cover the module and no local rule is missing, link that
+source and do not create a redundant local file. Follow an existing explicit
+local-entrypoint requirement. Do not claim that a nested file is loaded before
+Claude Code works in its directory.
 
 ### 3. Reuse the existing knowledge owners
 
@@ -62,8 +66,8 @@ Do not claim that a harness automatically loads every nested instruction file.
 
 Load the applicable skill when its work is needed; do not duplicate its method
 here. Keep terminology in the relevant existing `CONTEXT.md` or equivalent,
-not in AGENTS. Frontend and backend in the same business context can share that
-glossary; UI-specific working rules may be local without creating a glossary per
+not in the module `CLAUDE.md`. Frontend and backend in the same business context
+can share that glossary; UI-specific working rules may be local without creating a glossary per
 page. Reuse existing contracts and ADRs by reference, not by copying their bodies.
 
 ### 4. Maintain only the authorized records
@@ -103,16 +107,16 @@ correct, and an existing same-named file may still be the wrong knowledge owner.
 - **“Should payments become a separate module?”** Explain boundary options and
   evidence without writing files or treating the discussion as implementation approval.
 - **“Fix the inventory badge color.”** Read applicable instructions and fix the
-  requested UI behavior; do not generate AGENTS, CONTEXT, or ADR documents.
+  requested UI behavior; do not generate module `CLAUDE.md`, CONTEXT, or ADR documents.
 - **“Audit module documentation.”** Use the existing read-only audit and semantic
   review; a missing local file is not by itself permission to create one.
 
 ## Anti-Patterns
 
-- A mandatory AGENTS/CONTEXT pair for every directory or frontend page.
+- A mandatory `CLAUDE.md`/`CONTEXT.md` pair for every directory or frontend page.
 - Duplicating global constraints, glossary definitions, contracts, or ADR rationale.
 - Treating documentation checks as proof of completed business implementation.
-- Installing hooks or asserting automatic nested-file loading without real harness wiring.
+- Installing hooks to force instruction loading, or asserting that nested `CLAUDE.md` files load at launch.
 
 ## Delivery
 

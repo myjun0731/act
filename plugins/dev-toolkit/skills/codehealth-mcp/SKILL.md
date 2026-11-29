@@ -109,9 +109,9 @@ On `pallets/flask`, an agent loop using only standalone tools:
 
 Result: Code Health **4.82 → 9.1** (free standalone token only).
 
-### Example: AGENTS.md enforcement block
+### Example: CLAUDE.md enforcement block
 
-Paste into the project `AGENTS.md` or `CLAUDE.md`:
+Paste into the project `CLAUDE.md` (or a `.claude/rules/code-health.md` rule file):
 
 ```md
 ## Code Health (CodeScene MCP)

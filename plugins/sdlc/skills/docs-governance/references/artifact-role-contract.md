@@ -13,7 +13,7 @@ filenames are fallbacks, not mandatory repository structure.
 | `status` | `PROJECT_STATUS.md` | Current health, blockers, thresholds, and intentional removals | Task schedules or historical narrative |
 | `history` | `PROJECT_LOG.md` | Durable decisions, removals, replacements, and material incidents | Every commit, attempt, or task event |
 | `history_archive` | `PROJECT_LOG.archive.md` | Older history moved verbatim from the active history source | A second current-history owner |
-| `agents` | `AGENTS.md` | Harness-facing repository instructions and pointers | Copies of all governed documents |
+| `agents` | `CLAUDE.md` (nested in the module directory) | Module-local Claude Code instructions and pointers; at the root this is the constitution file | Copies of all governed documents |
 | `context` | `CONTEXT.md` | Stable domain vocabulary and concept boundaries | Provisional discussion or implementation plans |
 | `contract` | `CONTRACT.md` | Stable cross-boundary fields, types, enums, and errors | Work scheduling or architecture rationale |
 | `tests` | `TESTS.md` | Test identifiers and links to executable or manual evidence | Original success criteria or completion authority |
@@ -31,7 +31,7 @@ Repositories may override defaults with `.governance/docs-map.json`:
 
 ```json
 {
-  "constitution": "AGENTS.md",
+  "constitution": ".claude/CLAUDE.md",
   "map": "docs/architecture.md",
   "status": "docs/roadmap.md",
   "history": "docs/decisions.md",
@@ -44,6 +44,13 @@ Each value must be a non-empty repository-relative path that resolves inside
 the repository root. Unknown roles, absolute paths, and traversal outside the
 root are invalid. The mapping selects existing canonical sources; it does not
 create the mapped files.
+
+The `agents` value is the project-level fallback for module instructions. By
+default it is the root `CLAUDE.md`; when that file is also the constitution, the
+audit does not count it as evidence for a subdirectory module. To reuse an
+existing `AGENTS.md`, map `"agents": "AGENTS.md"` and import it from a
+`CLAUDE.md` with `@AGENTS.md`; Claude Code does not read `AGENTS.md` beside a
+`CLAUDE.md` on its own.
 
 ## Progressive Adoption
 
@@ -67,10 +74,15 @@ satisfied, whether a task is complete, or whether a change should be merged.
 Warnings explicitly require semantic review.
 
 Module auditing is opt-in through explicit `--module` directories with scope
-`modules` or `full`. Local `AGENTS.md` and `CONTEXT.md` are conventional evidence
-locations, not mandatory per-directory artifacts. Ancestor and mapped sources
-are shared candidates whose applicability must be confirmed manually; the audit
-does not equate a file's existence with instruction loading or business coverage.
+`modules` or `full`. A nested `<module>/CLAUDE.md` and `<module>/CONTEXT.md` are
+conventional evidence locations, not mandatory per-directory artifacts. Claude
+Code loads a subdirectory `CLAUDE.md` on demand when it works in that directory.
+Path-scoped `.claude/rules/*.md` files with `paths:` frontmatter are a documented
+alternative; the audit does not check them, so review them manually. Ancestor and
+mapped sources are shared candidates whose applicability must be confirmed
+manually. The root constitution is skipped as module evidence, except when the
+selected module is the repository root itself. The audit does not equate a
+file's existence with instruction loading or business coverage.
 Module responsibilities, code/contract boundaries and vocabulary require source
 and test evidence after the contained-path and source-relative link checks.
 

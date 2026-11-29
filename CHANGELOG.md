@@ -4,6 +4,25 @@
 
 ## [2.1.0] - 2026-11-27
 
+**Claude 전용 전환 — 다른 코딩 에이전트용 안내를 Claude Code 기능으로 바꾸거나 재설계.** 저장소에 다른 도구용 설정 파일(AGENTS.md·.codex·.cursor·.gemini 등)은 원래 없었고, 스킬 문서에 남은 Codex·Cursor·Gemini CLI·OpenCode·Aider 대상 안내를 삭제하지 않고 Claude Code 로 옮겼다. 사실관계는 code.claude.com·platform.claude.com 공식 문서와 로컬 `claude --help`(2.1.332)로 확인했다.
+- 재설계:
+  - `skill-host-compat`: Codex·Cursor 복사본 검사기 → Claude Code 스킬 호환 점검. 문서화된 frontmatter 필드, 이름 규칙, 목록 길이 1,536자, 치환 변수, 위치·우선순위, `disable-model-invocation`/`user-invocable`, `context: fork`, 플러그인 이름공간.
+  - `agent-eval`: Claude Code·Aider 를 비교하던 외부 CLI → Claude Code 구성(모델·effort·플러그인·CLAUDE.md 변형) 비교. `claude plugin eval --ablation with-without` 과 `claude -p --output-format json` 워크트리 하네스. 하네스는 대역 `claude` 로 끝까지 실행했다(잘못된 ref·멈춘 테스트·Windows UTF-8 출력 처리 포함).
+  - `context-budget`: Codex `/status` → Claude Code `/context`·`/usage`·`/skill-doctor`·상태줄 `context_window`. 정적 점검에 CLAUDE.md·rules·자동 메모리·스킬 목록·MCP 를 넣었다.
+  - `dmux-workflows`: 여러 하네스 창 → Claude Code 창. 기본 기능(`claude -w --tmux`, 워크트리 서브에이전트, `claude --bg`·`claude agents`, 에이전트 팀)과 비교했다.
+  - `team-agent-orchestration`: Codex·Devin 담당자 → 이름 있는 서브에이전트·에이전트 팀·워크트리 세션.
+  - `data-scraper-agent`: Gemini API(무료) → Claude API(`claude-haiku-5-5`, 프롬프트 캐싱, Batch API 50% 할인, `output_config` 구조화 출력, `ANTHROPIC_API_KEY`). "무료" 문구를 지우고 1,000건당 비용을 계산했다. anthropic 2.14.0 SDK 와 가짜 HTTP 전송으로 실제 요청 본문을 확인했다.
+  - docs-governance: 모듈 `agents` 역할 기본값 `AGENTS.md` → 모듈 폴더의 중첩 `CLAUDE.md`(필요할 때 로드). 대안으로 `.claude/rules/`(`paths:`)를 안내하고, 기존 AGENTS.md 는 `@AGENTS.md` 로 가져오게 했다. 스크립트가 루트 `CLAUDE.md`·`.claude/CLAUDE.md` 를 모듈 근거로 세지 않게 고쳤고, 픽스처 저장소에서 통과·누락·루트·깨진 링크(종료 코드 1)를 확인했다.
+  - Angular CLI MCP: Gemini CLI·Cursor·Antigravity·VS Code 설정 → `claude mcp add angular-cli -- npx -y @angular/cli mcp`·`.mcp.json`.
+- 문구 전환: module-regression(`/dev-toolkit:module-regression`), web-research-mcp·documentation-lookup(`claude mcp add`), search-first(Claude 스킬 위치), codehealth-mcp·living-docs-governance·test-collaboration·story-lifecycle(CLAUDE.md·`.claude/rules/`), ai-regression-testing·video-editing·knowledge-ops(Claude Code 세션, `/export`), autonomous-loops 의 구현 단계 모델.
+- Claude 에서 시작하는 연계는 그대로 뒀다: council-multi-model 의 선택적 Codex 리뷰, 다른 저장소 `.cursor/mcp.json` 보안 점검, 기존 AGENTS.md `@` 가져오기, LLM API 비교 지식.
+- 독립 리뷰 3개에서 나온 지적을 모두 고쳤다.
+  - 높음: skill-host-compat 이 로드 시 명령 실행 문법(느낌표+백틱)을 문서에 그대로 써서 스킬이 로드되자마자 명령을 실행했고, 백슬래시로는 `CLAUDE_*` 변수 치환을 막지 못했다. 실제 CLI 로 재현했고, 고친 뒤 정상 로드를 확인했다. 다른 스킬 5개의 `` `assert!` `` 같은 표기는 실행되지 않음도 확인했다.
+  - 중간: data-scraper 의 태그 제거 우회(`</scr<item>aped_items>` → 꺾쇠 이스케이프로 수정, 테스트함), 같은 요청의 다른 항목에 영향 가는 주입 설명, Batch 모드의 이미 저장된 항목 재채점(비용), dmux `--bg` 격리·`/effort` 저장 동작.
+  - 낮음: 내장 에이전트 종류, 하네스 견고성, living-docs 문구.
+- 확인: 게이트 오류 0, 18개 플러그인 validate 통과, 새 구문 실패 0, 마크다운 위생 이상 없음, 회귀 전체가 기존과 같음.
+- 버전: dev.11 이후 이미 올린 agentic 0.4.5·dev-toolkit 0.12.5·sdlc 0.6.3·media-docs 0.1.4·web-frontend 0.2.3 에 포함.
+
 **고정밀 재검증 — 이번 검증 라운드 전체(dev.10 이후 209개 파일·약 3,950줄)를 독립 리뷰.**
 - 서로 모르는 리뷰 에이전트 7개가 바뀐 내용만 받아, 추가·변경된 모든 주장을 현재 공식 출처로 다시 확인했다. 수정이 새 오류를 만들었는지, 맞는 내용을 지웠는지도 봤다. 높음 0건, 중간 4건, 낮음 15건이 나왔고 모두 고쳤다.
   - 중간:

@@ -1,6 +1,6 @@
 # Angular CLI MCP Server
 
-The Angular CLI includes a Model Context Protocol (MCP) server that enables AI assistants (like Cursor, Gemini CLI, JetBrains AI, etc.) to interact directly with the Angular CLI. It provides tools for searching docs, best practices, migrations, running the dev server, and running build/test targets.
+The Angular CLI includes a Model Context Protocol (MCP) server that lets Claude Code interact directly with the Angular CLI. It provides tools for searching docs, best practices, migrations, running the dev server, and running build/test targets.
 
 ## Available Tools (Default)
 
@@ -20,13 +20,25 @@ When the MCP server is enabled, AI agents have access to the following tools:
 
 Tool names and availability change between CLI versions; check https://angular.dev/ai/mcp for the version you use.
 
-## Configuration
+## Configuration in Claude Code
 
-To use the MCP server, you configure your host environment (IDE or CLI) to run `npx @angular/cli mcp`.
+Register the server with `claude mcp add`; everything after `--` is the command Claude Code runs:
 
-### Antigravity IDE
+```bash
+claude mcp add angular-cli -- npx -y @angular/cli mcp
+```
 
-Create a file named `.antigravity/mcp.json` in your project's root:
+Pick where the registration is stored with `--scope`:
+
+- `local` (default): stored in `~/.claude.json`, for the current project only.
+- `project`: stored in `.mcp.json` at the repository root, shared with the team; Claude Code asks for approval before using it.
+- `user`: stored in `~/.claude.json`, available in all your projects.
+
+```bash
+claude mcp add --scope project angular-cli -- npx -y @angular/cli mcp
+```
+
+The equivalent project `.mcp.json` in the repository root:
 
 ```json
 {
@@ -39,59 +51,28 @@ Create a file named `.antigravity/mcp.json` in your project's root:
 }
 ```
 
-### Gemini CLI
-
-Create `.gemini/settings.json` in the project root:
-
-```json
-{
-  "mcpServers": {
-    "angular-cli": {
-      "command": "npx",
-      "args": ["-y", "@angular/cli", "mcp"]
-    }
-  }
-}
-```
-
-### Cursor
-
-Create `.cursor/mcp.json` in the project root (or globally at `~/.cursor/mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "angular-cli": {
-      "command": "npx",
-      "args": ["-y", "@angular/cli", "mcp"]
-    }
-  }
-}
-```
-
-### VS Code
-
-Create `.vscode/mcp.json`:
-
-```json
-{
-  "servers": {
-    "angular-cli": {
-      "command": "npx",
-      "args": ["-y", "@angular/cli", "mcp"]
-    }
-  }
-}
-```
+Check the registration with `claude mcp list` or `claude mcp get angular-cli`, and with `/mcp` inside a session.
 
 ## Command Options
 
-You can pass arguments to the MCP server in the `args` array of your configuration:
+Server flags go after `mcp`, either at the end of the `claude mcp add` command or in the `args` array:
 
 - `--read-only`: Only registers tools that do not modify the project.
 - `--local-only`: Only registers tools that do not require an internet connection.
+
 Example for read-only mode:
 
+```bash
+claude mcp add angular-cli -- npx -y @angular/cli mcp --read-only
+```
+
 ```json
-"args": ["-y", "@angular/cli", "mcp", "--read-only"]
+{
+  "mcpServers": {
+    "angular-cli": {
+      "command": "npx",
+      "args": ["-y", "@angular/cli", "mcp", "--read-only"]
+    }
+  }
+}
 ```
