@@ -96,7 +96,7 @@ For each error:
 rm -rf .next node_modules/.cache && npm run build
 
 # Reinstall dependencies
-rm -rf node_modules package-lock.json && npm install
+rm -rf node_modules && npm ci   # reinstall exactly from the lockfile; regenerate package-lock.json only with user approval
 
 # Fix ESLint auto-fixable
 npx eslint . --fix
@@ -112,10 +112,10 @@ npx eslint . --fix
 
 ## When NOT to Use
 
-- Code needs refactoring → use `refactor-cleaner`
+- Code needs refactoring → do a separate refactoring pass
 - Architecture changes needed → use `architect`
-- New features required → use `planner`
-- Tests failing → use `tdd-guide`
+- New features required → plan first (`architect`)
+- Tests failing → follow the `test-driven-development` skill
 - Security issues → use `security-reviewer`
 
 ---

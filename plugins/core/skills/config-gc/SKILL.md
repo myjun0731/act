@@ -23,7 +23,7 @@ Do NOT activate for: cleaning project source code (that's refactoring), clearing
 1. **Append-only configs leak.** Skills, memory files, hooks, and permission entries only ever get added. Without periodic review they rot silently.
 2. **Regular audits beat one-time purges.** Scan every ~30 days, propose a small batch of candidates each time.
 3. **Per-channel strategies.** Each accumulation type (skills, hooks, permissions, ...) has its own staleness signals — don't apply one rule everywhere.
-4. **Soft-delete first.** Rename to `.disabled` > move to `~/.claude/_gc_trash/` > real deletion. Always keep an undo path.
+4. **Soft-delete first.** Turn off (skills: `skillOverrides` `"off"`) or rename to `.disabled` (orphaned hook scripts) > move to `~/.claude/_gc_trash/` > real deletion. Always keep an undo path.
 5. **Forced human-in-the-loop.** Every candidate gets its own `[y/n/skip]` confirmation. No "yes to all" shortcut.
 6. **Keep a log.** Every GC run appends to `~/.claude/gc_log.md`: what was touched, why, and how to undo it.
 
@@ -34,7 +34,7 @@ Do NOT activate for: cleaning project source code (that's refactoring), clearing
 | 1 | Skills | `~/.claude/skills/*/` | Heavily overlapping names; never triggered in recent transcripts; domain mismatch with the user's actual work; broken or empty SKILL.md |
 | 2 | Memory | `~/.claude/**/memory/*.md` + its index | Multiple index entries for one topic; contents contradicting newer entries; dates that have passed; orphan files missing from the index; sub-100-word fragments that should merge |
 | 3 | Hooks | `~/.claude/hooks/` + settings | Scripts present on disk but referenced by no hook config; old versions superseded by rewrites |
-| 4 | Permissions | `permissions.allow` in `settings.json` / `settings.local.json` | Duplicate entries; specific entries already covered by a wildcard (e.g. `Bash(git push)` when `Bash(*)` is allowed); one-off grants from past experiments |
+| 4 | Permissions | `permissions.allow` in `settings.json` / `settings.local.json` | Duplicate entries; specific entries already covered by a wildcard (e.g. `Bash(git push)` when `Bash(*)` or bare `Bash` is allowed); one-off grants from past experiments |
 | 5 | MCP servers | `~/.claude.json` or project `.mcp.json` | Servers that fail to connect; functional duplicates; long-unused |
 | 6 | Scheduled reminders / jobs | wherever the user keeps them | Fired one-shots older than 30 days; jobs whose target scripts no longer exist |
 | 7 | Project history | `~/.claude/projects/*/` | Stale handoff snapshots; session records superseded by newer state |
@@ -45,7 +45,7 @@ Do NOT activate for: cleaning project source code (that's refactoring), clearing
 1. **Scan** all channels (or the subset the user names). Collect candidates with: path, channel, signal that flagged it, size, last-modified.
 2. **Rank** by confidence (broken/orphaned = high; merely old = low) and present as a numbered table. Cap each run at ~20 candidates — GC is periodic, not exhaustive.
 3. **Confirm one by one.** For each candidate show the evidence, then ask `[y/n/skip]`. The user can stop at any point.
-4. **Soft-delete confirmed items**: prefer `.disabled` rename for skills/hooks and `_gc_trash/<date>/` move for files. Permission entries live in JSON (no comments possible): back up the settings file, record each removed entry verbatim in `gc_log.md`, then remove it from the `allow` array with `jq`. Only hard-delete when the user explicitly asks.
+4. **Soft-delete confirmed items**: for skills, set `"skillOverrides": {"<name>": "off"}` in settings (the `/skills` menu writes this to `.claude/settings.local.json`) or move the folder to `_gc_trash/<date>/` — a renamed `foo.disabled/SKILL.md` still loads; prefer `.disabled` rename only for orphaned hook scripts (renaming a script a hook config still references makes that hook fail, not turn off); use the `_gc_trash/<date>/` move for other files. Permission entries live in JSON (no comments possible): back up the settings file, record each removed entry verbatim in `gc_log.md`, then remove it from the `allow` array with `jq`. Only hard-delete when the user explicitly asks.
 5. **Log** the run to `~/.claude/gc_log.md`: timestamp, items actioned, undo instructions.
 6. **Report**: reclaimed size, channels still healthy, suggested next review date.
 
@@ -56,17 +56,20 @@ Orphaned hook scripts (channel 3) — scripts on disk that no hook config refere
 ```bash
 for f in ~/.claude/hooks/*; do
   name=$(basename "$f")
-  grep -rq "$name" ~/.claude/settings.json ~/.claude/settings.local.json 2>/dev/null \
+  grep -rq "$name" ~/.claude/settings.json 2>/dev/null \
     || echo "ORPHAN: $f"
 done
 ```
 
-Redundant permission entries (channel 4) — duplicates, and specific grants shadowed by a wildcard:
+Add each project's `.claude/settings.json` / `.claude/settings.local.json` to the `grep` when a project may run these scripts.
+
+Redundant permission entries (channel 4) — duplicates, and specific grants shadowed by a wildcard. User-scope grants live in `~/.claude/settings.json`; "don't ask again" approvals pile up per project in `<project>/.claude/settings.local.json`. Run the check once per file:
 
 ```bash
-jq -r '.permissions.allow[]' ~/.claude/settings.local.json | sort | uniq -d
-if jq -e '.permissions.allow | index("Bash(*)")' ~/.claude/settings.local.json >/dev/null; then
-  jq -r '.permissions.allow[]' ~/.claude/settings.local.json \
+F=~/.claude/settings.json   # or <project>/.claude/settings.local.json, one per project the user names
+jq -r '.permissions.allow[]' "$F" | sort | uniq -d
+if jq -e '.permissions.allow | index("Bash") or index("Bash(*)")' "$F" >/dev/null; then
+  jq -r '.permissions.allow[]' "$F" \
     | grep '^Bash(' | grep -vF 'Bash(*)'
 fi
 ```
@@ -84,16 +87,16 @@ Soft-delete with undo path (capture the date once so the log can't disagree with
 gc_date=$(date +%Y-%m-%d)
 mkdir -p ~/.claude/_gc_trash/$gc_date
 mv ~/.claude/skills/dead-skill ~/.claude/_gc_trash/$gc_date/
-echo "$(date -Iseconds) moved skills/dead-skill -> _gc_trash/$gc_date/ (undo: mv back)" >> ~/.claude/gc_log.md
+echo "$(date +%Y-%m-%dT%H:%M:%S) moved skills/dead-skill -> _gc_trash/$gc_date/ (undo: mv back)" >> ~/.claude/gc_log.md
 ```
 
 Removing a confirmed-redundant permission entry (JSON has no comments — back up, log, then edit):
 
 ```bash
-cp ~/.claude/settings.local.json ~/.claude/settings.local.json.bak
-echo "$(date -Iseconds) removed permission entry: Bash(git push) (undo: restore from .bak or re-add)" >> ~/.claude/gc_log.md
-jq '.permissions.allow -= ["Bash(git push)"]' ~/.claude/settings.local.json.bak \
-  > ~/.claude/settings.local.json
+F=~/.claude/settings.json   # or <project>/.claude/settings.local.json
+cp "$F" "$F.bak"
+echo "$(date +%Y-%m-%dT%H:%M:%S) removed permission entry: Bash(git push) from $F (undo: restore from $F.bak or re-add)" >> ~/.claude/gc_log.md
+jq '.permissions.allow -= ["Bash(git push)"]' "$F.bak" > "$F"
 ```
 
 ## Anti-Patterns
@@ -114,7 +117,5 @@ jq '.permissions.allow -= ["Bash(git push)"]' ~/.claude/settings.local.json.bak 
 ## Related Skills
 
 - `skill-stocktake` — audits skill *quality*; config-gc audits skill *existence*. Run stocktake on what survives GC.
-- `workspace-surface-audit` — the additive counterpart: recommends what to install. config-gc is the subtractive half of the same lifecycle.
-- `configure-ecc` — after installing skills with it, run config-gc to reconcile overlaps with your pre-existing setup.
-- `continuous-learning` — produces the memory files this skill later audits.
-- `security-review` — pairs well with the permissions channel.
+- `skill-scout` — the additive counterpart: finds what to install. config-gc is the subtractive half of the same lifecycle.
+- `security:security-review` (if the security plugin is installed) — pairs well with the permissions channel.

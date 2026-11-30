@@ -84,7 +84,7 @@ POST   /api/v1/auth/refresh
 403 Forbidden             — Authenticated but not authorized
 404 Not Found             — Resource doesn't exist
 409 Conflict              — Duplicate entry, state conflict
-422 Unprocessable Entity  — Semantically invalid (valid JSON, bad data)
+422 Unprocessable Content — Semantically invalid (valid JSON, bad data)
 429 Too Many Requests     — Rate limit exceeded
 
 # Server Errors
@@ -406,7 +406,7 @@ import { z } from "zod";
 import { NextRequest, NextResponse } from "next/server";
 
 const createUserSchema = z.object({
-  email: z.string().email(),
+  email: z.email(), // Zod 4; Zod 3: z.string().email()
   name: z.string().min(1).max(100),
 });
 

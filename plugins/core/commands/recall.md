@@ -1,9 +1,10 @@
 ---
-description: 장기 메모리에서 관련 사실을 찾아 요약
-argument-hint: "[주제 (생략하면 전체 인덱스)]"
+description: Find relevant facts in long-term memory and summarize them
+argument-hint: "[topic (omit for the whole index)]"
 ---
-이 세션의 메모리 디렉터리(시스템 안내에 나온 경로)에서 장기 메모리를 조회해줘.
+Look up long-term memory in this session's memory directory (the path given in the system instructions).
 
-- 먼저 `MEMORY.md` 인덱스를 보고, $ARGUMENTS 와 관련된 항목의 파일을 읽는다.
-- 인자가 없으면 인덱스 전체를 분류해서 요약한다.
-- 메모리가 가리키는 파일·함수·플래그가 지금도 있는지 확인하고, 오래된 내용이면 그렇다고 알려 준다.
+- First read the `MEMORY.md` index, then read the files of the entries related to $ARGUMENTS.
+- If there is no argument, summarize the whole index grouped by category.
+- Check that the files, functions, and flags a memory points to still exist, and say so if a memory is out of date.
+- Answer in the user's language.

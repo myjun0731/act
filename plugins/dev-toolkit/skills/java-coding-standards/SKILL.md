@@ -154,8 +154,8 @@ public class MarketService {
 @Autowired
 private MarketRepository marketRepository; // use constructor injection
 
-// FAIL: [QUARKUS] @Singleton when interception or lazy init is needed
-@Singleton // non-proxyable — use @ApplicationScoped instead
+// FAIL: [QUARKUS] @Singleton when lazy init or mocking is needed
+@Singleton // no client proxy: created eagerly on injection; @InjectMock needs @MockitoConfig(convertScopes = true) — prefer @ApplicationScoped
 public class MarketService {}
 ```
 
@@ -221,7 +221,7 @@ public class MarketNotFoundMapper implements ExceptionMapper<MarketNotFoundExcep
   }
 }
 
-// [QUARKUS] Option B: @ServerExceptionMapper (RESTEasy Reactive)
+// [QUARKUS] Option B: @ServerExceptionMapper (Quarkus REST, formerly RESTEasy Reactive)
 @ServerExceptionMapper
 public RestResponse<ErrorResponse> handle(MarketNotFoundException ex) {
   return RestResponse.status(Status.NOT_FOUND, ErrorResponse.from(ex));
@@ -287,8 +287,8 @@ src/test/java/... (mirrors main)
 - Magic numbers → named constants
 - Static mutable state → prefer dependency injection
 - Silent catch blocks → log and act or rethrow
-- **[QUARKUS]**: `@Singleton` where `@ApplicationScoped` is intended — breaks proxying and interception
-- **[QUARKUS]**: Mixing `quarkus-resteasy-reactive` and `quarkus-resteasy` (classic) — pick one stack
+- **[QUARKUS]**: `@Singleton` where `@ApplicationScoped` is intended — no client proxy: eager creation, no lazy init, `@InjectMock` only with `@MockitoConfig(convertScopes = true)` (interceptors still apply)
+- **[QUARKUS]**: Mixing `quarkus-rest` (Quarkus REST, formerly `quarkus-resteasy-reactive`) and `quarkus-resteasy` (classic) — pick one stack
 - **[QUARKUS]**: Panache active-record + repository pattern in the same bounded context — pick one
 
 ## Logging
@@ -337,17 +337,17 @@ int maxPageSize;
 ## Testing Expectations
 
 ### Shared
-- JUnit 5 + AssertJ for fluent assertions
+- JUnit Jupiter (JUnit 6 on Spring Boot 4 and Quarkus 3.31+, JUnit 5 before) + AssertJ for fluent assertions
 - Mockito for mocking; avoid partial mocks where possible
 - Favor deterministic tests; no hidden sleeps
 
 ### [SPRING]
 - `@WebMvcTest` for controller slices, `@DataJpaTest` for repository slices
 - `@SpringBootTest` reserved for full integration tests
-- `@MockBean` for replacing beans in Spring context
+- `@MockitoBean` (`org.springframework.test.context.bean.override.mockito`) for replacing beans in Spring context; `@MockBean` was removed in Spring Boot 4
 
 ### [QUARKUS]
-- Plain JUnit 5 + Mockito for unit tests (no `@QuarkusTest`)
+- Plain JUnit (Jupiter) + Mockito for unit tests (no `@QuarkusTest`)
 - `@QuarkusTest` reserved for CDI integration tests
 - `@InjectMock` for replacing CDI beans in integration tests
 - Dev Services for database/Kafka/Redis — avoid manual Testcontainers setup when Dev Services suffice
@@ -358,7 +358,7 @@ int maxPageSize;
 @WebMvcTest(MarketController.class)
 class MarketControllerTest {
   @Autowired MockMvc mockMvc;
-  @MockBean MarketService marketService;
+  @MockitoBean MarketService marketService;
 }
 
 // [QUARKUS] Integration test

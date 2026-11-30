@@ -27,13 +27,16 @@ tests/
 ├── fixtures/
 │   ├── auth.ts
 │   └── data.ts
-└── playwright.config.ts
+└── pages/
+    └── ItemsPage.ts
+playwright.config.ts        # repo root: testDir './tests/e2e' resolves from here
 ```
 
 ## Page Object Model (POM)
 
 ```typescript
-import { Page, Locator } from '@playwright/test'
+// tests/pages/ItemsPage.ts
+import { Page, Locator, expect } from '@playwright/test'
 
 export class ItemsPage {
   readonly page: Page
@@ -50,13 +53,14 @@ export class ItemsPage {
 
   async goto() {
     await this.page.goto('/items')
-    await this.page.waitForLoadState('networkidle')
+    await expect(this.searchInput).toBeVisible()
   }
 
   async search(query: string) {
+    // Start waiting before the action that triggers the request (no await yet)
+    const response = this.page.waitForResponse(resp => resp.url().includes('/api/search'))
     await this.searchInput.fill(query)
-    await this.page.waitForResponse(resp => resp.url().includes('/api/search'))
-    await this.page.waitForLoadState('networkidle')
+    await response
   }
 
   async getItemCount() {
@@ -68,6 +72,7 @@ export class ItemsPage {
 ## Test Structure
 
 ```typescript
+// tests/e2e/features/search.spec.ts
 import { test, expect } from '@playwright/test'
 import { ItemsPage } from '../../pages/ItemsPage'
 
@@ -128,7 +133,8 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'mobile-chrome', use: { ...devices['Pixel 5'] } },
   ],
-  webServer: {
+  // Start the local dev server only when no external BASE_URL (e.g. staging) is given
+  webServer: process.env.BASE_URL ? undefined : {
     command: 'npm run dev',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
@@ -148,7 +154,7 @@ test('flaky: complex search', async ({ page }) => {
 })
 
 test('conditional skip', async ({ page }) => {
-  test.skip(process.env.CI, 'Flaky in CI - Issue #123')
+  test.skip(!!process.env.CI, 'Flaky in CI - Issue #123')
   // test code...
 })
 ```
@@ -156,8 +162,8 @@ test('conditional skip', async ({ page }) => {
 ### Identify Flakiness
 
 ```bash
-npx playwright test tests/search.spec.ts --repeat-each=10
-npx playwright test tests/search.spec.ts --retries=3
+npx playwright test tests/e2e/features/search.spec.ts --repeat-each=10
+npx playwright test tests/e2e/features/search.spec.ts --retries=3
 ```
 
 ### Common Causes & Fixes
@@ -176,8 +182,10 @@ await page.locator('[data-testid="button"]').click()
 // Bad: arbitrary timeout
 await page.waitForTimeout(5000)
 
-// Good: wait for specific condition
-await page.waitForResponse(resp => resp.url().includes('/api/data'))
+// Good: wait for specific condition (start waiting before the triggering action)
+const response = page.waitForResponse(resp => resp.url().includes('/api/data'))
+await page.locator('[data-testid="load-data"]').click()
+await response
 ```
 
 **Animation timing:**
@@ -185,9 +193,9 @@ await page.waitForResponse(resp => resp.url().includes('/api/data'))
 // Bad: click during animation
 await page.click('[data-testid="menu-item"]')
 
-// Good: wait for stability
-await page.locator('[data-testid="menu-item"]').waitFor({ state: 'visible' })
-await page.waitForLoadState('networkidle')
+// Good: locator click auto-waits for visible, stable and enabled;
+// use web-first assertions, not waitForLoadState('networkidle') (discouraged)
+await expect(page.locator('[data-testid="menu-item"]')).toBeVisible()
 await page.locator('[data-testid="menu-item"]').click()
 ```
 
@@ -204,22 +212,19 @@ await page.locator('[data-testid="chart"]').screenshot({ path: 'artifacts/chart.
 ### Traces
 
 ```typescript
-await browser.startTracing(page, {
-  path: 'artifacts/trace.json',
-  screenshots: true,
-  snapshots: true,
-})
+await context.tracing.start({ screenshots: true, snapshots: true })
 // ... test actions ...
-await browser.stopTracing()
+await context.tracing.stop({ path: 'artifacts/trace.zip' })
+// Or in playwright.config.ts: use: { trace: 'on-first-retry' }
 ```
 
 ### Video
 
 ```typescript
 // In playwright.config.ts
+outputDir: 'artifacts/test-results', // videos are written here, per test
 use: {
   video: 'retain-on-failure',
-  videosPath: 'artifacts/videos/'
 }
 ```
 
@@ -234,16 +239,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - run: npm ci
       - run: npx playwright install --with-deps
       - run: npx playwright test
         env:
           BASE_URL: ${{ vars.STAGING_URL }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: playwright-report
@@ -274,7 +279,7 @@ jobs:
 ## Artifacts
 - HTML Report: playwright-report/index.html
 - Screenshots: artifacts/*.png
-- Videos: artifacts/videos/*.webm
+- Videos: artifacts/test-results/**/*.webm
 - Traces: artifacts/*.zip
 ```
 
@@ -304,8 +309,12 @@ test('wallet connection', async ({ page, context }) => {
 
 ```typescript
 test('trade execution', async ({ page }) => {
-  // Skip on production — real money
-  test.skip(process.env.NODE_ENV === 'production', 'Skip on production')
+  // Real money: run only against a local or staging target, never whatever BASE_URL names
+  const target = process.env.BASE_URL ?? 'http://localhost:3000'
+  test.skip(
+    !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)|^https?:\/\/([^/]+\.)?staging\./.test(target),
+    'Mutating trade test runs only against local/staging'
+  )
 
   await page.goto('/markets/test-market')
   await page.locator('[data-testid="position-yes"]').click()
@@ -315,12 +324,13 @@ test('trade execution', async ({ page }) => {
   const preview = page.locator('[data-testid="trade-preview"]')
   await expect(preview).toContainText('1.0')
 
-  // Confirm and wait for blockchain
-  await page.locator('[data-testid="confirm-trade"]').click()
-  await page.waitForResponse(
+  // Confirm and wait for blockchain (start waiting before the click)
+  const tradeResponse = page.waitForResponse(
     resp => resp.url().includes('/api/trade') && resp.status() === 200,
     { timeout: 30000 }
   )
+  await page.locator('[data-testid="confirm-trade"]').click()
+  await tradeResponse
 
   await expect(page.locator('[data-testid="trade-success"]')).toBeVisible()
 })

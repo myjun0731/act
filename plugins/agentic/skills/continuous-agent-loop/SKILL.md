@@ -7,7 +7,7 @@ metadata:
 
 # Continuous Agent Loop
 
-This is the v1.8+ canonical loop skill name. It supersedes `autonomous-loops` while keeping compatibility for one release.
+This is the canonical loop skill. `autonomous-loops` is kept for compatibility and holds the detailed pattern write-ups.
 
 ## Loop Selection Flow
 
@@ -23,13 +23,17 @@ Start
   +-- default --> sequential
 ```
 
+Pattern details are sections of `autonomous-loops`: sequential = 1. Sequential Pipeline, infinite = 2. Infinite
+Agentic Loop, continuous-pr = 3. Continuous Claude PR Loop, rfc-dag = 5. Ralphinho / RFC-Driven DAG Orchestration
+(see also `ralphinho-rfc-pipeline`).
+
 ## Combined Pattern
 
 Recommended production stack:
 1. RFC decomposition (`ralphinho-rfc-pipeline`)
-2. quality gates (`plankton-code-quality` + `/quality-gate`)
+2. quality gates ((if the dev-toolkit plugin is installed) `dev-toolkit:plankton-code-quality` + build/test/lint checks)
 3. eval loop (`eval-harness`)
-4. session persistence (`nanoclaw-repl`)
+4. session persistence (checkpoint files in the repo that survive context compaction)
 
 ## Failure Modes
 
@@ -41,6 +45,6 @@ Recommended production stack:
 ## Recovery
 
 - freeze loop
-- run `/harness-audit`
+- audit the loop's harness configuration (prompts, tools, gates)
 - reduce scope to failing unit
 - replay with explicit acceptance criteria

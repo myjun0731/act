@@ -124,21 +124,19 @@ SELECT * FROM users WHERE email = 'user@example.com';
 **Optimize JOINs:**
 
 ```sql
--- Bad: Cartesian product then filter
+-- Implicit comma join: PostgreSQL plans it the same as an explicit inner join
 SELECT u.name, o.total
 FROM users u, orders o
 WHERE u.id = o.user_id AND u.created_at > '2024-01-01';
 
--- Good: Filter before join
+-- Preferred for readability: explicit JOIN keeps join conditions apart from filters.
+-- Same plan; the planner pushes the WHERE filter down either way, so a
+-- pre-filtered subquery buys nothing. Speed comes from indexes on
+-- users(created_at) and orders(user_id).
 SELECT u.name, o.total
 FROM users u
 JOIN orders o ON u.id = o.user_id
 WHERE u.created_at > '2024-01-01';
-
--- Better: Filter both tables
-SELECT u.name, o.total
-FROM (SELECT * FROM users WHERE created_at > '2024-01-01') u
-JOIN orders o ON u.id = o.user_id;
 ```
 
 ## Detailed patterns and worked examples
@@ -184,15 +182,16 @@ REINDEX TABLE users;
 
 ```sql
 -- Find slow queries (PostgreSQL)
-SELECT query, calls, total_time, mean_time
+-- Requires pg_stat_statements in shared_preload_libraries (restart); PG13+ column names
+SELECT query, calls, total_exec_time, mean_exec_time
 FROM pg_stat_statements
-ORDER BY mean_time DESC
+ORDER BY mean_exec_time DESC
 LIMIT 10;
 
 -- Find missing indexes (PostgreSQL)
 SELECT
     schemaname,
-    tablename,
+    relname AS tablename,
     seq_scan,
     seq_tup_read,
     idx_scan,
@@ -205,8 +204,8 @@ LIMIT 10;
 -- Find unused indexes (PostgreSQL)
 SELECT
     schemaname,
-    tablename,
-    indexname,
+    relname AS tablename,
+    indexrelname AS indexname,
     idx_scan,
     idx_tup_read,
     idx_tup_fetch

@@ -17,7 +17,7 @@ metadata:
 
 ## How It Works
 
-Monitors a deployed URL for regressions. Runs in a loop until stopped or until the watch window expires.
+Monitors a deployed URL for regressions. This skill ships no script or hook: Claude runs each check pass itself (browser tools, `curl`). A quick check is one pass; a sustained watch repeats the pass on an interval until stopped or until the watch window expires, driven by Claude Code's `/loop` (see below).
 
 ### What It Watches
 
@@ -39,9 +39,9 @@ Monitors a deployed URL for regressions. Runs in a loop until stopped or until t
 /canary-watch https://myapp.com
 ```
 
-**Sustained watch**: check every N minutes for M hours
+**Sustained watch**: check every N minutes for M hours. One turn cannot wait between passes, so schedule the passes with `/loop`. Every pass re-runs the same prompt and nothing records when the loop started, so give an absolute end date and time (ISO 8601 local time, `YYYY-MM-DDTHH:MM`) rather than a duration or a bare clock time, so a window that crosses midnight is not read as already over: the first pass that finds the end time passed reports the window as expired and cancels the loop. A fixed-interval loop nobody cancels keeps firing until Claude Code's recurring-task expiry, so you can also just ask Claude to cancel it
 ```
-/canary-watch https://myapp.com --interval 5m --duration 2h
+/loop 5m /canary-watch https://myapp.com --until 2026-11-30T14:00
 ```
 
 **Diff mode**: compare staging vs production
@@ -75,10 +75,10 @@ info:      # log only
 
 ### Notifications
 
-When a critical threshold is crossed:
-- Desktop notification (macOS/Linux)
-- Optional: Slack/Discord webhook
-- Log to `~/.claude/canary-watch.log`
+When a critical threshold is crossed, Claude does this from Bash (nothing runs without a Claude session):
+- Desktop notification (`osascript` on macOS, `notify-send` on Linux)
+- Optional: post to a Slack/Discord webhook the user has configured
+- Append a line to `~/.claude/canary-watch.log`
 
 ## Output
 
@@ -104,5 +104,5 @@ When a critical threshold is crossed:
 
 Pair with:
 - `/browser-qa` for pre-deploy verification
-- Hooks: add as a PostToolUse hook on `git push` to auto-check after deploys
+- Hooks: add a PostToolUse hook with `"matcher": "Bash"` and `"if": "Bash(git push *)"` on the handler, so your check script runs only after `git push` (the matcher alone matches tool names, not commands)
 - CI: run in GitHub Actions after deploy step

@@ -3,6 +3,10 @@
 분석 → 설계 → 구현 → 테스트 → 리뷰 → 완료 보고서를 **동적 워크플로 단위로 연계**하는 파이프라인. 각 단계는 제네릭(스택 중립)으로 동작하되, 같은 마켓의 **`dev-toolkit` 전문 에이전트·스킬을 재사용**해 리뷰·구현·테스트 깊이를 끌어올린다(없으면 제네릭으로 완주).
 
 ```
+claude plugin install sdlc@act
+```
+
+```
 /sdlc:pipeline 주문 취소 API 추가 — 품질 high
 ```
 
@@ -40,7 +44,7 @@ sdlc는 제네릭 뼈대를 "항상 도는 기본층"으로 두고, dev-toolkit 
 | design — 작성 | 제네릭(general-purpose, 쓰기 도구 필요 — 읽기 전용 에이전트 지정 금지) | `api-design` · `hexagonal-architecture` · `contract-first` · `architecture-decision-records` |
 | analyze — 작성 | — | `codebase-onboarding` |
 
-**review 2계층** — `5차원 × 변경 파일 전체`(제네릭)와 `파일 유형별 특화`(dev-toolkit)의 축 불일치를 억지로 맞추지 않고 역할을 나눈다.
+**review 2계층** — `4차원 × 변경 파일 전체`(제네릭)와 `파일 유형별 특화`(dev-toolkit)의 축 불일치를 억지로 맞추지 않고 역할을 나눈다.
 - **1계층(제네릭·항상):** 설계 준수·요구 추적(분석서 REQ/AC 대조)·정확성·성능·유지보수. 설계서/AC를 아는 이 층의 고유 책임.
 - **2계층(가산·선택):** 변경 파일을 유형으로 분류해 유형별 전문 리뷰어로 정확성·보안·성능을 코드 관용구 수준으로 심화.
 - **보안 상시 레인:** `security-reviewer`를 유형 무관으로 전 변경에 1회(OWASP·인젝션·권한·시크릿). 제네릭 security 차원과 중복되지 않도록 그 차원은 제네릭에서 제거.
@@ -84,10 +88,37 @@ args.quality = {
 
 ## 전제·주의
 
-- **의존성:** `dev-toolkit`를 선언한다(전문 리뷰어·에이전트·스킬 재사용). allinone으로 설치하면 함께 깔린다. 단독 설치하면 dev-toolkit가 자동 동반되며, 없더라도 전문 레이어만 생략하고 제네릭으로 동작한다.
+- **의존성:** `dev-toolkit`를 선언한다(전문 리뷰어·에이전트·스킬 재사용). allinone으로 설치하면 함께 깔린다. 단독 설치하면 dev-toolkit가 자동 동반된다. dev-toolkit 에이전트가 없으면 빌드 검증·테스트 작성·보안 상시 레인은 같은 지시로 제네릭 에이전트가 맡고(`agent()`는 설치되지 않은 `agentType`에 `agent type '…' not found` 오류를 던진다), 유형별 전문 리뷰만 생략된다. 에이전트가 있는데 결과 없이 끝나면(사용자가 멈췄거나 실패) 제네릭으로 다시 돌리지 않고 실패로 기록한다. 사용자가 권한 거부 규칙으로 `security-reviewer`를 막으면 보안 레인이 실패로 기록되어 deliver는 매번 `partial`로 끝난다.
 - 레포를 변경하는 단계: implement·test·review(fix). **커밋은 하지 않는다** — 보고서를 보고 사용자가 결정.
 - 작업 트리가 깨끗한 상태에서 시작하는 것이 좋다(리뷰가 `baseRef` 대비 변경을 본다).
 - 규모: 분석·설계 1라운드 ≈ 작성 1 + 심사 N, 구현 ≈ 작업 수 + 2, 리뷰 ≈ 제네릭 4 + 유형 수 + 보안 1 + 지적 수 + 수정 파일 수.
-  `/config`의 Dynamic workflow size 를 `medium` 이상(`deliver`는 `large`)으로 둔다.
-- 실행 승인은 권한 규칙 `Workflow` 또는 `Workflow(sdlc:*)`로 허용할 수 있다.
+  `/config`의 Dynamic workflow size는 Claude가 새 워크플로를 쓸 때의 권고일 뿐 상한이 아니어서 저장된 `sdlc:*` 워크플로의 실행 규모는 바뀌지 않는다. `Large workflow` 경고는 에이전트가 기본 25개(크기를 직접 골랐으면 그 크기의 에이전트 수)를 넘거나 예상 토큰이 150만을 넘을 때 뜨며 실행을 막지 않는다. 런타임 한도(실행당 에이전트 1,000개 등)는 이 설정과 무관하게 적용된다.
+- 실행 승인은 권한 규칙 `Workflow`(모든 워크플로) 또는 `Workflow(sdlc:deliver)`처럼 워크플로 이름별로 허용한다. 이름은 정확히 일치해야 하며 `Workflow(sdlc:*)` 같은 와일드카드는 매칭되지 않는다.
 - 자체 저작물.
+
+## 스킬·에이전트 목록
+
+<!-- inventory:begin -->
+### 스킬 (18)
+
+| 스킬 | 설명 |
+|---|---|
+| `brownfield-retrospective` | Run a structured engineering process retroactively against an existing project slice. |
+| `context-and-decisions` | Govern stable domain context with a narrowly scoped CONTEXT.md when needed, and route hard-to-reverse decisions to the existing architecture-decision… |
+| `docs-governance` | Route broad documentation-governance requests to existing act skills and run an opt-in, read-only audit of mapped documentation roles, links, ADR ind… |
+| `growth-log` | Write growth log entries that extract reusable patterns from completed work — root cause, transferable rule, and a recognizable signal — instead of d… |
+| `issue-review` | Review a GitHub issue the way a code review checks a PR. |
+| `module-governance` | Establish or maintain a business module's local agent instructions, domain-context links, and interface ownership when implementing a new module or c… |
+| `opensource-pipeline` | Open-source pipeline: fork, sanitize, and package private projects for safe public release. |
+| `orch-add-feature` | Orchestrate building a brand-new feature end to end — research, plan, TDD implementation, review, and gated commit — by delegating each phase to the … |
+| `orch-build-mvp` | Orchestrate bootstrapping a working MVP from a design or spec document — ingest the SDD/PRD, plan thin vertical slices, scaffold the first end-to-end… |
+| `orch-change-feature` | Orchestrate altering an existing, working feature to new desired behavior — update its tests to the new spec, change the implementation to match, rev… |
+| `orch-fix-defect` | Orchestrate fixing a bug — reproduce it as a failing regression test, fix to green, review, and gated commit — by delegating each phase to the matchi… |
+| `orch-pipeline` | Shared orchestration engine behind the orch-* skill family — the gated Research-Plan-TDD-Review-Commit pipeline mapped onto act's sdlc stages (analyz… |
+| `orch-refine-code` | Orchestrate a behavior-preserving refactor — confirm tests are green, restructure without changing behavior, keep tests green, review, and gated comm… |
+| `pipeline` | SDLC pipeline protocol that chains analysis → design → implementation → test → review → completion report as sdlc dynamic workflow units. |
+| `product-capability` | Translate PRD intent, roadmap asks, or product discussions into an implementation-ready capability plan that exposes constraints, invariants, interfa… |
+| `production-audit` | Local-evidence production readiness audit for shipped apps, pre-launch reviews, post-merge checks, and "what breaks in prod?" questions without sendi… |
+| `search-first` | Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, … |
+| `story-lifecycle` | Manage a file-based epic → story → sprint development loop without requiring an external project management tool. |
+<!-- inventory:end -->

@@ -11,10 +11,9 @@ A Python utility for:
 - Formatting PICT output as markdown tables
 - Parsing PICT output into JSON
 
-**Installation:**
-```bash
-pip install pypict --break-system-packages
-```
+**Requirements:** Python 3.7+ (standard library only, nothing to install).
+
+To turn a model into test cases, install the PICT CLI: on Windows download `pict.exe` from https://github.com/microsoft/pict/releases; on Linux/macOS build it from that repository with CMake (see its README). `pip install pypict` is not needed by this script, and PyPI has pypict wheels only for Linux x86_64 with Python 3.7-3.10.
 
 **Usage:**
 
@@ -66,12 +65,12 @@ Have a useful script to share?
 3. Add comments and examples in your script
 4. Submit a pull request
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for guidelines.
+See the upstream pypict skill repository's contributing guide.
 
 ## Dependencies
 
 Current scripts use:
-- Python 3.7+
-- pypict (optional, for direct PICT integration)
+- Python 3.7+ (standard library only)
+- PICT CLI (optional, to generate test cases from the model)
 
 All dependencies should be clearly documented in each script.

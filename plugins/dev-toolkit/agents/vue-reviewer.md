@@ -82,7 +82,7 @@ You DO NOT refactor or rewrite code — you report findings only.
 
 - **`v-for` without `:key`**: Vue can't track identity, causing incorrect DOM reuse and state mismatches on re-render.
 - **`v-for` with `key={index}`**: Reordering, insertion, or deletion attaches state/children to the wrong row. Use stable database IDs.
-- **`v-if` + `v-for` on the same element**: `v-if` evaluates per-item before `v-for` iterates; the condition runs on item, not on iteration. Almost always a logic error. Use `<template v-for>` + inner `v-if` or a computed filtered list.
+- **`v-if` + `v-for` on the same element**: In Vue 3 `v-if` is evaluated first and cannot see the `v-for` item, so `v-if="item.x"` throws (in Vue 2 the order was reversed). Use `<template v-for>` + inner `v-if`, or a computed filtered list.
 - **`v-model` bound to a computed without a setter**: User input silently ignored — must provide both `get` and `set`, or bind to a writable ref.
 - **`v-bind="$attrs"` without `inheritAttrs: false`**: Attributes silently applied to both the root element and the forwarded target. Must disable inheritance explicitly.
 
@@ -97,8 +97,8 @@ You DO NOT refactor or rewrite code — you report findings only.
 ### HIGH — Vue Router
 
 - **Route guards (beforeEnter, beforeEach) returning `false` without navigation alternative**: User is stuck — must redirect or show a reason.
-- **Missing `scrollBehavior` when navigating to a non-top position**: Without it, the page jumps to top unconditionally.
-- **`useRoute().params` destructured at setup top-level**: Params change on route navigation within the same component — destructuring captures one snapshot. Access via `toRefs(useRoute().params)` or `computed()`.
+- **Missing `scrollBehavior` where scroll position matters**: Without it, Vue Router does not touch scrolling — a new page keeps the previous scroll offset instead of starting at the top or a `#hash`, and back/forward restoration is left to the browser. Define `scrollBehavior` (e.g. saved position, else top).
+- **`useRoute().params` destructured at setup top-level**: Params change on route navigation within the same component — destructuring captures one snapshot. Access via `const route = useRoute()` and `route.params.id` in templates/getters, or `computed(() => route.params.id)`; do not use `toRefs(useRoute().params)`.
 - **Lazy-loaded routes missing error/loading components**: Chunky bundle split without fallback — show fallback UI.
 
 ### HIGH — State Management (Pinia)
@@ -110,8 +110,8 @@ You DO NOT refactor or rewrite code — you report findings only.
 
 ### HIGH — SSR (Nuxt-specific)
 
-- **Browser-only API used without `process.client` guard or `onMounted`**: `window`, `document`, `localStorage` crash the server build.
-- **`useAsyncData` / `useFetch` without `key`**: Duplicate server requests, broken cache deduplication.
+- **Browser-only API used without an `import.meta.client` guard (formerly `process.client`) or `onMounted`**: `window`, `document`, `localStorage` crash the server build.
+- **`useAsyncData` / `useFetch` key collisions**: two calls that must share or must not share cached data but rely on the auto-generated key (e.g. inside a reusable composable called from several places) — pass an explicit, unique `key`.
 - **`<ClientOnly>` wrapping content needed for SEO**: Server-rendered empty wrapper — search engines see nothing.
 - **Environment variable leaked via `useRuntimeConfig().public`**: Treat all `.public` runtime config as exposed to the client.
 - **Missing `definePageMeta` for page-level middleware, layout, or auth**: Nuxt features silently skipped if not declared.
@@ -197,9 +197,7 @@ Verdict: BLOCK — HIGH issues must be fixed before merge.
 ## Related
 
 - Agents: `typescript-reviewer` (generic TS/JS, invoked alongside on `.vue`/`.ts`), `security-reviewer` (project-wide audit)
-- Rules: `rules/vue/coding-style.md`, `rules/vue/hooks.md`, `rules/vue/patterns.md`, `rules/vue/security.md`, `rules/vue/testing.md`
-- Skills: `skills/vue-patterns/`
-- Commands: `/vue-review`
+- Skills: `vue-patterns` (web-frontend plugin, if installed)
 
 ---
 

@@ -202,7 +202,7 @@ Agent 1 MUST complete first. Its output is input for all other agents.
 
 ## Integration with Other Skills
 
-- Run AFTER `/dev-toolkit:systematic-debugging` (which finds the other 54 bug types)
+- Run AFTER `/dev-toolkit:systematic-debugging` (which finds missing wiring, crashes and type errors)
 - Run BEFORE `/dev-toolkit:verification-before-completion` (which verifies fixes work)
 - Feeds into `/dev-toolkit:test-driven-development` — every bug found here should get a test
 

@@ -128,13 +128,13 @@ async function iterativeRetrieve(task, maxCycles = 3) {
 
     // Check if we have sufficient context
     const highRelevance = evaluation.filter(e => e.relevance >= 0.7);
-    if (highRelevance.length >= 3 && !hasCriticalGaps(evaluation)) {
-      return highRelevance;
+    bestContext = mergeContext(bestContext, highRelevance);
+    if (bestContext.length >= 3 && !hasCriticalGaps(evaluation)) {
+      return bestContext;
     }
 
     // Refine and continue
     query = refineQuery(evaluation, query);
-    bestContext = mergeContext(bestContext, highRelevance);
   }
 
   return bestContext;
@@ -150,13 +150,13 @@ Task: "Fix the authentication token expiry bug"
 
 Cycle 1:
   DISPATCH: Search for "token", "auth", "expiry" in src/**
-  EVALUATE: Found auth.ts (0.9), tokens.ts (0.8), user.ts (0.3)
+  EVALUATE: Found auth.ts (0.9), tokens.ts (0.8), user.ts (0.1)
   REFINE: Add "refresh", "jwt" keywords; exclude user.ts
 
 Cycle 2:
   DISPATCH: Search refined terms
   EVALUATE: Found session-manager.ts (0.95), jwt-utils.ts (0.85)
-  REFINE: Sufficient context (2 high-relevance files)
+  REFINE: Sufficient context (4 high-relevance files across both cycles)
 
 Result: auth.ts, tokens.ts, session-manager.ts, jwt-utils.ts
 ```
@@ -208,5 +208,3 @@ When retrieving context for this task:
 ## Related
 
 - [The Longform Guide](https://x.com/affaanmustafa/status/2014040193557471352) - Subagent orchestration section
-- `continuous-learning` skill - For patterns that improve over time
-- Agent definitions bundled with ECC (manual install path: `agents/`)

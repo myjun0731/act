@@ -170,7 +170,7 @@ git merge feature/user-auth
 - Merging feature branches into `main`
 - You want to preserve exact history
 - Multiple people worked on the branch
-- The branch has been pushed and others may have based work on it
+- The branch is shared and others may have based work on it
 
 ### Rebase (Linear History)
 
@@ -187,7 +187,7 @@ git rebase main
 **Use when:**
 - Updating your local feature branch with latest `main`
 - You want a linear, clean history
-- The branch is local-only (not pushed)
+- The branch is local-only, or is your own PR branch that nobody else pushes to
 - You're the only one working on the branch
 
 ### Rebase Workflow
@@ -205,11 +205,14 @@ git rebase origin/main
 git push --force-with-lease origin feature/user-auth
 ```
 
+Rebasing your own pushed PR branch and updating it with `--force-with-lease` is
+fine; the rule below is about branches other people work on.
+
 ### When NOT to Rebase
 
 ```
 # NEVER rebase branches that:
-- Have been pushed to a shared repository
+- Others push to or check out (shared branches)
 - Other people have based work on
 - Are protected branches (main, develop)
 - Are already merged
@@ -299,6 +302,12 @@ git merge feature/user-auth --no-commit --no-ff
 # If conflicts, Git will show:
 # CONFLICT (content): Merge conflict in src/auth/login.ts
 # Automatic merge failed; fix conflicts and then commit the result.
+
+# Clean or not, back out after inspecting (otherwise main is left mid-merge)
+git merge --abort
+
+# No-touch alternative (Git 2.38+): reports conflicts without changing the working tree
+git merge-tree --write-tree main feature/user-auth
 ```
 
 ### Resolve Conflicts
@@ -455,8 +464,10 @@ git push origin --delete v1.2.0
 # Generate changelog from commits
 git log v1.1.0..v1.2.0 --oneline --no-merges
 
-# Or use conventional-changelog
-npx conventional-changelog -i CHANGELOG.md -s
+# Or use conventional-changelog: pass a preset with -p and install it alongside
+# (the preset is a separate package). Prepends to CHANGELOG.md in place.
+npx --package=conventional-changelog --package=conventional-changelog-conventionalcommits \
+  conventional-changelog -p conventionalcommits -i CHANGELOG.md
 ```
 
 ## Git Configuration

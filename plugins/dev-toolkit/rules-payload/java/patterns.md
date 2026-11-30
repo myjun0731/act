@@ -4,7 +4,7 @@ paths:
 ---
 # Java Patterns
 
-> This file extends [common/patterns.md](../common/patterns.md) with Java-specific content.
+> This file holds Java-specific content (no common base file is shipped with act).
 
 ## Repository Pattern
 
@@ -113,15 +113,15 @@ public class SearchCriteria {
 ## Sealed Types for Domain Models
 
 ```java
-public sealed interface PaymentResult permits PaymentSuccess, PaymentFailure {
+public sealed interface PaymentResult {   // nested permitted subtypes are inferred
     record PaymentSuccess(String transactionId, BigDecimal amount) implements PaymentResult {}
     record PaymentFailure(String errorCode, String message) implements PaymentResult {}
 }
 
 // Exhaustive handling (Java 21+)
 String message = switch (result) {
-    case PaymentSuccess s -> "Paid: " + s.transactionId();
-    case PaymentFailure f -> "Failed: " + f.errorCode();
+    case PaymentResult.PaymentSuccess s -> "Paid: " + s.transactionId();
+    case PaymentResult.PaymentFailure f -> "Failed: " + f.errorCode();
 };
 ```
 
@@ -143,5 +143,5 @@ public record ApiResponse<T>(boolean success, T data, String error) {
 ## References
 
 See skill: `springboot-patterns` for Spring Boot architecture patterns.
-See skill: `quarkus-patterns` for Quarkus architecture patterns with REST, Panache, and messaging.
+See (if the lang-toolkit plugin is installed) `lang-toolkit:quarkus-patterns` for Quarkus architecture patterns with REST, Panache, and messaging.
 See skill: `jpa-patterns` for entity design and query optimization.

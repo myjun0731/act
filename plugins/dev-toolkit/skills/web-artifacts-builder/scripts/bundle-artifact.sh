@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified by act from anthropics/skills (Apache-2.0); see THIRD_PARTY_NOTICES.md for what changed.
 set -e
 
 echo "📦 Bundling React app to single HTML artifact..."
@@ -18,7 +19,15 @@ fi
 
 # Install bundling dependencies
 echo "📦 Installing bundling dependencies..."
-pnpm add -D parcel @parcel/config-default parcel-resolver-tspaths html-inline
+# pnpm 10+ blocks dependency build scripts by default and pnpm 12 fails the install on it
+# (ERR_PNPM_IGNORED_BUILDS). Parcel needs these native builds, so approve exactly them.
+PNPM_MAJOR=$(pnpm --version 2>/dev/null | cut -d. -f1)
+ALLOW_BUILDS=""
+if [ "${PNPM_MAJOR:-0}" -ge 10 ] 2>/dev/null; then
+  ALLOW_BUILDS="--allow-build=@parcel/watcher --allow-build=@swc/core --allow-build=lmdb --allow-build=msgpackr-extract"
+fi
+pnpm add -D $ALLOW_BUILDS parcel @parcel/config-default parcel-resolver-tspaths html-inline \
+  || pnpm add -D parcel @parcel/config-default parcel-resolver-tspaths html-inline
 
 # Create Parcel config with tspaths resolver
 if [ ! -f ".parcelrc" ]; then

@@ -1,8 +1,9 @@
 #!/usr/bin/env python
-"""SessionStart: core 초기 설정 상태를 점검한다.
-- 설정이 이미 적용돼 있으면 상태줄 스크립트만 최신본으로 맞추고 조용히 끝난다.
-- 적용 전이거나 플러그인이 새 버전이면, Claude 가 사용자에게 /core:setup 을 권하도록 한 줄을 남긴다.
-stdout 은 세션 컨텍스트에 들어가므로 짧게 유지한다."""
+"""SessionStart: check the state of the core initial setup.
+- When the setup is already applied, only refresh the status line script and exit quietly.
+- When it has not been applied, or the plugin has a new version, print one line so Claude suggests
+  /core:setup to the user.
+stdout goes into the session context, so keep it short."""
 import json, os, shutil, sys, filecmp
 from pathlib import Path
 
@@ -12,9 +13,15 @@ except Exception:
     pass
 
 
+def config_dir():
+    """Config folder Claude actually reads: CLAUDE_CONFIG_DIR when set, otherwise ~/.claude."""
+    v = os.environ.get("CLAUDE_CONFIG_DIR")
+    return Path(v).expanduser() if v else Path.home() / ".claude"
+
+
 def enabled_plugins(cwd):
-    """user → project → local 순으로 enabledPlugins 를 합쳐 켜진 '<이름>@<마켓>' 목록을 돌려준다."""
-    files = [Path.home() / ".claude" / "settings.json"]
+    """Merge enabledPlugins in user -> project -> local order and return the enabled '<name>@<marketplace>' keys."""
+    files = [config_dir() / "settings.json"]
     if cwd:
         files += [Path(cwd) / ".claude" / "settings.json", Path(cwd) / ".claude" / "settings.local.json"]
     state = {}
@@ -39,13 +46,19 @@ def main():
         payload = json.loads(sys.stdin.read() or "{}")
     except Exception:
         payload = {}
-    dup = duplicates(payload.get("cwd"))
+    if not isinstance(payload, dict):
+        payload = {}
+    cwd = payload.get("cwd")
+    try:
+        dup = duplicates(cwd if isinstance(cwd, str) else None)
+    except Exception:
+        dup = {}
     if dup:
         items = ", ".join(f"{n} ({' / '.join(m)})" for n, m in sorted(dup.items()))
         print(f"[core] 같은 이름의 플러그인이 여러 마켓플레이스에서 켜져 있습니다: {items}. "
               "스킬·커맨드가 중복되니 사용자에게 한쪽을 끄도록(claude plugin disable <이름>@<마켓>) 알려 주세요.")
     root = Path(os.environ.get("CLAUDE_PLUGIN_ROOT") or Path(__file__).resolve().parents[1])
-    managed = Path.home() / ".claude" / "managed" / "core"
+    managed = config_dir() / "managed" / "core"
     try:
         version = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("version")
     except Exception:

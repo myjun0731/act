@@ -54,7 +54,7 @@ IF [OS] = "MacOS" THEN [Browser] <> "IE";
 IF [Environment] = "Production" AND [LogLevel] = "Debug" THEN [Approved] = "False";
 
 # Set membership
-IF [UserRole] = "Guest" THEN [Permission] IN {Read, None};
+IF [UserRole] = "Guest" THEN [Permission] IN {"Read", "None"};
 ```
 
 ## Coming Soon
@@ -74,10 +74,10 @@ If you'd like to help complete this documentation:
 2. Add content to this file
 3. Submit a pull request
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for guidelines.
+See the upstream pypict skill repository's contributing guide.
 
 ## External Resources
 
 - [Official PICT Documentation](https://github.com/microsoft/pict/blob/main/doc/pict.md)
 - [pypict Documentation](https://github.com/kmaehashi/pypict)
-- [Pairwise Testing Explained](https://www.pairwisetesting.com/)
+- [Pairwise Testing (pairwise.org) — overview and tool list](https://www.pairwise.org/)

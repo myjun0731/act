@@ -54,7 +54,7 @@ Patterns:
 @WebMvcTest(MarketController.class)
 class MarketControllerTest {
   @Autowired MockMvc mockMvc;
-  @MockBean MarketService marketService;
+  @MockitoBean MarketService marketService;
 
   @Test
   void returnsMarkets() throws Exception {
@@ -131,6 +131,24 @@ Maven snippet:
       <phase>verify</phase>
       <goals><goal>report</goal></goals>
     </execution>
+    <execution>
+      <id>check</id>
+      <goals><goal>check</goal></goals>
+      <configuration>
+        <rules>
+          <rule>
+            <element>BUNDLE</element>
+            <limits>
+              <limit>
+                <counter>LINE</counter>
+                <value>COVEREDRATIO</value>
+                <minimum>0.80</minimum>
+              </limit>
+            </limits>
+          </rule>
+        </rules>
+      </configuration>
+    </execution>
   </executions>
 </plugin>
 ```
@@ -153,7 +171,7 @@ class MarketBuilder {
 
 ## CI Commands
 
-- Maven: `mvn -T 4 test` or `mvn verify`
-- Gradle: `./gradlew test jacocoTestReport`
+- Maven: `mvn -T 4 verify` (runs the tests, the JaCoCo report and the 80% `check` gate; `mvn test` stops before `verify`, so use it only as a fast local loop)
+- Gradle: `./gradlew test jacocoTestReport jacocoTestCoverageVerification` (fails the build only when `jacocoTestCoverageVerification { violationRules { rule { limit { minimum = 0.80 } } } }` is configured)
 
 **Remember**: Keep tests fast, isolated, and deterministic. Test behavior, not implementation details.

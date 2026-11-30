@@ -43,7 +43,7 @@ This step is complete when every write, command, network mutation, and credentia
 
 ### 2. Validate Identifiers, Environment Values, and URLs
 
-Use an allowlist for identifiers that become filenames, keys, selectors, or command arguments. Agent IDs have the issue-defined hard maximum of 64 characters; deployment configuration may choose a stricter positive limit but cannot raise that boundary:
+Use an allowlist for identifiers that become filenames, keys, selectors, or command arguments. Agent IDs have a hard maximum of 64 characters; deployment configuration may choose a stricter positive limit but cannot raise that boundary:
 
 ```python
 import re
@@ -165,13 +165,13 @@ Redact before values enter the logger, tracer, exception, or model context. Add 
 
 ## When NOT to Use
 
-- Use `security-review` for ordinary application authentication, authorization, SQL injection, XSS, CSRF, and API security.
-- Use `security-scan` for repository-wide automated vulnerability scanning.
+- Use (if the security plugin is installed) `security:security-review` for ordinary application authentication, authorization, SQL injection, XSS, CSRF, and API security.
+- Use (if the security plugin is installed) `security:security-scan` for repository-wide automated vulnerability scanning.
 - Use infrastructure-specific guidance for host, container, firewall, or cloud hardening.
 - Do not use this skill for penetration testing, exploit development, or unauthorized access.
 
 ## Related Skills
 
 - `agent-harness-construction`
-- `security-review`
-- `security-scan`
+- (if the security plugin is installed) `security:security-review`
+- (if the security plugin is installed) `security:security-scan`

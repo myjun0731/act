@@ -13,9 +13,15 @@ Analyze test coverage, identify gaps, and generate missing tests to reach 80%+ c
 | `jest.config.*` or `package.json` jest | `npx jest --coverage --coverageReporters=json-summary` |
 | `vitest.config.*` | `npx vitest run --coverage` |
 | `pytest.ini` / `pyproject.toml` pytest | `pytest --cov=src --cov-report=json` |
+| Python `unittest` (`tests/test_*.py`, no pytest config) | `python -m coverage run --source=<package> -m unittest discover -s tests; python -m coverage json` (`;`, not `&&`: a failing test exits 1 and would skip the report) |
 | `Cargo.toml` | `cargo llvm-cov --json` |
 | `pom.xml` with JaCoCo | `mvn test jacoco:report` |
+| `build.gradle(.kts)` with the `jacoco` plugin | `./gradlew test jacocoTestReport` (HTML under `build/reports/jacoco/test/html/`; XML needs `reports { xml.required = true }`) |
 | `go.mod` | `go test -coverprofile=coverage.out ./...` |
+
+If the coverage tool is not installed (`pytest-cov`, `coverage`, `@vitest/coverage-v8`, `cargo-llvm-cov`, JaCoCo plugin), say so and ask before installing it — installing is a project or system change. For Python without `coverage`, the standard library gives line coverage with no install:
+`python -m trace --count --summary --missing --coverdir=<tmp> --module unittest discover -s tests`
+(`--module`, not `-m`: in `trace`, `-m` means `--missing`). Read only the project's own modules from the summary; it also lists the standard library. It reports lines, not branches.
 
 ## Step 2: Analyze Coverage Report
 

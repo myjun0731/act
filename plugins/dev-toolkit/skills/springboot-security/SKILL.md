@@ -129,8 +129,13 @@ public PasswordEncoder passwordEncoder() {
   return new BCryptPasswordEncoder(12); // cost factor 12
 }
 
+public record RegisterUserDto(
+    @NotBlank @Email String email,
+    @NotBlank @Size(min = 12, max = 128) String password
+) {}
+
 // In service
-public User register(CreateUserDto dto) {
+public User register(RegisterUserDto dto) {
   String hashedPassword = passwordEncoder.encode(dto.password());
   return userRepository.save(new User(dto.email(), hashedPassword));
 }
@@ -221,7 +226,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
   private Bucket createBucket() {
     return Bucket.builder()
-        .addLimit(Bandwidth.classic(100, Refill.intervally(100, Duration.ofMinutes(1))))
+        .addLimit(limit -> limit.capacity(100).refillIntervally(100, Duration.ofMinutes(1)))
         .build();
   }
 

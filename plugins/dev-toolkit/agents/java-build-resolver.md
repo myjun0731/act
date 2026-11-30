@@ -104,14 +104,14 @@ Run these in order:
 | `UnsatisfiedResolutionException: no bean found` | Missing `@ApplicationScoped`/`@Inject` or missing extension | Add CDI annotation or `quarkus-*` extension |
 | `AmbiguousResolutionException` | Multiple beans match injection point | Add `@Priority`, `@Alternative`, or qualifier |
 | `Build step X threw an exception: RuntimeException` | Quarkus build-time augmentation failure | Read full stack trace — usually a missing extension, bad config, or reflection issue |
-| `Error injecting X: it's a non-proxyable bean type` | `@Singleton` with interceptor or `final` class | Switch to `@ApplicationScoped` or remove `final` |
+| `Normal scoped bean must not be final` / `Intercepted bean must not be final` / `... must not be a record` / `... must not be sealed` | A normal-scoped (`@ApplicationScoped`, `@RequestScoped`) or intercepted bean class that ArC must proxy or subclass is a record, `sealed`, or `final` with `quarkus.arc.transform-unproxyable-classes=false` (by default ArC strips `final` itself) | Remove `final`/`sealed`, use a plain class instead of a record, or leave the transform enabled |
 | `ClassNotFoundException at native image build` | Missing `@RegisterForReflection` or reflection config | Add `@RegisterForReflection` or `reflect-config.json` entry |
-| `BlockingNotAllowedOnIOThread` | Blocking call on Vert.x event loop | Add `@Blocking` to endpoint or use reactive client |
+| `BlockingOperationNotAllowedException` / "You have attempted to perform a blocking operation on a IO thread" | Blocking call on Vert.x event loop | Add `@Blocking` to endpoint or use reactive client |
 | `ConfigurationException: SRCFG*` | Missing or malformed config property | Check `application.properties` for required `quarkus.*` or `mp.*` keys |
 | `quarkus-extension-* not found` | Wrong BOM version or extension not in BOM | Check `quarkus-bom` version; use `quarkus ext add <name>` |
 | `DEV mode hot reload failure` | Incompatible change during dev mode | Run `./mvnw quarkus:dev` with clean: `./mvnw clean quarkus:dev` |
 | `Panache entity not enhanced` | Entity not detected at build time | Ensure entity is in scanned package; check for missing `quarkus-hibernate-orm-panache` or `quarkus-mongodb-panache` extension |
-| `RESTEASY* deployment failure` | Duplicate JAX-RS paths or missing provider | Check `@Path` uniqueness; ensure `quarkus-resteasy-reactive` vs `quarkus-resteasy` are not mixed |
+| `RESTEASY* deployment failure` | Duplicate JAX-RS paths or missing provider | Check `@Path` uniqueness; ensure `quarkus-rest` (formerly `quarkus-resteasy-reactive`) and `quarkus-resteasy` are not mixed |
 
 ## Maven Troubleshooting
 
@@ -148,8 +148,8 @@ java -version
 # Force refresh dependencies
 ./gradlew build --refresh-dependencies
 
-# Clear Gradle build cache
-./gradlew clean && rm -rf .gradle/build-cache/
+# Bypass the local build cache (it lives in ~/.gradle/caches/build-cache-1, not in the project)
+./gradlew clean build --no-build-cache
 
 # Run with debug output
 ./gradlew build --debug 2>&1 | tail -50
@@ -168,7 +168,7 @@ java -version
 ./mvnw spring-boot:run -Dspring-boot.run.arguments="--spring.profiles.active=test"
 
 # Check for missing beans or circular dependencies
-./mvnw test -Dtest=*ContextLoads* -q
+./mvnw test -Dtest='*ApplicationTests#contextLoads' -q
 
 # Verify Lombok is configured as annotation processor (not just dependency)
 grep -A5 "annotationProcessorPaths\|annotationProcessor" pom.xml build.gradle
@@ -189,7 +189,7 @@ grep -A5 "annotationProcessorPaths\|annotationProcessor" pom.xml build.gradle
 ./mvnw quarkus:dev
 
 # List installed extensions
-./mvnw quarkus:list-extensions -q 2>&1 | grep "✓\|installed"
+./mvnw quarkus:list-extensions -Dinstalled
 
 # Add a missing extension
 ./mvnw quarkus:add-extension -Dextensions="<extension-name>"
@@ -272,4 +272,4 @@ Final: `Framework: X | Build Status: SUCCESS/FAILED | Errors Fixed: N | Files Mo
 
 For detailed patterns and examples:
 - **[SPRING]**: See `skill: springboot-patterns`
-- **[QUARKUS]**: See `skill: quarkus-patterns`
+- **[QUARKUS]**: See (if the lang-toolkit plugin is installed) `lang-toolkit:quarkus-patterns`

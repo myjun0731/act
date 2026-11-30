@@ -1,22 +1,22 @@
 export const meta = {
   name: 'analyze',
-  description: 'SDLC 분석 단계: 병렬 조사 → 분석서 작성 → 심사 패널 채점 → 사용자 지정 품질(목표 점수·하한·필수 항목)에 도달할 때까지 보강을 반복한다',
-  whenToUse: '/sdlc:pipeline 의 1단계(사용자 관문). args: { request, dir, quality:{level|target,floor,judges,maxRounds,patience,criteria,mustHave}, feedback, previous }. 문자열 args 는 request 로 취급.',
+  description: 'SDLC analysis phase: parallel investigation → write the analysis document → judge-panel scoring → keep revising until the user-specified quality (target score, per-criterion floor, must-have items) is reached',
+  whenToUse: 'Step 1 of /sdlc:pipeline (user gate). args: { request, dir, quality:{level|target,floor,judges,maxRounds,patience,criteria,mustHave}, feedback, previous }. A string args is treated as the request.',
   phases: [
-    { title: '조사', detail: '코드·요구·위험 병렬 조사' },
-    { title: '작성', detail: '분석서 초안/보강본 작성' },
-    { title: '평가', detail: '심사 패널이 기준별 0~100 채점' },
-    { title: '확정', detail: '최고 라운드 본을 확정본으로' },
+    { title: 'Investigate', detail: 'Parallel investigation of code, requirements, and risks' },
+    { title: 'Write', detail: 'Write the analysis draft / revised version' },
+    { title: 'Evaluate', detail: 'Judge panel scores each criterion 0–100' },
+    { title: 'Finalize', detail: 'Promote the best round to the final document' },
   ],
 }
 
 // ---------------------------------------------------------------------------
-// 입력
+// Input
 // ---------------------------------------------------------------------------
 const A = (typeof args === 'string') ? { request: args } : (args && typeof args === 'object' ? args : {})
 const request = String(A.request || '').trim()
 if (!request && !A.previous) {
-  return { phase: 'analysis', passed: false, stopReason: 'no-input', note: 'args.request(무엇을 만들/바꿀지)를 넘겨주세요.' }
+  return { phase: 'analysis', passed: false, stopReason: 'no-input', note: 'Please pass args.request (what to build or change).' }
 }
 const dir = String(A.dir || '.sdlc/current').replace(/\/+$/, '')
 const FINAL = `${dir}/01-analysis.md`
@@ -24,105 +24,105 @@ const feedback = A.feedback ? String(A.feedback) : ''
 const scope = A.scope ? String(A.scope) : ''
 
 const DEFAULT_CRITERIA = [
-  { key: 'completeness', weight: 3, desc: '요구 완전성 — 요청이 함의하는 기능·비기능 요구가 빠짐없이 REQ-xxx 로 도출됨' },
-  { key: 'evidence', weight: 2, desc: '현황 정확성 — 관련 코드·구조·데이터 흐름이 실제 file:line 근거와 함께 맞게 서술됨' },
-  { key: 'clarity', weight: 2, desc: '검증 가능성 — 각 REQ 에 판정 가능한 수용기준(AC)이 있고, 모호점은 질문 또는 명시적 가정으로 처리됨' },
-  { key: 'scope', weight: 1, desc: '범위·제약 — 포함/제외 범위, 가정, 기술·운영 제약, 빌드·테스트 실행 방법이 명시됨' },
-  { key: 'risk', weight: 1, desc: '영향·위험 — 변경 영향(호환성·데이터·보안·성능)과 위험이 식별되고 근거가 있음' },
+  { key: 'completeness', weight: 3, desc: 'Requirement completeness — every functional and non-functional requirement implied by the request is derived as REQ-xxx with nothing missing' },
+  { key: 'evidence', weight: 2, desc: 'Accuracy of the current state — the relevant code, structure, and data flow are described correctly with real file:line evidence' },
+  { key: 'clarity', weight: 2, desc: 'Verifiability — every REQ has decidable acceptance criteria (AC), and ambiguities are handled as questions or explicit assumptions' },
+  { key: 'scope', weight: 1, desc: 'Scope and constraints — in/out of scope, assumptions, technical and operational constraints, and how to build and test are stated' },
+  { key: 'risk', weight: 1, desc: 'Impact and risk — change impact (compatibility, data, security, performance) and risks are identified with evidence' },
 ]
 
 const Q = resolveQuality(A.quality, DEFAULT_CRITERIA)
-log(`목표: 가중 평균 ≥ ${Q.target}, 기준별 하한 ≥ ${Q.floor}, 필수 항목 ${Q.mustHave.length}개, 심사 ${Q.judges}명, 최대 ${Q.maxRounds}라운드`)
+log(`Goal: weighted mean ≥ ${Q.target}, per-criterion floor ≥ ${Q.floor}, ${Q.mustHave.length} must-have item(s), ${Q.judges} judge(s), at most ${Q.maxRounds} round(s)`)
 
 // ---------------------------------------------------------------------------
-// 1) 조사 (첫 라운드 재료) — previous 가 있으면 생략하고 그 문서에서 출발
+// 1) Investigate (material for the first round) — skipped when previous is given; start from that document
 // ---------------------------------------------------------------------------
 const NOTE_SCHEMA = {
   type: 'object',
   required: ['findings'],
   properties: {
-    findings: { type: 'string', description: '마크다운 조사 노트(근거 file:line 포함)' },
+    findings: { type: 'string', description: 'Markdown investigation notes (with file:line evidence)' },
     openQuestions: { type: 'array', items: { type: 'string' } },
   },
 }
 
 let notes = []
 if (!A.previous) {
-  phase('조사')
+  phase('Investigate')
   const PROBES = [
-    { key: 'code', ask: '현행 코드 조사 — 요청과 관련된 모듈·진입점·데이터 모델·호출 흐름을 찾아 file:line 근거와 함께 정리하라. 기존 관례(패키지 구조, 네이밍, 에러 처리, 테스트 위치·프레임워크)도 적어라.' },
-    { key: 'req', ask: '요구 분해 — 요청을 기능·비기능 요구로 분해하고 각 요구의 수용기준 후보를 제시하라. 요청이 암묵적으로 요구하는 것(검증, 권한, 에러 처리, 마이그레이션 등)과 모호한 점을 찾아라.' },
-    { key: 'risk', ask: '제약·영향·위험 조사 — 호환성·데이터·보안·성능 영향과 위험을 찾고, 레포의 빌드·테스트 실행 명령(실제로 확인한 것)을 알아내라.' },
+    { key: 'code', ask: 'Current-code investigation — find the modules, entry points, data models, and call flows related to the request and summarize them with file:line evidence. Also note existing conventions (package structure, naming, error handling, test location and framework).' },
+    { key: 'req', ask: 'Requirement breakdown — break the request into functional and non-functional requirements and propose candidate acceptance criteria for each. Find what the request implicitly requires (validation, permissions, error handling, migration, etc.) and what is ambiguous.' },
+    { key: 'risk', ask: 'Constraints, impact, and risk investigation — find compatibility, data, security, and performance impact and risks, and determine the repository\'s build and test commands (ones you actually verified).' },
   ]
   notes = (await parallel(PROBES.map((p) => () =>
     agent(
-      `요청:\n${request}\n${scope ? `\n조사 범위: ${scope}\n` : ''}${feedback ? `\n사용자 피드백(반드시 반영):\n${feedback}\n` : ''}\n` +
-        `${p.ask}\n코드는 읽기만 하고 수정하지 마라. 추측은 추측이라고 표시하라.`,
-      { schema: NOTE_SCHEMA, model: 'sonnet', phase: '조사', label: `조사:${p.key}` },
+      `Request:\n${request}\n${scope ? `\nInvestigation scope: ${scope}\n` : ''}${feedback ? `\nUser feedback (must be addressed):\n${feedback}\n` : ''}\n` +
+        `${p.ask}\nOnly read the code; do not modify it. Mark guesses as guesses.`,
+      { schema: NOTE_SCHEMA, model: 'sonnet', phase: 'Investigate', label: `investigate:${p.key}` },
     ).then((r) => (r ? { probe: p.key, ...r } : null)),
   ))).filter(Boolean)
-  log(`조사 노트 ${notes.length}건`)
+  log(`${notes.length} investigation note(s)`)
 }
 
 // ---------------------------------------------------------------------------
-// 2~3) 작성 ↔ 평가 루프
+// 2~3) Write ↔ evaluate loop
 // ---------------------------------------------------------------------------
 const TEMPLATE =
-  '분석서 형식(한국어 마크다운, 이 순서·제목 유지):\n' +
-  '# 분석서\n## 1. 요청 요약·목표\n## 2. 현황 (관련 코드·구조, file:line 근거)\n' +
-  '## 3. 요구사항 — REQ-001 형식, 유형(기능/비기능), 설명, 수용기준 AC-001-1 … (판정 가능하게)\n' +
-  '## 4. 범위 (포함/제외)·가정·제약\n## 5. 영향·위험 (근거·심각도)\n' +
-  '## 6. 빌드·테스트 실행 방법 (확인한 명령)\n## 7. 미해결 질문 (각 질문에 임시 가정 명시)'
+  'Analysis document format (Markdown; write the body text in the language of the request — the user\'s language; keep this order and write each # / ## heading as its number and title exactly as below, in English and never translated (the title is the text before any " — " or parenthesis; the rest is guidance for the section body) — later steps find sections by these exact headings):\n' +
+  '# Analysis\n## 1. Request summary and goals\n## 2. Current state (related code and structure, file:line evidence)\n' +
+  '## 3. Requirements — REQ-001 format, type (functional/non-functional), description, acceptance criteria AC-001-1 … (decidable)\n' +
+  '## 4. Scope (in/out), assumptions, constraints\n## 5. Impact and risks (evidence, severity)\n' +
+  '## 6. How to build and test (verified commands)\n## 7. Open questions (state a provisional assumption for each)'
 
 const roundPath = (r) => `${dir}/01-analysis.r${r}.md`
 
 async function draft(round, prev, gaps) {
   const path = roundPath(round)
   const base = prev
-    ? `이전 본: ${prev}\n이 문서를 읽고, 아래 평가 지적을 해소하도록 필요한 추가 조사(코드 읽기)를 한 뒤 개선본을 작성하라.\n` +
-      '분량을 늘려 점수를 얻으려 하지 말고, 근거 없는 주장은 쓰지 마라. 지적이 사실과 다르면 본문에 근거를 들어 반박해도 된다.\n\n' +
-      `평가 지적(약한 기준 순):\n${gaps}\n`
-    : `조사 노트(JSON):\n${JSON.stringify(notes)}\n이 노트를 바탕으로, 필요하면 코드를 더 읽어 분석서를 작성하라.\n`
+    ? `Previous version: ${prev}\nRead this document, do whatever additional investigation (code reading) is needed to resolve the evaluation findings below, then write an improved version.\n` +
+      'Do not try to earn points by adding length, and do not write unsupported claims. If a finding is factually wrong, you may rebut it in the body with evidence.\n\n' +
+      `Evaluation findings (weakest criterion first):\n${gaps}\n`
+    : `Investigation notes (JSON):\n${JSON.stringify(notes)}\nBased on these notes, reading more code if needed, write the analysis document.\n`
   const out = await agent(
-    `요청:\n${request}\n${feedback ? `\n사용자 피드백(반드시 반영):\n${feedback}\n` : ''}\n${base}\n${TEMPLATE}\n\n` +
-      `평가 기준(가중치):\n${Q.criteria.map((c) => `- ${c.key}(${c.weight}): ${c.desc}`).join('\n')}\n` +
-      (Q.mustHave.length ? `필수 포함 항목:\n${Q.mustHave.map((m) => `- ${m}`).join('\n')}\n` : '') +
-      `\n코드 구조 파악에 codebase-onboarding 스킬 지침이 있으면 적용하라.` +
-      `\n완성본을 ${path} 에 파일로 작성하라(디렉터리가 없으면 만든다). 코드 파일은 수정하지 마라.\n` +
+    `Request:\n${request}\n${feedback ? `\nUser feedback (must be addressed):\n${feedback}\n` : ''}\n${base}\n${TEMPLATE}\n\n` +
+      `Evaluation criteria (weights):\n${Q.criteria.map((c) => `- ${c.key}(${c.weight}): ${c.desc}`).join('\n')}\n` +
+      (Q.mustHave.length ? `Must-have items:\n${Q.mustHave.map((m) => `- ${m}`).join('\n')}\n` : '') +
+      `\nIf codebase-onboarding skill guidance is available, apply it to understand the code structure.` +
+      `\nWrite the finished document to the file ${path} (create the directory if it does not exist). Do not modify code files.\n` +
       writeAck(),
-    { schema: writeSchema(), phase: '작성', label: `작성 r${round}` },
+    { schema: writeSchema(), phase: 'Write', label: `write r${round}` },
   )
   return writeResult(out, path, round)
 }
 
-const ctx = `요청:\n${request}\n${feedback ? `\n사용자 피드백:\n${feedback}\n` : ''}`
+const ctx = `Request:\n${request}\n${feedback ? `\nUser feedback:\n${feedback}\n` : ''}`
 const result = await qualityLoop({
   draft: draft,
-  // previous 만 있으면 먼저 그대로 평가, 피드백이 있으면 previous 에서 출발해 반영본부터 작성
+  // With previous only, evaluate it as-is first; with feedback, start from previous and write the revised version first
   initial: (A.previous && !feedback) ? String(A.previous) : null,
   seed: (A.previous && feedback) ? String(A.previous) : null,
-  docKind: '분석서',
+  docKind: 'analysis document',
   context: ctx,
 })
 
 // ---------------------------------------------------------------------------
-// 4) 확정
+// 4) Finalize
 // ---------------------------------------------------------------------------
-phase('확정')
+phase('Finalize')
 let finalPath = null
 if (result.bestPath) {
-  const copied = await agent(`${result.bestPath} 의 내용을 그대로 ${FINAL} 로 복사하라(덮어쓰기). 완료 후 "ok" 만 반환.`,
-    { model: 'haiku', phase: '확정', label: '확정본 복사', effort: 'low' })
-  // 복사 에이전트가 실패하면 FINAL 이 없을 수 있으니, 그 경우 라운드 본(bestPath)을 경로로 돌려준다(없는 파일을 성공으로 반환하지 않는다).
+  const copied = await agent(`Copy the content of ${result.bestPath} verbatim to ${FINAL} (overwrite). When done, return only "ok".`,
+    { model: 'haiku', phase: 'Finalize', label: 'copy final document', effort: 'low' })
+  // If the copy agent fails FINAL may not exist, so return the round version (bestPath) as the path instead (never return a missing file as success).
   finalPath = copied ? FINAL : result.bestPath
 }
 return Object.assign({ phase: 'analysis', path: finalPath }, result)
 
 // ===========================================================================
-// 공통: 품질 루프 (analyze.js / design.js 동일 구현 — 워크플로는 import 불가)
+// Shared: quality loop (identical implementation in analyze.js / design.js — workflows cannot import)
 // ===========================================================================
-// 작성 결과 계약: 작성 에이전트는 파일을 쓴 뒤 다시 읽어 확인하고 { written, path, bytes, reason } 를 반환한다.
-// 0.4.0 결함(쓰기 도구 없는 에이전트가 실패 문장을 반환 → 'out 이 truthy' 라 성공 처리 → 없는 파일을 채점)을 막는다.
+// Write-result contract: the writer agent writes the file, re-reads it to confirm, and returns { written, path, bytes, reason }.
+// Prevents the 0.4.0 defect (an agent with no write tool returned a failure sentence → 'out is truthy' so it was treated as success → a missing file was scored).
 function writeSchema() {
   return {
     type: 'object',
@@ -131,20 +131,20 @@ function writeSchema() {
   }
 }
 function writeAck() {
-  return '파일을 쓴 뒤 같은 경로를 다시 읽어 내용이 실제로 저장됐는지 확인하고 { written, path, bytes, reason } 로 반환하라. ' +
-    '쓰기 도구가 없거나 쓰기·확인에 실패했으면 본문을 반환값에 싣지 말고 written=false 와 reason(원인)을 반환하라. 확인하지 않은 written=true 는 금지한다.'
+  return 'After writing the file, re-read the same path to confirm the content was actually saved, and return { written, path, bytes, reason }. ' +
+    'If you have no write tool or writing/confirming failed, do not put the body in the return value; return written=false and reason (the cause). Returning written=true without confirming is forbidden.'
 }
-// written=true 가 아니면 경로 대신 { error } 를 돌려 qualityLoop 가 점수 0 루프 없이 즉시 'error' 로 중단하게 한다.
+// If written is not true, return { error } instead of a path so qualityLoop stops immediately with 'error' instead of looping on score 0.
 function writeResult(out, path, round) {
-  if (!out) return { error: `r${round} 작성 에이전트 결과 없음(null) — ${path}` }
-  if (out.written !== true) return { error: `r${round} 작성 실패 — ${String(out.reason || '원인 미보고').slice(0, 300)} (${path})` }
-  if (typeof out.bytes === 'number' && out.bytes <= 0) return { error: `r${round} 작성 파일이 비어 있음 (${path})` }
+  if (!out) return { error: `r${round} writer agent returned no result (null) — ${path}` }
+  if (out.written !== true) return { error: `r${round} write failed — ${String(out.reason || 'cause not reported').slice(0, 300)} (${path})` }
+  if (typeof out.bytes === 'number' && out.bytes <= 0) return { error: `r${round} written file is empty (${path})` }
   return path
 }
 
 function resolveQuality(q, defaults) {
   q = q || {}
-  const LEVELS = Object.assign(Object.create(null), { standard: [75, 60], high: [85, 70], strict: [92, 80] })  // null-proto: q.level 이 constructor/toString 등이어도 상속값이 아닌 undefined → || LEVELS.high 폴백 동작
+  const LEVELS = Object.assign(Object.create(null), { standard: [75, 60], high: [85, 70], strict: [92, 80] })  // null-proto: even if q.level is constructor/toString etc. it yields undefined rather than an inherited value → the || LEVELS.high fallback applies
   const lv = LEVELS[q.level] || LEVELS.high
   const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
@@ -153,8 +153,8 @@ function resolveQuality(q, defaults) {
       ? { key: `c${i + 1}`, weight: 1, desc: c }
       : (c && typeof c === 'object'
         ? { key: String(c.key || `c${i + 1}`), weight: Math.max(0.0001, num(c.weight, 1)), desc: String(c.desc || c.key || `c${i + 1}`) }
-        : { key: `c${i + 1}`, weight: 1, desc: String(c) })))  // null/숫자 등 비정상 요소도 TypeError 없이 수용
-  const _sk = Object.create(null)  // key 중복 제거(같은 key 면 per/gaps 집계가 섞임)
+        : { key: `c${i + 1}`, weight: 1, desc: String(c) })))  // accept malformed elements such as null/numbers without a TypeError
+  const _sk = Object.create(null)  // de-duplicate keys (the same key would mix the per/gaps aggregation)
   const criteria = criteria0.map((c, i) => { let k = c.key; if (_sk[k]) k = `${k}_${i + 1}`; _sk[k] = true; return Object.assign({}, c, { key: k }) })
   return {
     target: clamp(num(q.target, lv[0]), 0, 100),
@@ -196,32 +196,32 @@ async function qualityLoop(opt) {
     },
   }
   const LENSES = [
-    { key: 'skeptic', ask: '엄격한 검토자 — 근거 없는 주장, 누락, 모순을 찾는다. 확신이 없으면 낮게 준다.' },
-    { key: 'next-step', ask: '다음 단계 담당자 — 이 문서만 보고 다음 단계를 바로 수행할 수 있는지 본다.' },
-    { key: 'stakeholder', ask: '요청자 — 원래 요청의 의도와 기대가 빠짐없이 반영됐는지 본다.' },
-    { key: 'verifier', ask: '사실 검증자 — 문서가 인용한 file:line·명령을 실제로 열어 맞는지 표본 확인한다.' },
-    { key: 'risk', ask: '위험 관점 — 놓친 장애·보안·데이터 위험이 없는지 본다.' },
+    { key: 'skeptic', ask: 'Strict reviewer — look for unsupported claims, omissions, and contradictions. When unsure, score low.' },
+    { key: 'next-step', ask: 'Owner of the next step — check whether the next step can be carried out immediately from this document alone.' },
+    { key: 'stakeholder', ask: 'Requester — check whether the intent and expectations of the original request are fully reflected.' },
+    { key: 'verifier', ask: 'Fact checker — actually open a sample of the file:line references and commands the document cites and confirm they are correct.' },
+    { key: 'risk', ask: 'Risk perspective — check for missed failure, security, or data risks.' },
   ]
 
   async function evaluate(round, path) {
     const critList = Q.criteria.map((c) => `- ${c.key}: ${c.desc}`).join('\n')
-    const mustList = Q.mustHave.length ? `\n필수 항목(아래 '번호'로 각각 충족 여부 판정 — mustHave 에 {item: "번호", met} 로 반환):\n${Q.mustHave.map((m, mi) => `${mi + 1}. ${m}`).join('\n')}` : ''
+    const mustList = Q.mustHave.length ? `\nMust-have items (judge each one by its 'number' below — return it in mustHave as {item: "number", met}):\n${Q.mustHave.map((m, mi) => `${mi + 1}. ${m}`).join('\n')}` : ''
     const verdicts = (await parallel(LENSES.slice(0, Q.judges).map((l) => () =>
       agent(
-        `${opt.context}\n평가 대상 ${opt.docKind}: ${path} (파일을 읽어라. 필요하면 코드도 확인하라. 아무것도 수정하지 마라.)\n\n` +
-          `당신의 관점: ${l.ask}\n\n아래 기준마다 0~100 점수와, 점수를 올리려면 보완할 구체적 지적(gaps)을 반환하라. ` +
-          `90 이상은 "이대로 다음 단계에 넘겨도 문제없음", 70 은 "쓸 만하지만 보완 필요", 50 이하는 "재작성 수준"이다. ` +
-          `관대하게 주지 마라.\n평가 대상 파일이 없거나 비어 있어 읽을 수 없으면 채점하지 말고 targetMissing=true, scores=[] 로 반환하라.\n` +
-          `기준:\n${critList}${mustList}`,
-        { schema: JUDGE_SCHEMA, model: 'sonnet', phase: '평가', label: `평가 r${round}:${l.key}` },
+        `${opt.context}\n${opt.docKind} to evaluate: ${path} (read the file. Check the code too if needed. Do not modify anything.)\n\n` +
+          `Your perspective: ${l.ask}\n\nFor each criterion below, return a 0–100 score and the concrete findings (gaps) that would need to be addressed to raise it. ` +
+          `90+ means "can go to the next step as-is", 70 means "usable but needs improvement", 50 or below means "needs a rewrite". ` +
+          `Do not be lenient.\nIf the file to evaluate is missing or empty and cannot be read, do not score; return targetMissing=true, scores=[].\n` +
+          `Criteria:\n${critList}${mustList}`,
+        { schema: JUDGE_SCHEMA, model: 'sonnet', phase: 'Evaluate', label: `evaluate r${round}:${l.key}` },
       ))))
       .filter(Boolean)
     if (!verdicts.length) return null
-    // 심사 전 차단: 과반이 '대상 파일 없음'을 보고하면 채점하지 않는다(없는 파일에 0점 → 품질 미달로 위장되던 문제)
+    // Pre-judging block: if a majority report 'target file missing', do not score (a missing file used to get 0 points and masquerade as a quality failure)
     const missingVotes = verdicts.filter((v) => v.targetMissing === true).length
     if (missingVotes * 2 > verdicts.length) return { missing: missingVotes, judges: verdicts.length }
 
-    const per = Object.create(null)   // 심사자 반환 key 로 인덱싱하므로 프로토타입 오염 방지(constructor 등)
+    const per = Object.create(null)   // indexed by judge-returned keys, so guard against prototype pollution (constructor etc.)
     const gaps = Object.create(null)
     for (const c of Q.criteria) { per[c.key] = []; gaps[c.key] = [] }
     for (const v of verdicts) {
@@ -244,33 +244,33 @@ async function qualityLoop(opt) {
     }
     const score = wtot ? Math.round((wsum / wtot) * 10) / 10 : 0
     const _nrm = (s) => String(s || '').toLowerCase().replace(/\s+/g, '')
-    // 심사자는 프롬프트에서 부여한 '번호'로 필수 항목을 판정한다(mustList 참조). 번호 매칭 우선,
-    // 번호가 없을 때만 정규화 '정확 일치'로 폴백한다(부분일치는 'API'↔'API 인증' 류 오매칭을 내므로 제거).
+    // Judges assess must-have items by the 'number' assigned in the prompt (see mustList). Number matching comes first;
+    // only when there is no number do we fall back to normalized 'exact match' (substring matching was removed because it mis-matched 'API' ↔ 'API auth' and the like).
     const must = Q.mustHave.map((item, mi) => {
       const ni = _nrm(item)
       const votes = verdicts.map((v) => (v.mustHave || []).find((m) => {
         const t = String(m.item).trim()
-        return /^\d+$/.test(t) ? (parseInt(t, 10) === mi + 1) : (_nrm(m.item) === ni)  // '순수 숫자'만 번호 — '2FA 지원' 류가 parseInt 로 2번에 오매칭되지 않도록
+        return /^\d+$/.test(t) ? (parseInt(t, 10) === mi + 1) : (_nrm(m.item) === ni)  // only 'pure digits' count as a number — so things like '2FA support' are not mis-matched to item 2 via parseInt
       })).filter(Boolean)
       const assessed = votes.length > 0
       const yes = votes.filter((m) => m.met).length
-      return { item: item, assessed: assessed, met: assessed && yes * 2 > votes.length, votes: assessed ? `${yes}/${votes.length}` : '0/0(미평가)' }
+      return { item: item, assessed: assessed, met: assessed && yes * 2 > votes.length, votes: assessed ? `${yes}/${votes.length}` : '0/0 (not assessed)' }
     })
-    // 게이트: 평가된 필수항목이 하나라도 과반 미충족이면 차단. 필수항목이 있는데 '절반 넘게 미평가'면
-    // 심사 누락으로 보고 차단(이전 '미평가=자동통과' 구멍 제거). 미평가가 소수면 개별로는 차단하지 않아
-    // '정확불일치로 영원히 미통과'하던 회귀는 피한다.
+    // Gate: block if any assessed must-have item is not met by a majority. If there are must-have items but 'more than half are unassessed',
+    // treat it as a judging gap and block (closes the old 'unassessed = auto-pass' hole). When only a few are unassessed they do not block
+    // individually, avoiding the regression where an 'exact mismatch never passes'.
     const assessedCnt = must.filter((m) => m.assessed).length
     const mustFailed = must.some((m) => m.assessed && !m.met)
     const mustUnknownMajority = Q.mustHave.length > 0 && assessedCnt * 2 < Q.mustHave.length
     const passed = score >= Q.target && min >= Q.floor && !mustFailed && !mustUnknownMajority
-    // 약한 기준 순으로 지적 정리
+    // Arrange findings weakest criterion first
     const ordered = Q.criteria.slice().sort((a, b) => crit[a.key] - crit[b.key])
     const gapText = ordered
       .filter((c) => crit[c.key] < 100)
-      .map((c) => `[${c.key} ${crit[c.key]}점] ${c.desc}\n` + Array.from(new Set(gaps[c.key])).slice(0, 8).map((g) => `  - ${g}`).join('\n'))
+      .map((c) => `[${c.key} ${crit[c.key]} pts] ${c.desc}\n` + Array.from(new Set(gaps[c.key])).slice(0, 8).map((g) => `  - ${g}`).join('\n'))
       .join('\n') +
-      (must.some((m) => m.assessed && !m.met) ? `\n[필수 항목 미충족]\n${must.filter((m) => m.assessed && !m.met).map((m) => `  - ${m.item}`).join('\n')}` : '') +
-      (must.some((m) => !m.assessed) ? `\n[필수 항목 판정 불가${mustUnknownMajority ? ' — 과반 미평가 → 통과 차단' : ' — 소수(통과엔 미반영)'}]\n${must.filter((m) => !m.assessed).map((m) => `  - ${m.item}`).join('\n')}` : '')
+      (must.some((m) => m.assessed && !m.met) ? `\n[Must-have items not met]\n${must.filter((m) => m.assessed && !m.met).map((m) => `  - ${m.item}`).join('\n')}` : '') +
+      (must.some((m) => !m.assessed) ? `\n[Must-have items could not be assessed${mustUnknownMajority ? ' — majority unassessed → pass blocked' : ' — minority (not counted toward pass)'}]\n${must.filter((m) => !m.assessed).map((m) => `  - ${m.item}`).join('\n')}` : '')
     return { score: score, min: Math.round(min * 10) / 10, criteria: crit, mustHave: must, passed: passed, gapText: gapText, judges: verdicts.length }
   }
 
@@ -283,22 +283,22 @@ async function qualityLoop(opt) {
   let error = null
 
   for (let round = 1; round <= Q.maxRounds; round++) {
-    // 작성 (initial 문서가 있으면 1라운드는 그 문서를 먼저 평가)
+    // Write (if there is an initial document, round 1 evaluates it first)
     if (!(round === 1 && path)) {
       const d = await opt.draft(round, best ? best.path : (opt.seed || null),
-        evalr ? evalr.gapText : '(평가 전 — 사용자 피드백을 반영하라)')
-      if (typeof d !== 'string' || !d) { stopReason = 'error'; error = (d && d.error) || `r${round} 작성 실패`; log(`⚠ ${error}`); break }
+        evalr ? evalr.gapText : '(not yet evaluated — address the user feedback)')
+      if (typeof d !== 'string' || !d) { stopReason = 'error'; error = (d && d.error) || `r${round} write failed`; log(`⚠ ${error}`); break }
       path = d
     }
     evalr = await evaluate(round, path)
-    if (!evalr) { stopReason = 'error'; error = `r${round} 평가 실패(심사 결과 없음)`; log(`⚠ ${error}`); break }
+    if (!evalr) { stopReason = 'error'; error = `r${round} evaluation failed (no judge results)`; log(`⚠ ${error}`); break }
     if (evalr.missing) {
       stopReason = 'error'
-      error = `r${round} 평가 대상 ${path} 없음 또는 빈 파일 — 심사 ${evalr.missing}/${evalr.judges}명 보고(채점하지 않고 중단)`
+      error = `r${round} evaluation target ${path} missing or empty — reported by ${evalr.missing}/${evalr.judges} judge(s) (stopped without scoring)`
       log(`⚠ ${error}`); break
     }
     history.push({ round: round, path: path, score: evalr.score, min: evalr.min, passed: evalr.passed, criteria: evalr.criteria })
-    log(`r${round}: 점수 ${evalr.score} (최저 기준 ${evalr.min}) → ${evalr.passed ? '통과' : '미달'}`)
+    log(`r${round}: score ${evalr.score} (lowest criterion ${evalr.min}) → ${evalr.passed ? 'passed' : 'below target'}`)
 
     const better = !best || (evalr.passed && !best.passed) ||
       (evalr.passed === best.passed && evalr.score > best.score + 0.5)
@@ -307,11 +307,11 @@ async function qualityLoop(opt) {
       stale = 0
     } else {
       stale++
-      // 개선이 없으면 다음 보강은 최고본에서 출발하되, 이번 라운드 지적도 함께 넘긴다
-      evalr = Object.assign({}, evalr, { gapText: best.gapText + '\n\n(직전 시도에서 추가로 나온 지적)\n' + evalr.gapText })
+      // With no improvement, the next revision starts from the best version but also carries this round's findings
+      evalr = Object.assign({}, evalr, { gapText: best.gapText + '\n\n(Additional findings from the previous attempt)\n' + evalr.gapText })
     }
     if (best.passed) { stopReason = 'passed'; break }
-    if (stale >= Q.patience) { stopReason = 'stagnated'; log(`${Q.patience}라운드 연속 개선 없음 — 정체로 중단`); break }
+    if (stale >= Q.patience) { stopReason = 'stagnated'; log(`No improvement for ${Q.patience} consecutive round(s) — stopping as stagnated`); break }
   }
 
   return {

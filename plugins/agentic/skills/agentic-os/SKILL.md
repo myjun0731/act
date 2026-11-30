@@ -102,7 +102,7 @@ You prefer simple solutions. You ask clarifying questions when requirements are 
 - Full filesystem access within project root
 - Git operations (status, diff, commit, branch)
 - Test runner access
-- MCP servers as configured in `.claude/mcp.json`
+- MCP servers as configured in `.mcp.json` (project root)
 
 ## Constraints
 - Always write tests for new features
@@ -168,7 +168,7 @@ Memory is file-based. No vector DB, no Redis, no PostgreSQL. JSON and markdown f
 
 ```
 data/
-├── daily-logs/         # Append-only daily activity logs
+├── logs/               # Append-only logs: daily/<date>.md, <date>-@agent.md, <date>-costs.json, last-sync.md
 ├── projects/           # Per-project context files
 ├── decisions/          # Architectural and business decisions (ADR format)
 ├── inbox/              # New tasks or ideas awaiting triage
@@ -211,24 +211,31 @@ This creates a feedback loop that improves the system over time without code cha
 
 ## Scheduled Automation
 
-Agentic OS tasks run on a schedule using external cron, not Claude Code's built-in cron (which dies when the session ends).
+Agentic OS tasks run on a schedule using the OS scheduler, not Claude Code's session-scoped scheduling (`/loop`, which stops when the
+session ends). Durable options also exist (cloud routines via `/schedule`, Desktop scheduled tasks); the OS scheduler is used here
+because it runs the local CLI against the local `data/` folder with no app or session open.
+Each job runs Claude Code headless (`claude -p "/daily-sync"`) from the project folder — the CLI has no `--cwd` flag, so the
+scheduler sets the working directory. A headless run cannot answer permission prompts: pre-approve the tools the job needs in
+the project's `.claude/settings.json` (`permissions.allow`) or pass `--allowedTools`. Use the absolute path that `command -v claude`
+prints: schedulers do not read your shell PATH, and neither launchd nor systemd expands `~`. The examples below assume the
+native installer's launcher at `~/.local/bin/claude`.
 
 ### macOS: LaunchAgent
 
 ```xml
-<!-- ~/Library/LaunchAgents/com.agentic.daily-sync.plist -->
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- ~/Library/LaunchAgents/com.agentic.daily-sync.plist -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" ...>
 <plist version="1.0">
 <dict>
     <key>Label</key>
     <string>com.agentic.daily-sync</string>
+    <key>WorkingDirectory</key>
+    <string>/path/to/project</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/claude</string>
-        <string>--cwd</string>
-        <string>/path/to/project</string>
-        <string>--command</string>
+        <string>/Users/you/.local/bin/claude</string>
+        <string>-p</string>
         <string>/daily-sync</string>
     </array>
     <key>StartCalendarInterval</key>
@@ -253,7 +260,8 @@ Description=Agentic OS Daily Sync
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/claude --cwd /path/to/project --command /daily-sync
+WorkingDirectory=/path/to/project
+ExecStart=%h/.local/bin/claude -p "/daily-sync"
 ```
 
 ```ini
@@ -271,13 +279,14 @@ WantedBy=timers.target
 
 ### Cross-Platform: pm2
 
-```bash
-# ecosystem.config.js
+```javascript
+// ecosystem.config.js
 module.exports = {
   apps: [{
     name: 'agentic-daily-sync',
     script: 'claude',
-    args: '--cwd /path/to/project --command /daily-sync',
+    cwd: '/path/to/project',
+    args: '-p /daily-sync',
     cron_restart: '0 8 * * *',
     autorestart: false
   }]
