@@ -17,6 +17,7 @@ Notes for consumers
 import re
 import unicodedata
 
+_NORM_META = set("\"'`#;|&$()<>{}[]\\=*?!~ \t\n")
 _ZW_RE = re.compile("[​-‏‪-‮⁠-⁤﻿]")
 _HEREDOC_RE = re.compile(r"<<[-~]?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 _ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=")
@@ -50,7 +51,19 @@ _WRAPPERS = {
     "busybox": set(),
     "nice": {"-n", "--adjustment"},
     "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "stdbuf": {"-i", "-o", "-e", "--input", "--output", "--error"},
+    "setsid": set(),
+    "ionice": {"-c", "-n", "-p", "-P", "-u", "--class", "--classdata", "--pid", "--pgid", "--uid"},
+    "unbuffer": set(),
+    "nocache": set(),
+    "catchsegv": set(),
+    "chroot": {"--userspec", "--groups"},
+    "flock": {"-w", "-E", "--timeout", "--conflict-exit-code"},
+    "chrt": set(),
+    "taskset": set(),
 }
+# wrappers that take this many positional operands before the wrapped command
+_WRAPPER_POSITIONAL = {"timeout": 1, "chroot": 1, "flock": 1, "chrt": 1, "taskset": 1}
 
 _PS_ALIAS = {"rm": "remove-item", "del": "remove-item", "erase": "remove-item", "rd": "remove-item",
              "rmdir": "remove-item", "ri": "remove-item", "iex": "invoke-expression", "iwr": "invoke-webrequest",
@@ -876,8 +889,9 @@ def _strip_wrappers(words, nested=None):
                 words = words[2:] if a in valued else words[1:]
                 continue
             break
-        if name == "timeout" and words:
-            words = words[1:]
+        skip = _WRAPPER_POSITIONAL.get(name, 0)
+        if skip and len(words) > skip:
+            words = words[skip:]
     return words
 
 
@@ -1122,6 +1136,11 @@ def parse(command, shell, max_depth):
     text = _ZW_RE.sub("", unicodedata.normalize("NFKC", command))
     if not text.strip():
         return bad
+    # The shell runs the original text. If normalization turned a character into shell syntax (quotes, separators,
+    # comment, substitution), the parsed structure could differ from what runs, so report it for G8.
+    meta_from_norm = any(c != unicodedata.normalize("NFKC", c) and
+                         any(m in _NORM_META for m in unicodedata.normalize("NFKC", c))
+                         for c in command if ord(c) > 127)
     try:
         limit = int(max_depth)
     except (TypeError, ValueError):
@@ -1129,4 +1148,6 @@ def parse(command, shell, max_depth):
     sh = "pwsh" if str(shell).lower() in ("pwsh", "powershell") else "bash"
     out, sig = [], []
     _parse_into(text, sh, 0, limit, out, sig)
+    if meta_from_norm:
+        _add(sig, "normalized_meta")
     return {"segments": out, "signals": sig}

@@ -36,6 +36,12 @@ _SQL_RE = re.compile(r"\b(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE)\b", re.I)
 _DOWNLOADERS = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"}
 _PIPE_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "iex", "invoke-expression", "python", "python3", "pwsh",
                 "powershell"}
+_SOURCE_VERBS = {"source", "."}
+_PS_LAUNCHERS = {"start-process", "saps", "start", "invoke-command", "icm", "start-job", "start-threadjob"}
+_LAUNCH_DESTRUCTIVE_RE = re.compile(r"(^|[\s'\"/;&|(])(rd|rmdir|del|erase|rm|remove-item|ri|format|format-volume|"
+                                    r"diskpart|shred|dd|mkfs[\w.]*|clear-disk)(?=$|[\s'\";&|)])")
+_DOTNET_DESTRUCTIVE_RE = re.compile(r"\]::(delete|move|replace|remove\w*|writeall\w*|appendall\w*|copy|encrypt|"
+                                    r"decrypt|setattributes)$")
 _DESTRUCTIVE = {"rm", "rmdir", "unlink", "shred", "remove-item", "rd", "del", "erase", "dd", "format",
                 "format-volume", "diskpart"}
 _XARGS_TARGETS = {"rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "remove-item"}
@@ -476,6 +482,22 @@ def _segment_rule(segs, idx, ctx):
             return "G8"
         if any((s.get("verb") or "").lower() in _DOWNLOADERS for s in chain):
             return "G7"
+        # an interpreter reading its program from a pipe runs text the gate cannot see
+        positional = [a for a in args if not a.startswith("-")]
+        if seg.get("pipeFrom") is not None and not params and (not positional or positional == ["-"]) \
+                and not any(a in ("-c", "-m", "-e", "-command", "-encodedcommand") for a in (x.lower() for x in args)):
+            return "G8"
+    if verb in _SOURCE_VERBS and subst:
+        if any(re.search(r"\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b", args[i], re.I)
+               for i in subst if i < len(args)):
+            return "G7"
+        return "G8"
+    if verb in _PS_LAUNCHERS:
+        text = " ".join([v for v in params.values() if isinstance(v, str)] + args).lower()
+        if _LAUNCH_DESTRUCTIVE_RE.search(text):
+            return "G8"
+    if _DOTNET_DESTRUCTIVE_RE.search(verb):
+        return "G8"
     if verb == "invoke-expression":
         text = " ".join([v for v in params.values() if isinstance(v, str)] + args).lower()
         if any(re.search(r"(^|[\s(])" + re.escape(d) + r"\b", text) for d in _DOWNLOADERS):
@@ -534,7 +556,7 @@ def _shell_kind(shell):
     return "pwsh" if str(shell).lower() in ("pwsh", "powershell") else "bash"
 
 
-_SIGNAL_G8 = ("nonascii_verb", "heredoc_interp", "definition", "depth_exceeded", "encoded")
+_SIGNAL_G8 = ("nonascii_verb", "heredoc_interp", "definition", "depth_exceeded", "encoded", "normalized_meta")
 _PROC_SUBST_RE = re.compile(r"(?<![$<>\\])[<>]\((?!\()")
 
 

@@ -4,6 +4,13 @@
 
 ## [2.1.0] - 2026-11-29
 
+**runguard 게이트 우회 3종 수정 (dev.15, 보안 리뷰 반영).**
+- 정규화 차이: 파서가 NFKC 정규화한 결과에서만 셸 문법 문자(따옴표·`;`·`#`·`$` 등)가 생기는 명령(예: 전각 따옴표로 `rm -rf /` 를 감싼 척하기)은 실제 셸이 보는 구조와 다를 수 있어 확인(G8)한다. 한글·전각 영문 같은 일반 문자는 영향 없음.
+- 래퍼: `stdbuf`·`setsid`·`ionice`·`unbuffer`·`nocache`·`catchsegv`·`chroot`·`flock`·`chrt`·`taskset` 를 벗겨 안쪽 명령을 판정한다. PowerShell `Start-Process`·`Invoke-Command`·`Start-Job` 인자에 삭제·포맷 명령이 있으면, `[…]::Delete/Move/Write…` 같은 .NET 정적 호출이면 확인(G8).
+- 판단할 수 없는 입력: 파이프로 프로그램을 받는 인터프리터(`cat x.sh | bash`, `… | python`)는 확인(G8), `source <(curl …)`·`. <(curl …)` 는 다운로드 실행(G7), 그 밖의 `source <(…)` 는 G8.
+- 회귀 케이스 24개 추가. 파이프라인 실행 시점에만 의미 있는 검증 7개(기준 커밋 고정, 로컬 기록 파일 의존)는 공개 스위트에서 빼 로컬 전용으로 옮겼다(공개 클론에서도 전체 통과).
+- 버전: runguard 0.1.0 → 0.1.1.
+
 **새 opt-in 플러그인 `runguard` 0.1.0 (실행 기록·안전 게이트·서킷브레이커 훅).**
 - 무엇: Python 표준 라이브러리만 쓰는 훅 3개. `record.py` 는 도구 실행을 레포의 `.act/` 아래 세션별 JSONL 이벤트와 `state.json` 으로 남기고, `gate.py` 는 위험한 셸 명령(중요 경로 재귀 삭제, 강제 push, 파괴적 SQL, 내려받은 내용을 셸로 넘기기 등)을 막고, `breaker.py` 는 같은 실패의 반복을 판정한다(기본 observe 는 기록만, 선택한 block 모드에서는 종료를 막고 이유를 보여 준다).
 - opt-in 2단계: 플러그인을 설치하고, 레포에서 `/runguard:enable` 로 `.act/runguard.json` 마커를 만들어야 기록한다. 훅은 마커나 `.act/` 를 스스로 만들지 않는다. 게이트는 마커와 무관하게 셸 명령에 적용된다.
