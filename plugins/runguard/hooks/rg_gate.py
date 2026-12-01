@@ -48,8 +48,19 @@ _STDIN_OPERANDS = {"-", "/dev/stdin", "/proc/self/fd/0", "/dev/fd/0"}
 _SH_FAMILY = {"sh", "bash", "zsh", "dash", "ksh"}
 _PY_FAMILY = {"python", "python3"}
 _PS_FAMILY = {"pwsh", "powershell"}
-_SH_LONG_VALUED = {"--rcfile", "--init-file"}
-_PY_LONG_VALUED = {"--check-hash-based-pycs"}
+# Long options known per interpreter: name -> takes a separate value. Any other long option fails closed (stdin).
+_LONG_OPTS = {
+    "bash": {"--rcfile": True, "--init-file": True, "--login": False, "--noprofile": False, "--norc": False,
+             "--posix": False, "--verbose": False, "--version": False, "--help": False, "--restricted": False,
+             "--debugger": False, "--dump-strings": False, "--dump-po-strings": False, "--noediting": False,
+             "--pretty-print": False},
+    "zsh": {"--emulate": True, "--version": False, "--help": False},
+    "python": {"--check-hash-based-pycs": True, "--version": False, "--help": False, "--help-env": False,
+               "--help-xoptions": False, "--help-all": False},
+}
+_LONG_OPTS["python3"] = _LONG_OPTS["python"]
+# short option letters that take a value, per shell (o/O everywhere; ksh -R file)
+_SH_SHORT_VALUED = {"sh": "oO", "bash": "oO", "dash": "oO", "zsh": "oO", "ksh": "oOR"}
 # PowerShell host parameters: name -> "program" | "valued" | "switch". Aliases are matched exactly, other spellings
 # by unique case-insensitive prefix (as the host does).
 _PS_PARAMS = {
@@ -108,6 +119,8 @@ def _reads_stdin(verb, args, params):
             if p is None:
                 return True
             kind = _PS_PARAMS[p]
+            if p == "noexit":
+                return True  # stays interactive after the program and reads further input from stdin
             if kind == "program":
                 inline = a.split(":", 1)[1] if ":" in a else (args[i + 1] if i + 1 < n else "")
                 return p in ("command", "file") and inline.strip() in _STDIN_OPERANDS
@@ -116,21 +129,27 @@ def _reads_stdin(verb, args, params):
         if not a.startswith(("-", "+")) or a in ("-", "+"):
             break
         if a.startswith("--"):
-            long_valued = _SH_LONG_VALUED if verb in _SH_FAMILY else _PY_LONG_VALUED if verb in _PY_FAMILY else ()
-            i += 2 if (a in long_valued and "=" not in a) else 1
+            name = a.split("=", 1)[0]
+            known = _LONG_OPTS.get(verb, {})
+            if name not in known:
+                return True  # unknown long option: cannot tell where the program comes from, fail closed
+            i += 2 if (known[name] and "=" not in a) else 1
             continue
         consumed_next = False
         for k, ch in enumerate(a[1:]):
             rest = a[k + 2:]
             if verb in _SH_FAMILY:
-                if ch in "oO":
-                    consumed_next = not rest
-                    break
+                if ch in _SH_SHORT_VALUED.get(verb, "oO"):
+                    # the shells take the value from the next argument and keep reading the rest of the cluster
+                    consumed_next = True
+                    continue
                 if ch == "c":
                     return False
                 if ch == "s":
                     return True
             elif verb in _PY_FAMILY:
+                if ch == "i":
+                    return True  # interactive after the program: reads further code from stdin
                 if ch in "WX":
                     consumed_next = not rest
                     break
