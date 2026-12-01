@@ -4,6 +4,12 @@
 
 ## [2.1.0] - 2026-11-29
 
+**runguard 게이트 판정 보강 (dev.16, 2차 보안 리뷰 반영).**
+- 파이프 입력 인터프리터: `bash -s`(인자 포함)·`/dev/stdin`·`/proc/self/fd/0` 을 표준입력으로 보고, 인라인 프로그램 플래그(`-c`·`-m`·`-e`·`-Command`·`-File`)나 스크립트 파일 인자가 없으면 확인(G8). `source`·`.` 도 파이프 입력이나 `/dev/stdin` 이면 G8.
+- PowerShell: `Start-Process -ArgumentList '/c','rd',…` 처럼 쉼표로 나뉜 인자의 삭제·포맷 명령, `DeleteDirectory` 같은 `Delete…`·`Move…`·`Write…` 접두형 .NET 정적 호출, `(Get-Item x).Delete()`·`$d.Delete()`·`::new(…).Delete()` 인스턴스 호출을 G8.
+- 래퍼: `flock FILE -c '…'` 의 문자열을 안쪽 명령으로 판정, `chrt` 값 옵션(`-T`·`-P`·`-D`)과 `flock --wait` 처리. 래퍼를 벗긴 뒤 명령 자리에 옵션이 남으면(해석이 모호하면) G8.
+- 회귀 케이스 29개(우회 19 + 오탐 음성 10) 추가. 버전: runguard 0.1.1 → 0.1.2.
+
 **runguard 게이트 우회 3종 수정 (dev.15, 보안 리뷰 반영).**
 - 정규화 차이: 파서가 NFKC 정규화한 결과에서만 셸 문법 문자(따옴표·`;`·`#`·`$` 등)가 생기는 명령(예: 전각 따옴표로 `rm -rf /` 를 감싼 척하기)은 실제 셸이 보는 구조와 다를 수 있어 확인(G8)한다. 한글·전각 영문 같은 일반 문자는 영향 없음.
 - 래퍼: `stdbuf`·`setsid`·`ionice`·`unbuffer`·`nocache`·`catchsegv`·`chroot`·`flock`·`chrt`·`taskset` 를 벗겨 안쪽 명령을 판정한다. PowerShell `Start-Process`·`Invoke-Command`·`Start-Job` 인자에 삭제·포맷 명령이 있으면, `[…]::Delete/Move/Write…` 같은 .NET 정적 호출이면 확인(G8).

@@ -38,10 +38,32 @@ _PIPE_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "iex", "invoke-expression", 
                 "powershell"}
 _SOURCE_VERBS = {"source", "."}
 _PS_LAUNCHERS = {"start-process", "saps", "start", "invoke-command", "icm", "start-job", "start-threadjob"}
-_LAUNCH_DESTRUCTIVE_RE = re.compile(r"(^|[\s'\"/;&|(])(rd|rmdir|del|erase|rm|remove-item|ri|format|format-volume|"
-                                    r"diskpart|shred|dd|mkfs[\w.]*|clear-disk)(?=$|[\s'\";&|)])")
-_DOTNET_DESTRUCTIVE_RE = re.compile(r"\]::(delete|move|replace|remove\w*|writeall\w*|appendall\w*|copy|encrypt|"
-                                    r"decrypt|setattributes)$")
+_LAUNCH_DESTRUCTIVE_RE = re.compile(r"(^|[\s'\"/;&|(,])(rd|rmdir|del|erase|rm|remove-item|ri|format|format-volume|"
+                                    r"diskpart|shred|dd|mkfs[\w.]*|clear-disk)(?=$|[\s'\";&|),/])")
+_DOTNET_DESTRUCTIVE_RE = re.compile(r"\]::(delete|move|replace|remove|writeall|appendall|copy|encrypt|decrypt|"
+                                    r"setattributes)\w*$")
+# instance member calls such as (Get-Item x).Delete(...) or $d.Delete(...)
+_INSTANCE_DESTRUCTIVE_RE = re.compile(r"\.(delete|moveto|replace|encrypt|decrypt)$", re.I)
+_STDIN_OPERANDS = {"-", "/dev/stdin", "/proc/self/fd/0", "/dev/fd/0"}
+_SH_FAMILY = {"sh", "bash", "zsh", "dash", "ksh"}
+_INLINE_FLAGS = {"-c", "-m", "-e", "-command", "-encodedcommand", "-ec", "-file", "-f"}
+
+
+def _reads_stdin(verb, args, params):
+    """True when an interpreter takes its program from stdin: no inline-program flag and no script file operand."""
+    if isinstance(params, dict) and any(k in params for k in ("command", "encodedcommand", "file")):
+        return False
+    for a in args:
+        lo = a.lower()
+        if lo in _INLINE_FLAGS:
+            return False
+        if verb in _SH_FAMILY and a.startswith("-") and not a.startswith("--") and len(a) > 1:
+            if "c" in a[1:]:
+                return False
+            if "s" in a[1:]:
+                return True
+    positional = [a for a in args if not a.startswith("-")]
+    return not positional or positional[0] in _STDIN_OPERANDS
 _DESTRUCTIVE = {"rm", "rmdir", "unlink", "shred", "remove-item", "rd", "del", "erase", "dd", "format",
                 "format-volume", "diskpart"}
 _XARGS_TARGETS = {"rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "remove-item"}
@@ -483,10 +505,15 @@ def _segment_rule(segs, idx, ctx):
         if any((s.get("verb") or "").lower() in _DOWNLOADERS for s in chain):
             return "G7"
         # an interpreter reading its program from a pipe runs text the gate cannot see
-        positional = [a for a in args if not a.startswith("-")]
-        if seg.get("pipeFrom") is not None and not params and (not positional or positional == ["-"]) \
-                and not any(a in ("-c", "-m", "-e", "-command", "-encodedcommand") for a in (x.lower() for x in args)):
+        if seg.get("pipeFrom") is not None and _reads_stdin(verb, args, params):
             return "G8"
+    if verb in _SOURCE_VERBS and (seg.get("pipeFrom") is not None or any(a in _STDIN_OPERANDS for a in args)):
+        return "G8"
+    if verb.startswith("-") and len(verb) > 1:
+        # an option left in verb position means wrapper parsing was ambiguous; do not guess the command
+        return "G8"
+    if _INSTANCE_DESTRUCTIVE_RE.search(verb) or any(_INSTANCE_DESTRUCTIVE_RE.fullmatch(a.lower()) for a in args):
+        return "G8"
     if verb in _SOURCE_VERBS and subst:
         if any(re.search(r"\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b", args[i], re.I)
                for i in subst if i < len(args)):

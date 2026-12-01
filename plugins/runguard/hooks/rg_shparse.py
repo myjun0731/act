@@ -58,8 +58,8 @@ _WRAPPERS = {
     "nocache": set(),
     "catchsegv": set(),
     "chroot": {"--userspec", "--groups"},
-    "flock": {"-w", "-E", "--timeout", "--conflict-exit-code"},
-    "chrt": set(),
+    "flock": {"-w", "-E", "--wait", "--timeout", "--conflict-exit-code"},
+    "chrt": {"-T", "-P", "-D", "--sched-runtime", "--sched-period", "--sched-deadline"},
     "taskset": set(),
 }
 # wrappers that take this many positional operands before the wrapped command
@@ -892,6 +892,10 @@ def _strip_wrappers(words, nested=None):
         skip = _WRAPPER_POSITIONAL.get(name, 0)
         if skip and len(words) > skip:
             words = words[skip:]
+        if name == "flock" and words and words[0].v in ("-c", "--command"):
+            # flock FILE -c 'command' runs the string through sh -c: evaluate its words as the command
+            text = words[1].v if len(words) > 1 else ""
+            words = [_W(t) for t in text.split()] + words[2:]
     return words
 
 
