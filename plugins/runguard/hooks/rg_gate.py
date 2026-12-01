@@ -135,13 +135,13 @@ def _reads_stdin(verb, args, params):
                 return True  # unknown long option: cannot tell where the program comes from, fail closed
             i += 2 if (known[name] and "=" not in a) else 1
             continue
-        consumed_next = False
+        needed = 0  # following arguments this cluster consumes as option values
         for k, ch in enumerate(a[1:]):
             rest = a[k + 2:]
             if verb in _SH_FAMILY:
                 if ch in _SH_SHORT_VALUED.get(verb, "oO"):
-                    # the shells take the value from the next argument and keep reading the rest of the cluster
-                    consumed_next = True
+                    # each value letter takes the next unused argument; the rest of the cluster is still read
+                    needed += 1
                     continue
                 if ch == "c":
                     return False
@@ -151,11 +151,13 @@ def _reads_stdin(verb, args, params):
                 if ch == "i":
                     return True  # interactive after the program: reads further code from stdin
                 if ch in "WX":
-                    consumed_next = not rest
+                    needed = 0 if rest else 1
                     break
                 if ch in "cm":
                     return False
-        i += 2 if consumed_next else 1
+        if i + needed >= n:
+            return True  # option values run past the arguments: cannot tell the program source, fail closed
+        i += 1 + needed
     return i >= n or args[i] in _STDIN_OPERANDS
 
 
