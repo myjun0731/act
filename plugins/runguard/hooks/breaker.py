@@ -3,8 +3,10 @@
 stop / subagent (Stop / SubagentStop): stdout is empty, or {"decision":"block","reason": T_BREAKER_BLOCK} when the
   effective mode is block and rg_breaker.decide returns block slots. The reason is rendered here with rg_core.render
   from validated slots only; no tool output, prompt or assistant text reaches stdout or the event (R5).
+  A "would_block" decision (observe mode) adds 1 to the run-scope state counters.wouldBlock; output is unchanged.
 prompt (UserPromptSubmit): stdout is always empty. A prompt starting with "<task-notification>" is not a turn
-  boundary: only a Breaker event with action "notify" is recorded (P1-1). Other prompts commit
+  boundary: only a Breaker event with action "notify" is recorded (P1-1), and the rg_feat "notify" features run inside
+  that commit (the prompt text reaches them as x["noteText"] for parsing only). Other prompts commit
   rg_breaker.reset_on_prompt (action "reset", or "mark" for TURN_BOUNDARY "chain"). The prompt text is never stored.
 No-op (no output, no write) when RUNGUARD=off, the effective breaker mode is off, or the act directory is not owned.
 An owned act directory without session_id gets one NoSessionId log line and nothing else. Any internal error is
@@ -19,7 +21,7 @@ import time
 HOOK = "breaker"
 EVENTS = {"stop": "Stop", "subagent": "SubagentStop", "prompt": "UserPromptSubmit"}
 NOTIFY_PREFIX = "<task-notification>"
-REASONS = ("sameError", "noProgress", "maxRetries")
+REASONS = ("sameError", "noProgress", "maxRetries", "cycle")
 AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 VERSION_WARNING = "[runguard] unsupported state schemaVersion; recording disabled."
 
@@ -41,11 +43,12 @@ def _warn_version():
         pass
 
 
-def _event(kind, session_id, agent_id, action, summary, now):
-    """Breaker event v1 (design 2.4.5). kind = the hook event; summary is built from fixed words and integers."""
-    return {"v": 1, "seq": None, "ts": now, "event": "Breaker", "tool_name": None, "sessionId": session_id,
-            "agentId": agent_id, "unitId": None, "ok": None, "summary": summary, "sig": None, "kind": kind,
-            "action": action}
+def _event(kind, session_id, agent_id, action, summary, now, prompt_id=None):
+    """Breaker event (design 2.4.5, v2 via rg_events.build). kind = the hook event; summary is built from fixed words
+    and integers; prompt_id is the validated hook input prompt_id or None."""
+    import rg_events
+    return rg_events.build("Breaker", session_id, agent_id, None, now, prompt_id, unitId=None, ok=None,
+                           summary=summary, sig=None, kind=kind, action=action)
 
 
 def _cycle_summary(kind, action, state, agent_id, cfg_b):
@@ -71,6 +74,18 @@ def _prev_reason(state):
     return "none"
 
 
+def _count_would_block(state):
+    """Run-scope counters.wouldBlock += 1 (design D-2b-06, REQ-023). A new run starts without counters, so the count
+    covers the current run only; SessionStart (resume) reports it as T_SESSION_WOULDBLOCK. Nothing else changes."""
+    if not isinstance(state, dict):
+        return
+    counters = state.get("counters")
+    if not isinstance(counters, dict):
+        counters = state["counters"] = {}
+    n = counters.get("wouldBlock")
+    counters["wouldBlock"] = (n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else 0) + 1
+
+
 def _run(arg, raw):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import rg_caps
@@ -79,6 +94,7 @@ def _run(arg, raw):
     import rg_runs
     import rg_store
     import rg_breaker
+    import rg_events
 
     kind = EVENTS.get(arg)
     if kind is None:
@@ -119,6 +135,7 @@ def _run(arg, raw):
     agent_id = rg_core.get_typed(hook_input, "agent_id", str)
     if agent_id is not None and AGENT_ID_RE.match(agent_id) is None:
         agent_id = None
+    prompt_id = rg_events.prompt_id(hook_input)
     ctx = {"event": kind, "source": None, "session_id": session_id, "pid": os.getpid(), "hook": HOOK}
     max_units = (cfg.get("record") or {}).get("maxUnits", 200)
 
@@ -139,14 +156,15 @@ def _run(arg, raw):
     if kind == "UserPromptSubmit":
         prompt = rg_core.get_typed(hook_input, "prompt", str) or ""
         if prompt.lstrip().startswith(NOTIFY_PREFIX):
-            ev = _event(kind, session_id, agent_id, "notify", "%s notify" % kind, now)
-            res = rg_store.commit(act, cfg, ctx, ev, None, now)
+            ev = _event(kind, session_id, agent_id, "notify", "%s notify" % kind, now, prompt_id)
+            res = _commit_notify(rg_store, rg_core, rg_log, act, cfg, ctx, ev, now, env, caps, prompt, agent_id,
+                                 prompt_id)
         else:
             action, _s = rg_breaker.reset_on_prompt(pre, caps, pre_seq, now)
             summary = "%s %s" % (kind, action)
             if action == "reset":
                 summary += " prev=" + _prev_reason(pre)
-            ev = _event(kind, session_id, agent_id, action, summary, now)
+            ev = _event(kind, session_id, agent_id, action, summary, now, prompt_id)
             res = rg_store.commit(act, cfg, ctx, ev,
                                   lambda s, seq: rg_breaker.reset_on_prompt(s, caps, seq, now)[1], now)
         if res.get("reason") == "UnknownVersion":
@@ -155,11 +173,13 @@ def _run(arg, raw):
 
     pre_action, pre_state, _slots = rg_breaker.decide(kind, hook_input, pre, cfg_b, caps, mode, pre_seq, now)
     summary = _cycle_summary(kind, pre_action, pre_state, agent_id if kind == "SubagentStop" else None, cfg_b)
-    ev = _event(kind, session_id, agent_id, pre_action, summary, now)
+    ev = _event(kind, session_id, agent_id, pre_action, summary, now, prompt_id)
 
     def mutate(s, seq):
         action, new_state, slots = rg_breaker.decide(kind, hook_input, s, cfg_b, caps, mode, seq, now)
         holder["action"], holder["slots"] = action, slots
+        if action == "would_block":
+            _count_would_block(new_state)
         return new_state
 
     res = rg_store.commit(act, cfg, ctx, ev, mutate, now)
@@ -176,6 +196,25 @@ def _run(arg, raw):
         return
     sys.stdout.write(json.dumps({"decision": "block", "reason": reason}) + "\n")
     sys.stdout.flush()
+
+
+def _commit_notify(rg_store, rg_core, rg_log, act, cfg, ctx, ev, now, env, caps, prompt, agent_id, prompt_id):
+    """The notify event commit with the rg_feat "notify" features in its mutate (design 2.4(c)). Feature failures
+    are isolated by rg_feat.run and logged here, one line each; the notify event is kept."""
+    import rg_feat
+    extra, errors = [], []
+    x = rg_feat.make_x("notify", now=now, cfg=cfg, caps=caps, switches=rg_core.switches(env), agentId=agent_id,
+                       promptId=prompt_id, noteText=prompt, emit=rg_feat.emitter(extra))
+
+    def mutate(s, seq):
+        x["seq"] = seq
+        errors.extend(rg_feat.run("notify", s, x))
+        return s
+
+    res = rg_store.commit(act, cfg, ctx, ev, mutate, now, extra)
+    for code in errors:
+        rg_log.error(act, HOOK, code, now)
+    return res
 
 
 def main():

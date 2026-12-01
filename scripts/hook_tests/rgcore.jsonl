@@ -87,5 +87,5 @@
 {"id": "rgcore.contract.rg_log.config_warn", "kind": "pyfunc", "module": "rg_log", "func": "config_warn", "expect": {"signature": ["act_path", "hook", "keys", "cfg_sha", "now"]}}
 {"id": "rgcore.contract.rg_log.notice", "kind": "pyfunc", "module": "rg_log", "func": "notice", "expect": {"signature": ["act_path", "hook", "code", "now"]}}
 {"id": "rgcore.contract.rg_log.errors_since", "kind": "pyfunc", "module": "rg_log", "func": "errors_since", "expect": {"signature": ["act_path", "offset"]}}
-{"id": "rgcore.contract.linere", "kind": "pyfunc", "module": "rg_log", "func": "LINE_RE.__len__", "args": [], "expect": {"returns": 82}}
+{"id": "rgcore.contract.linere", "kind": "pyfunc", "module": "rg_log", "func": "LINE_RE.__len__", "args": [], "expect": {"returns": 87}}
 {"id": "rgcore.sentinel", "kind": "pyfunc", "module": "rg_core", "func": "act_state", "args": ["<ROOT>/.act"], "expect": {"returns": "absent"}, "setup": {"act": "owned"}, "expectFail": true}

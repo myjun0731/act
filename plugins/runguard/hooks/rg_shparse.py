@@ -9,6 +9,7 @@ classes live in rg_gate. parse() returns segments (one per simple command) plus 
 
 Notes for consumers
   args keep "--" verbatim, so every token after it is an operand. Redirections and their targets are dropped.
+  parse_ex() returns the same plus the output redirections (segment and top-level "redirects", see its docstring).
   params is filled for PowerShell cmdlets only (Verb-Noun after alias expansion); names are lower-case full names.
   subst holds indexes into args whose token carries $(...), backticks or process substitution.
   pipeFrom is the index (into segments) of the command whose stdout feeds this one.
@@ -117,11 +118,11 @@ class _W(object):
 
 
 class _Seg(object):
-    """Raw segment: words, the operator that preceded it, heredoc bodies."""
-    __slots__ = ("words", "op", "docs")
+    """Raw segment: words, the operator that preceded it, heredoc bodies, output redirections."""
+    __slots__ = ("words", "op", "docs", "redirs")
 
     def __init__(self, op):
-        self.words, self.op, self.docs = [], op, []
+        self.words, self.op, self.docs, self.redirs = [], op, [], []
 
 
 class _Scan(object):
@@ -131,6 +132,7 @@ class _Scan(object):
         self.segs = []
         self.cur = _Seg("")
         self.target = None  # None | "skip" (redirect target) | "doc" (here-string word)
+        self.rop = None     # output redirection operator whose target is the next word (parse_ex), else None
         self._reset()
 
     def _reset(self):
@@ -152,11 +154,19 @@ class _Scan(object):
             return
         w = _W("".join(self.buf), self.wq, self.wsub, self.wvar)
         target, self.target = self.target, None
+        rop, self.rop = self.rop, None
         if target == "doc":
             self.cur.docs.append(w.v)
-        elif target != "skip":
+        elif target == "skip":
+            if rop:
+                self.cur.redirs.append({"op": rop, "target": w.v})
+        else:
             self.cur.words.append(w)
         self._reset()
+
+    def skip(self, rop=None):
+        """The next word is a redirection target; rop names an output operator to collect (None: drop only)."""
+        self.target, self.rop = "skip", rop
 
     def struct(self, ch):
         self.word()
@@ -164,7 +174,7 @@ class _Scan(object):
 
     def seg(self, op):
         self.word()
-        self.target = None
+        self.target = self.rop = None
         self.segs.append(self.cur)
         self.cur = _Seg(op)
 
@@ -387,8 +397,9 @@ def _scan_bash(s, quotes):
                 i += 2
             elif s.startswith("&>", i):
                 sc.word()
-                i += 3 if s.startswith("&>>", i) else 2
-                sc.target = "skip"
+                op = "&>>" if s.startswith("&>>", i) else "&>"
+                i += len(op)
+                sc.skip(op)
             else:
                 sc.seg("&")
                 i += 1
@@ -408,7 +419,9 @@ def _scan_bash(s, quotes):
                 sc.wsub = True
                 i = j
                 continue
+            fd = ""
             if sc.is_fd():
+                fd = "".join(sc.buf)
                 sc._reset()
             else:
                 sc.word()
@@ -422,7 +435,7 @@ def _scan_bash(s, quotes):
                     pending.append((sc.cur, m.group(2)))
                     i = m.end()
                     continue
-                sc.target = "skip"
+                sc.skip()
                 i += 2
                 continue
             j = i + 1
@@ -436,7 +449,8 @@ def _scan_bash(s, quotes):
                 if k > i:
                     i = k
                     continue
-            sc.target = "skip"
+            # output: >, >>, >|, N>..., >&word (same as &>), <> (opens read-write, creates); input < and <& are not
+            sc.skip(fd + op if (c == ">" or op == "<>") else None)
             continue
         if c in "()":
             if c == "(" and quotes and sc.started and "".join(sc.buf).endswith("="):
@@ -659,7 +673,9 @@ def _scan_pwsh(s, quotes):
             i += 1
             continue
         if c in "<>":
+            fd = ""
             if sc.is_fd("*"):
+                fd = "".join(sc.buf)
                 sc._reset()
             else:
                 sc.word()
@@ -672,8 +688,8 @@ def _scan_pwsh(s, quotes):
                     j += 1
                 i = j
                 continue
-            i = j
-            sc.target = "skip"
+            op, i = s[i:j], j
+            sc.skip(fd + op if c == ">" else None)
             continue
         sc.add(c)
         i += 1
@@ -738,7 +754,9 @@ def _scan_cmd(s, quotes):
             i += 1
             continue
         if c in "<>":
+            fd = ""
             if sc.is_fd():
+                fd = "".join(sc.buf)
                 sc._reset()
             else:
                 sc.word()
@@ -751,8 +769,8 @@ def _scan_cmd(s, quotes):
                     j += 1
                 i = j
                 continue
-            i = j
-            sc.target = "skip"
+            op, i = s[i:j], j
+            sc.skip(fd + op if c == ">" else None)
             continue
         sc.add(c)
         i += 1
@@ -790,7 +808,10 @@ def _strip_prefix(words, shell):
         changed = False
         w = words[0]
         if _is_struct(w, ("(", ")")):
-            words, changed = words[1:], True
+            k = 1     # drop the whole run at once: one slice per word made '((((…' quadratic
+            while k < len(words) and _is_struct(words[k], ("(", ")")):
+                k += 1
+            words, changed = words[k:], True
             continue
         if w.st or w.q or w.sub or w.var:
             break
@@ -1047,7 +1068,7 @@ def _add(sig, name):
         sig.append(name)
 
 
-def _parse_into(text, shell, depth, max_depth, out, sig):
+def _parse_into(text, shell, depth, max_depth, out, sig, orphans):
     scan = _SCANNERS[shell]
     try:
         raws = scan(text, True)
@@ -1073,8 +1094,9 @@ def _parse_into(text, shell, depth, max_depth, out, sig):
             if depth >= max_depth:
                 _add(sig, "depth_exceeded")
                 break
-            _parse_into(body, shell, depth + 1, max_depth, out, sig)
+            _parse_into(body, shell, depth + 1, max_depth, out, sig, orphans)
         if not words:
+            orphans.extend(r.redirs)
             if not r.words:
                 prev_idx = None
             continue
@@ -1096,7 +1118,7 @@ def _parse_into(text, shell, depth, max_depth, out, sig):
         seg = {"verb": verb, "args": [w.v for w in argw], "params": params,
                "heredoc": "\n".join(r.docs) if r.docs else None,
                "subst": [k for k, w in enumerate(argw) if w.sub], "verbDynamic": bool(dynamic), "depth": depth,
-               "pipeFrom": prev_idx if piped else None, "definesName": carry}
+               "pipeFrom": prev_idx if piped else None, "definesName": carry, "redirects": list(r.redirs)}
         carry = None
         idx = len(out)
         out.append(seg)
@@ -1120,17 +1142,20 @@ def _parse_into(text, shell, depth, max_depth, out, sig):
         if depth >= max_depth:
             _add(sig, "depth_exceeded")
             continue
-        _parse_into(inner[0], inner[1], depth + 1, max_depth, out, sig)
+        _parse_into(inner[0], inner[1], depth + 1, max_depth, out, sig, orphans)
 
 
-def parse(command, shell, max_depth):
-    """Parse a Bash or PowerShell command line into segments and fact signals (design 2.10 steps 1-7).
+def parse_ex(command, shell, max_depth):
+    """parse() plus the output redirections (design 2c D-2c-09; the freeze shell check reads them).
 
-    shell is "bash" or "pwsh" ("powershell" is accepted). max_depth bounds wrapper unwrapping; a wrapper at that depth
-    adds "depth_exceeded" instead of being unwrapped. "unparsable" is reported only for empty or undecodable input;
-    unbalanced quotes fall back to a whitespace split with quote characters removed.
+    Every segment gets "redirects": [{"op": str, "target": str}] in source order, and the result gets a top-level
+    "redirects" list for redirections whose raw segment produced no segment (a bare "> f", "{ ...; } > f",
+    "X=1 > f"). Collected operators: bash >, >>, >|, &>, &>>, N>, N>>, >&word, <> / PowerShell >, >>, *>, N> /
+    cmd >, >>, N> (op keeps the fd prefix, e.g. "2>"). Not collected: input <, here-docs and here-strings, fd
+    duplication >&N, N>&M, >&-. target is the word after quote removal. parse() is this result without the
+    "redirects" keys, so both share one implementation.
     """
-    bad = {"segments": [], "signals": ["unparsable"]}
+    bad = {"segments": [], "signals": ["unparsable"], "redirects": []}
     if not isinstance(command, str):
         return bad
     try:
@@ -1150,8 +1175,22 @@ def parse(command, shell, max_depth):
     except (TypeError, ValueError):
         limit = 2
     sh = "pwsh" if str(shell).lower() in ("pwsh", "powershell") else "bash"
-    out, sig = [], []
-    _parse_into(text, sh, 0, limit, out, sig)
+    out, sig, orphans = [], [], []
+    _parse_into(text, sh, 0, limit, out, sig, orphans)
     if meta_from_norm:
         _add(sig, "normalized_meta")
-    return {"segments": out, "signals": sig}
+    return {"segments": out, "signals": sig, "redirects": orphans}
+
+
+def parse(command, shell, max_depth):
+    """Parse a Bash or PowerShell command line into segments and fact signals (design 2.10 steps 1-7).
+
+    shell is "bash" or "pwsh" ("powershell" is accepted). max_depth bounds wrapper unwrapping; a wrapper at that depth
+    adds "depth_exceeded" instead of being unwrapped. "unparsable" is reported only for empty or undecodable input;
+    unbalanced quotes fall back to a whitespace split with quote characters removed.
+    """
+    res = parse_ex(command, shell, max_depth)
+    res.pop("redirects", None)
+    for seg in res["segments"]:
+        seg.pop("redirects", None)
+    return res

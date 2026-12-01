@@ -1,5 +1,5 @@
 {"id": "readme.attribution", "kind": "grep", "files": "plugins/runguard/ATTRIBUTION.md", "pattern": "^\\| (careful|guard|runaway-stopper|build-check) \\| garrytan/gstack \\| 0b7af8a \\| MIT \\| concept reference \\(no code or text ported\\) \\|$", "expect": {"count": 4, "rowsExact": 4, "distinctCol": 0}}
-{"id": "readme.attribution.rows", "kind": "grep", "files": "plugins/runguard/ATTRIBUTION.md", "expect": {"rowsExact": 4}}
+{"id": "readme.attribution.rows", "kind": "grep", "files": "plugins/runguard/ATTRIBUTION.md", "expect": {"rowsExact": 5}}
 {"id": "readme.attribution.recheck", "kind": "grep", "files": "plugins/runguard/ATTRIBUTION.md", "pattern": "^Source text was not re-read; re-check at a pinned commit before any text port \\(Phase 2\\)\\.$", "expect": {"count": 1}}
 {"id": "readme.attribution.lang", "kind": "grep", "files": "plugins/runguard/ATTRIBUTION.md", "expect": {"hangulRatioMin": 0.1}}
 {"id": "readme.gitignore", "kind": "grep", "files": "plugins/runguard/README.md", "section": "^## \\.gitignore$", "pattern": ["`\\.gitignore`", "`\\.act/`"], "expect": {"min": 1}}

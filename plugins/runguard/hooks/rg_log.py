@@ -1,7 +1,8 @@
 """runguard hook-errors.log writer (design 2.4.2, 2.16).
 
 Line format: "<iso-ts> <hook> <Kind>( <detail>)?" where Kind is an exception type name, ConfigWarning (detail
-"<key path> cfg=<sha8>") or a notice code (NoSessionId). Each line is at most 512 bytes and written with a single
+"<key path> cfg=<sha8>") or a notice code (NoSessionId, ClaimsLockTimeout, ClaimsReset,
+ClaimsWriteFail). Hooks: record, gate, breaker and edit. Each line is at most 512 bytes and written with a single
 O_APPEND os.write, without a lock. Over 1 MB the older half is dropped (tmp file + os.replace). A log path that is a
 symbolic link (or not a regular file) is never written. The act directory itself is never created here.
 No function raises. Imports no other rg_* module.
@@ -9,12 +10,13 @@ No function raises. Imports no other rg_* module.
 import os, re, stat
 
 LOG_NAME = "hook-errors.log"
-LINE_RE = r"^\S+ (record|gate|breaker) [A-Za-z][A-Za-z0-9]*( [A-Za-z0-9_.]+ cfg=[0-9a-f]{8})?$"
+LINE_RE = r"^\S+ (record|gate|breaker|edit) [A-Za-z][A-Za-z0-9]*( [A-Za-z0-9_.]+ cfg=[0-9a-f]{8})?$"
 MAX_BYTES = 1048576
 MAX_LINE = 512
 TAIL_BYTES = 8192
-HOOKS = ("record", "gate", "breaker")
-NOTICE_CODES = ("NoSessionId",)
+HOOKS = ("record", "gate", "breaker", "edit")
+NOTICE_CODES = ("NoSessionId", "ClaimsLockTimeout", "ClaimsReset", "ClaimsWriteFail")
+COUNTED_WARNINGS = ("gate.ruleActions.G8",)   # ConfigWarning keys still counted as errors (D-20)
 
 _LINE = re.compile(LINE_RE)
 _TS = re.compile(r"^\S{1,64}$")
@@ -187,8 +189,23 @@ def notice(act_path, hook, code, now):
         return 0
 
 
+def _counts(raw):
+    """1 when a complete log line counts as a hook error. Notice lines and ConfigWarning lines are not errors,
+    except a ConfigWarning whose key is in COUNTED_WARNINGS. A line not matching LINE_RE counts (conservative)."""
+    line = raw.decode("utf-8", "replace")
+    if not _LINE.match(line):
+        return 1
+    parts = line.split(" ")
+    if parts[2] in NOTICE_CODES:
+        return 0
+    if parts[2] == "ConfigWarning":
+        return 1 if len(parts) > 3 and parts[3] in COUNTED_WARNINGS else 0
+    return 1
+
+
 def errors_since(act_path, offset):
-    """(number of lines after byte offset, current log size). An offset past the end (log trimmed) counts from 0."""
+    """(number of error lines after byte offset, current log size). Only complete lines are judged (see _counts).
+    An offset past the end (log trimmed) counts from 0."""
     try:
         path = _log_path(act_path)
         if path is None:
@@ -198,13 +215,17 @@ def errors_since(act_path, offset):
             return (0, 0)
         start = offset if isinstance(offset, int) and not isinstance(offset, bool) and 0 <= offset <= size else 0
         count = 0
+        rest = b""
         with open(path, "rb") as f:
             f.seek(start)
             while True:
                 chunk = f.read(65536)
                 if not chunk:
                     break
-                count += chunk.count(b"\n")
+                lines = (rest + chunk).split(b"\n")
+                rest = lines.pop()
+                for ln in lines:
+                    count += _counts(ln)
         return (count, size)
     except Exception:
         return (0, 0)

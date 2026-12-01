@@ -23,8 +23,10 @@ import rg_shparse
 
 # Default decision per rule. G0-G3 cannot be changed by configuration.
 DEFAULT_ACTION = {"G0": "deny", "G1": "deny", "G1o": "ask", "G2": "deny", "G2o": "ask", "G3": "deny",
-                  "G4": "ask", "G5": "ask", "G6": "ask", "G7": "ask", "G8": "ask"}
-ADJUSTABLE = ("G1o", "G2o", "G4", "G5", "G6", "G7", "G8")
+                  "G4": "ask", "G5": "ask", "G6": "ask", "G7": "ask", "G8": "ask", "G1p": "ask", "G9s": "ask",
+                  "G10": "ask"}
+ADJUSTABLE = ("G1o", "G2o", "G4", "G5", "G6", "G7", "G8", "G10")
+NO_OFF = ("G8",)              # rules whose action can be deny or ask but never off
 _RANK = {"deny": 2, "ask": 1}
 
 _SYSTEM_POSIX = ("/etc", "/usr", "/bin", "/sbin", "/boot", "/var", "/lib", "/lib64", "/System", "/Library",
@@ -89,7 +91,209 @@ def _ps_param(arg):
     if name in _PS_PARAMS:
         return name
     hits = [p for p in _PS_PARAMS if p.startswith(name)]
-    return hits[0] if len(hits) == 1 else None
+    if len(hits) == 1:
+        return hits[0]
+    # A prefix shared only by plain switches (-NoProf: noprofile / noprofileloadtime) changes nothing about where the
+    # program comes from, so it resolves to the shortest one. Any other ambiguity stays None (fail closed).
+    if hits and all(_PS_PARAMS[p] == "switch" and p not in ("noexit", "interactive") for p in hits):
+        return min(hits, key=len)
+    return None
+
+
+# Script interpreters: where the program comes from (_interp_source). Strings are sets of short option letters:
+#   valued      takes the rest of the cluster or, when that is empty, the next argument as a value
+#   program     takes the rest of the cluster or the next argument as the program text
+#   programNext marks "the next argument is the program" and keeps reading the cluster (node -pe P)
+#   module      takes the rest of the cluster or the next argument as a module name
+#   stdin       reads further program text from stdin after the program (interactive)
+#   rest        takes the rest of the cluster (possibly empty) as a value; restDigits only the digits that follow
+#   flags       known letters without a value; any other letter is "unknown" ("flag" = 0.1.5 python, else ambiguous)
+#   multi       options continue after a program letter (-e may repeat); False = options end at the program
+# Long options: python reads _LONG_OPTS["python"] at call time (0.1.5 rules), the others longValued / longProgram /
+# longStdin (the long spelling of the stdin letter); any other long option is ambiguous. JSON-representable so a test can patch one entry.
+_INTERP_OPTS = {
+    "python": {"valued": "WX", "program": "c", "module": "m", "stdin": "i", "rest": "", "restDigits": "",
+               "unknown": "flag", "multi": False, "longFrom": "python"},
+    "node": {"valued": "rC", "program": "", "programNext": "ep", "module": "", "stdin": "i", "rest": "",
+             "restDigits": "", "unknown": "ambiguous", "multi": True, "flags": "vhc",
+             "longValued": ["--require", "--import", "--loader", "--experimental-loader", "--conditions",
+                            "--input-type", "--env-file", "--title"], "longProgram": ["--eval", "--print"],
+             "longStdin": ["--interactive"]},
+    "perl": {"valued": "", "program": "eE", "module": "", "stdin": "", "rest": "iIMmxCdDF", "restDigits": "l0",
+             "unknown": "ambiguous", "multi": True, "flags": "acnpstTuUwWXSv", "longValued": [], "longProgram": []},
+    "ruby": {"valued": "rICE", "program": "e", "module": "", "stdin": "", "rest": "xF0iKT", "restDigits": "",
+             "unknown": "ambiguous", "multi": True, "flags": "acdlnpsSvwWy", "longValued": [], "longProgram": []},
+}
+
+
+def _interp_family(verb):
+    """Interpreter family of a verb name: "sh" | "ps" | "python" | "node" | "perl" | "ruby" | None.
+
+    The verb is already a base name without .exe (rg_shparse._verb_name); case is ignored. python covers
+    python, python3, python3.12, pypy, pypy3 and the Windows launcher py; perl and ruby may carry a version."""
+    v = verb.lower() if isinstance(verb, str) else ""
+    if v in _SH_FAMILY:
+        return "sh"
+    if v in _PS_FAMILY:
+        return "ps"
+    if v == "py" or re.match(r"^(python|pypy)[0-9.]*$", v):
+        return "python"
+    if v in ("node", "nodejs"):
+        return "node"
+    m = re.match(r"^(perl|ruby)[0-9.]*$", v)
+    return m.group(1) if m else None
+
+
+def _interp_source(fam, args):
+    """Where a python/node/perl/ruby interpreter takes its program from, by walking its options the way its own parser
+    does up to the first operand or "--" (_INTERP_OPTS).
+
+    {"src": "inline" | "module" | "file" | "stdin", "progs": [inline program texts], "stdinFirst": bool,
+     "ambiguous": bool}
+    stdinFirst is the 0.1.5 _reads_stdin rule (the first deciding event: stdin letter or unknown long option or option
+    values past the arguments -> True, program or module -> False, else the operand). ambiguous is True when an unknown
+    letter or long option was met, a value or program argument is missing, or a program option follows the operand.
+    src is "stdin" whenever a stdin (interactive) letter was met, even with inline programs (node -i -e P runs P and
+    then executes stdin); progs still lists those programs."""
+    t = _INTERP_OPTS.get(fam) or {}
+    valued, program, prog_next = t.get("valued", ""), t.get("program", ""), t.get("programNext", "")
+    module, stdin, rest_l, digits_l = t.get("module", ""), t.get("stdin", ""), t.get("rest", ""), t.get("restDigits", "")
+    flags, unknown_flag, multi = t.get("flags", ""), t.get("unknown") == "flag", bool(t.get("multi"))
+    py_long = t.get("longFrom")
+    long_valued, long_program = t.get("longValued") or [], t.get("longProgram") or []
+    long_stdin = t.get("longStdin") or []
+    signs = ("-", "+") if py_long else ("-",)
+    progs, has_module, ambiguous, first, interactive = [], False, False, None, False
+    i, n, done = 0, len(args), False
+    while i < n and not done:
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if not a.startswith(signs) or a in signs:
+            break
+        if a.startswith("--"):
+            name, eq, val = a.partition("=")
+            if py_long:
+                known = _LONG_OPTS.get(py_long, {})
+                if name not in known:
+                    first = True if first is None else first  # unknown long option: fail closed (0.1.5)
+                    ambiguous = True
+                    i += 1
+                    continue
+                step = 2 if (known[name] and not eq) else 1
+                if i + step > n:
+                    first = True if first is None else first
+                    ambiguous = True
+                i += step
+                continue
+            if name in long_program:
+                first = False if first is None else first
+                if eq:
+                    if val:
+                        progs.append(val)
+                    else:
+                        ambiguous = True
+                    i += 1
+                elif i + 1 < n and not args[i + 1].startswith("-"):
+                    progs.append(args[i + 1])
+                    i += 2
+                else:
+                    ambiguous = True
+                    i += 1
+                done = not multi
+                continue
+            if name in long_stdin:
+                first = True if first is None else first  # long spelling of the stdin (interactive) letter
+                interactive = True
+                i += 1
+                continue
+            if name in long_valued:
+                if eq:
+                    i += 1
+                elif i + 1 < n:
+                    i += 2
+                else:
+                    first = True if first is None else first
+                    ambiguous = True
+                    i += 1
+                continue
+            ambiguous = True  # unknown long option: its value, if any, cannot be told apart from an operand
+            i += 1
+            continue
+        body = a[1:]
+        needed, want_prog, want_next, want_mod, k = 0, False, False, False, 0
+        while k < len(body):
+            ch, rest = body[k], body[k + 1:]
+            if ch in stdin:
+                first = True if first is None else first
+                interactive = True
+            elif py_long and ch in valued:
+                needed = 0 if rest else 1  # 0.1.5: the value ends the cluster
+                break
+            elif ch in program or ch in module:
+                first = False if first is None else first
+                if rest:
+                    if ch in program:
+                        progs.append(rest)
+                    else:
+                        has_module = True
+                elif ch in program:
+                    want_prog = True
+                else:
+                    want_mod = True
+                done = not multi
+                break
+            elif ch in prog_next:
+                first = False if first is None else first
+                want_next = True
+            elif ch in valued:
+                if not rest:
+                    needed += 1
+                break
+            elif ch in rest_l:
+                break
+            elif ch in digits_l:
+                while k + 1 < len(body) and body[k + 1].isdigit():
+                    k += 1
+            elif ch in flags or unknown_flag:
+                pass
+            else:
+                ambiguous = True  # unknown letter: the rest of the cluster cannot be read
+                break
+            k += 1
+        if (want_prog or want_next or want_mod) and needed:
+            ambiguous = True  # a value and a program both want the next argument
+        if i + needed >= n and needed:
+            first = True if first is None else first  # option values run past the arguments
+            ambiguous = True
+        i += 1 + needed
+        if want_prog or want_next or want_mod:
+            # programNext (node -e/-p) never takes a dash-leading argument; -c/-e/-m take the next one verbatim
+            if i < n and not (want_next and not want_prog and args[i].startswith("-")):
+                if want_prog or want_next:
+                    progs.append(args[i])
+                else:
+                    has_module = True
+                i += 1
+            else:
+                ambiguous = True  # program or module argument missing
+    if any(x in ("-e", "-c", "--eval", "--print") or x.startswith(("--eval=", "--print="))
+           or (len(x) > 1 and x[0] == "-" and x[1:].isalpha() and x[-1] in program + prog_next)
+           for x in args[i:]):
+        ambiguous = True  # a program option after the operand: the operand may not be what the interpreter runs
+    operand_stdin = i >= n or args[i] in _STDIN_OPERANDS
+    if first is None:
+        first = operand_stdin
+    if interactive:
+        src = "stdin"  # interactive mode reads further program text from stdin even after an inline program
+    elif progs:
+        src = "inline"
+    elif has_module:
+        src = "module"
+    else:
+        src = "stdin" if operand_stdin else "file"
+    return {"src": src, "progs": progs, "stdinFirst": first, "ambiguous": ambiguous}
 
 
 def _reads_stdin(verb, args, params):
@@ -100,7 +304,9 @@ def _reads_stdin(verb, args, params):
     char by char (W/X take a value, c/m = inline program or module); PowerShell host parameters by alias or unique
     prefix (valued ones consume their value; -Command/-File take the program and "-" means stdin). An unknown or
     ambiguous PowerShell parameter fails closed (treated as stdin). The first operand after the options is a script
-    file unless it is a stdin path."""
+    file unless it is a stdin path. The python family (python3.12, py, pypy3, ..) delegates to _interp_source."""
+    if _interp_family(verb) == "python":
+        return _interp_source("python", args)["stdinFirst"]
     if isinstance(params, dict):
         for k in ("command", "encodedcommand", "file"):
             if k in params:
@@ -136,8 +342,7 @@ def _reads_stdin(verb, args, params):
             i += 2 if (known[name] and "=" not in a) else 1
             continue
         needed = 0  # following arguments this cluster consumes as option values
-        for k, ch in enumerate(a[1:]):
-            rest = a[k + 2:]
+        for ch in a[1:]:
             if verb in _SH_FAMILY:
                 if ch in _SH_SHORT_VALUED.get(verb, "oO"):
                     # each value letter takes the next unused argument; the rest of the cluster is still read
@@ -147,14 +352,6 @@ def _reads_stdin(verb, args, params):
                     return False
                 if ch == "s":
                     return True
-            elif verb in _PY_FAMILY:
-                if ch == "i":
-                    return True  # interactive after the program: reads further code from stdin
-                if ch in "WX":
-                    needed = 0 if rest else 1
-                    break
-                if ch in "cm":
-                    return False
         if i + needed >= n:
             return True  # option values run past the arguments: cannot tell the program source, fail closed
         i += 1 + needed
@@ -303,8 +500,236 @@ def _cwd_relative(p):
     return not (p.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", p))
 
 
+# ---------------------------------------------------------------- session directory and protected paths (R5)
+
+# cfg_gate keys the gate adapter (gate.py) always overwrites after the config merge (design D-2c-04); a config file
+# cannot set them because rg_core drops unknown gate keys with a warning.
+RUNTIME_KEYS = ("cwd", "freeze", "act")
+# Root-relative directories whose recursive delete is asked about (G1p, design D-2c-03), plus cfg_gate["act"].
+PROTECTED_REL = (".claude", ".claude/worktrees", ".act")
+
+
+def _cwd_base(cwd, root):
+    """Normalized session directory when cwd is strictly below root (root itself excluded), else None.
+
+    Copy of rg_scope.rel_of plus the "not root itself" rule (design 2.3(o)): the path is nt when either side is, so a
+    "/" root and a "\\\\" cwd (observed in hook input) compare after nt normalization. Never raises."""
+    try:
+        if not isinstance(cwd, str) or cwd == "" or len(cwd) > 4096 or "\0" in cwd:
+            return None
+        if not isinstance(root, str) or root == "" or "\0" in root:
+            return None
+        nt = _is_nt(root) or _is_nt(cwd)
+        if not _is_abs(root, nt):
+            return None
+        n, _ = _resolve(cwd, root)
+        r = _norm(root, nt)
+        if n == r or not _under(n, r, nt):
+            return None
+        return n
+    except Exception:
+        return None
+
+
+def _worktree_of(base, root):
+    """Normalized <root>/.claude/worktrees/<name> when base is that directory or below it, else None.
+
+    Copy of rg_scope.worktree_rel (name 1-64 of [A-Za-z0-9._-], not "." or ".."; nt compares case-insensitively)."""
+    if not isinstance(base, str) or not base or not isinstance(root, str) or not root:
+        return None
+    nt = _is_nt(root) or _is_nt(base)
+    if not _is_abs(root, nt):
+        return None
+    n, _ = _resolve(base, root)
+    r = _norm(root, nt)
+    if n == r or not _under(n, r, nt):
+        return None
+    sep = "\\" if nt else "/"
+    parts = n[len(r) if r.endswith(sep) else len(r) + 1:].split(sep)
+    if len(parts) < 3:
+        return None
+    head = tuple(x.lower() for x in parts[:2]) if nt else tuple(parts[:2])
+    name = parts[2]
+    if head != (".claude", "worktrees") or name in (".", "..") or not re.match(r"^[A-Za-z0-9._-]{1,64}$", name):
+        return None
+    return _norm(sep.join((r.rstrip(sep), parts[0], parts[1], name)), nt)
+
+
+_MAX_ALTS = 32
+
+
+def _rel_parts(n, r, nt):
+    """Components of normalized n below normalized root r ([] for r itself), or None when n is not below r."""
+    if n == r:
+        return []
+    if not _under(n, r, nt):
+        return None
+    sep = "\\" if nt else "/"
+    return n[len(r) if r.endswith(sep) else len(r) + 1:].split(sep)
+
+
+def _alts(n, nt):
+    """n and its bash brace alternatives ("{a,b}", at most _MAX_ALTS), each normalized (review-16 sec.09)."""
+    out, todo, steps = [], [n], 0
+    while todo and len(out) < _MAX_ALTS and steps < 4 * _MAX_ALTS:
+        steps += 1
+        s = todo.pop(0)
+        m = re.search(r"\{([^{}]*,[^{}]*)\}", s)
+        if m is None:
+            s = _norm(s, nt)
+            if s not in out:
+                out.append(s)
+            continue
+        todo.extend(s[:m.start()] + alt + s[m.end():] for alt in m.group(1).split(","))
+    return out or [n]
+
+
+def _comp(c, nt):
+    """One path component for protection checks: case folded on every flavour (case-insensitive volumes are common
+    outside NT too) and, for NT, without the trailing dots and spaces Win32 drops (review-16 sec.10)."""
+    c = c.lower()
+    if nt and c not in (".", ".."):
+        c = c.rstrip(". ") or c
+    return c
+
+
+def _glob_match(name, pat):
+    """One path component name matches the shell glob pat ("*", "?", "[...]" with "!" or "^" negation).
+
+    Matched with a dynamic-programming pass over (pattern token, name position), so the cost is
+    O(len(tokens) * len(name)) whatever the pattern holds: a regex built with one ".*" per "*" backtracks
+    exponentially on a run of stars, which a command line controls and could push the gate past its timeout."""
+    toks, i = [], 0
+    while i < len(pat):
+        c = pat[i]
+        i += 1
+        if c == "*":
+            if not toks or toks[-1] != ("*", None):  # consecutive stars are one star
+                toks.append(("*", None))
+        elif c == "?":
+            toks.append(("?", None))
+        elif c == "[":
+            j = i
+            if j < len(pat) and pat[j] in "!^":
+                j += 1
+            if j < len(pat) and pat[j] == "]":
+                j += 1
+            while j < len(pat) and pat[j] != "]":
+                j += 1
+            if j >= len(pat):
+                toks.append(("lit", "["))
+                continue
+            body = pat[i:j].replace("\\", "\\\\")
+            i = j + 1
+            if body[:1] in ("!", "^"):
+                body = "^" + body[1:]
+            try:
+                toks.append(("cls", re.compile("[" + body + "]", re.S)))
+            except re.error:
+                return True  # an unreadable class could name anything: treat it as a match (conservative)
+        else:
+            toks.append(("lit", c))
+    n = len(name)
+    cur = [False] * (n + 1)  # cur[k]: the tokens so far match name[:k]
+    cur[0] = True
+    for kind, arg in toks:
+        nxt = [False] * (n + 1)
+        if kind == "*":
+            seen = False
+            for k in range(n + 1):
+                seen = seen or cur[k]
+                nxt[k] = seen
+        else:
+            for k in range(n):
+                if cur[k]:
+                    ch = name[k]
+                    if kind == "?" or (kind == "lit" and ch == arg) or (kind == "cls" and arg.fullmatch(ch)):
+                        nxt[k + 1] = True
+        cur = nxt
+        if not any(cur):
+            return False
+    return cur[n]
+
+
+def _parts_hit(pat, real, nt):
+    """Each component of pat (a delete target, glob aware) matches the same position of real (an existing path)."""
+    if len(pat) != len(real):
+        return False
+    for p, x in zip(pat, real):
+        p, x = _comp(p, nt), _comp(x, nt)
+        if any(ch in p for ch in "*?["):
+            if not _glob_match(x, p):
+                return False
+        elif p != x:
+            return False
+    return True
+
+
+def _protected_class(n, nt, ctx):
+    """Normalized in-root target n is protected (design D-2c-03): (1) it names one of PROTECTED_REL or the act
+    directory (cfg_gate["act"], root-relative), or everything directly in it ("*" / ".*"), also through a glob, a brace
+    alternative, another letter case or NT trailing dots (review-16 sec.09/10), or (2) the session directory is a
+    worktree and n is below .claude/worktrees but not inside that worktree (another worktree)."""
+    root = ctx.get("root")
+    if not root:
+        return False
+    r = _norm(root, nt)
+    rels = list(PROTECTED_REL)
+    act = ctx.get("act")
+    if isinstance(act, str) and act and len(act) <= 4096 and "\0" not in act:
+        rels.append(act)
+    prots = []
+    for rel in rels:
+        p, pnt = _resolve(rel, root)
+        pp = _rel_parts(p, r, nt) if pnt == nt else None
+        if pp:
+            prots.append(pp)
+    wt = ctx.get("wt")
+    cont, cnt = _resolve(".claude/worktrees", root)
+    for cand in _alts(n, nt):
+        cp = _rel_parts(cand, r, nt)
+        if not cp:
+            continue
+        for pp in prots:
+            if _parts_hit(cp, pp, nt):
+                return True
+            if len(cp) == len(pp) + 1 and cp[-1] in ("*", ".*") and _parts_hit(cp[:-1], pp, nt):
+                return True
+        if wt and cnt == nt and cand != cont and _under(cand, cont, nt) and not _under(cand, wt, nt):
+            return True
+    return False
+
+
+def _cwd_guard(n, nt, ctx):
+    """Design D-2c-19: with a session directory below root that is not a worktree, deleting the directory itself, one
+    of its ancestors inside root, or everything directly in it ("*" / ".*") stays critical (deny/G1 as in 0.3.0).
+    A glob or brace alternative that can name the directory or an ancestor (for example "../*") counts too, and
+    components compare as in _protected_class (review-16 sec.08/10)."""
+    cwd = ctx.get("cwd")
+    if not cwd or ctx.get("wt"):
+        return False
+    root = ctx.get("root")
+    cnt = _is_nt(root) or _is_nt(cwd)
+    if cnt != nt:
+        return False
+    r = _norm(root, nt)
+    cp = _rel_parts(cwd, r, nt)
+    if not cp:
+        return False
+    for cand in _alts(n, nt):
+        tp = _rel_parts(cand, r, nt)
+        if not tp:
+            continue
+        if len(tp) <= len(cp) and _parts_hit(tp, cp[:len(tp)], nt):
+            return True
+        if len(tp) == len(cp) + 1 and tp[-1] in ("*", ".*") and _parts_hit(tp[:-1], cp, nt):
+            return True
+    return False
+
+
 def _targets_class(targets, ctx):
-    """("crit" | "out" | None, opaque) for delete targets: crit = any C1/C4, out = any C5.
+    """("crit" | "out" | "prot" | None, opaque) for delete targets: crit = any C1/C4 (or a guarded session directory,
+    _cwd_guard), out = any C5, prot = an in-root protected path (_protected_class); worst is crit > out > prot.
 
     ctx["bases"] lists the possible working directories after earlier cd/pushd segments (None = unknown); a relative
     target is classified against each and the worst class wins. When it is None the working directory is the root.
@@ -331,8 +756,14 @@ def _targets_class(targets, ctx):
             c = classify(y, ctx["root"], ctx["home"], ctx["allow"])
             if c in ("C1", "C4"):
                 worst = "crit"
-            elif c == "C5" and worst is None:
+            elif c == "C5" and worst in (None, "prot"):
                 worst = "out"
+            elif c == "C3":
+                n, nt = _resolve(y, ctx["root"])
+                if _cwd_guard(n, nt, ctx):
+                    worst = "crit"
+                elif _protected_class(n, nt, ctx) and worst is None:
+                    worst = "prot"
     return worst, opaque
 
 
@@ -443,6 +874,8 @@ def _rm_rule(args, ctx):
         return "G8"
     if worst == "out":
         return "G1o"
+    if worst == "prot":
+        return "G1p"
     return None
 
 
@@ -506,6 +939,8 @@ def _g2(targets, ctx):
         return "G8"
     if worst == "out":
         return "G2o"
+    if worst == "prot":
+        return "G1p"
     return None
 
 
@@ -595,14 +1030,29 @@ def _segment_rule(segs, idx, ctx):
     params = seg.get("params") or {}
 
     # G7 / encoded pipelines
-    if verb in _PIPE_SHELLS:
+    fam = _interp_family(verb)
+    if fam is not None or verb in ("iex", "invoke-expression"):
         chain = _pipe_chain(segs, idx)
         if any(_is_decode(s) for s in chain):
             return "G8"
-        if any((s.get("verb") or "").lower() in _DOWNLOADERS for s in chain):
+        downloaded = any((s.get("verb") or "").lower() in _DOWNLOADERS for s in chain)
+        # shell / PowerShell / iex / python fed by a downloader keep the unconditional G7 (the 0.1.5 _PIPE_SHELLS set)
+        if downloaded and fam not in ("node", "perl", "ruby"):
             return "G7"
         # an interpreter reading its program from a pipe runs text the gate cannot see
-        if seg.get("pipeFrom") is not None and _reads_stdin(verb, args, params):
+        if seg.get("pipeFrom") is not None:
+            if fam in ("node", "perl", "ruby"):
+                # node/perl/ruby running a script file or -e program only read piped data: G7 only when the
+                # downloaded text is the program itself (stdin source)
+                src = _interp_source(fam, args)
+                from_stdin = src["src"] == "stdin" or (not src["progs"] and src["ambiguous"])
+                if from_stdin:
+                    return "G7" if downloaded else "G8"
+            elif _reads_stdin("python" if fam == "python" else verb, args, params):
+                return "G8"
+        # a here-document fed to a script interpreter is a program the gate cannot see (the parser's heredoc_interp
+        # signal covers the names it knows; this covers py, pypy3, python3.12, ..)
+        if fam in ("python", "node", "perl", "ruby") and seg.get("heredoc") is not None:
             return "G8"
     if verb in _SOURCE_VERBS and (seg.get("pipeFrom") is not None or any(a in _STDIN_OPERANDS for a in args)):
         return "G8"
@@ -629,7 +1079,7 @@ def _segment_rule(segs, idx, ctx):
         if args or isinstance(params.get("command"), str):
             if "$" in text or "(" in text:
                 return "G8"
-    if verb in ("bash", "sh", "zsh", "dash", "ksh", "python", "python3", "pwsh", "powershell") and subst:
+    if fam is not None and subst:
         if any(re.search(r"\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b", args[i], re.I)
                for i in subst if i < len(args)):
             return "G7"
@@ -666,12 +1116,399 @@ def _segment_rule(segs, idx, ctx):
     return None
 
 
+# ---------------------------------------------------------------- freeze shell writes (R6)
+
+# Write verbs checked while freeze is active (design 2.6, D-2c-05): verb -> how its write targets are found.
+# "all" every operand, "sed" in-place files, "dest" cp destination, "install", "mv" every operand, "ln",
+# "ps" PowerShell -Path/-LiteralPath/-FilePath and positionals, "pscopy" -Destination, "psmove" path and destination.
+# Commands not listed here (rsync, dd of=, curl -o, tar -x, git checkout, ..) are known limits (p2.freeze.limit.*).
+_G9S_VERBS = {"tee": "all", "sed": "sed", "cp": "dest", "install": "install", "mv": "mv", "ln": "ln",
+              "touch": "all", "truncate": "all", "rm": "all", "unlink": "all", "rmdir": "all", "shred": "all",
+              "set-content": "ps", "add-content": "ps", "out-file": "ps", "clear-content": "ps", "new-item": "ps",
+              "remove-item": "ps", "copy-item": "pscopy", "move-item": "psmove"}
+# PowerShell aliases of the table cmdlets the parser keeps as plain words (review-16 sec.11); "copy"/"move" are also
+# cmd built-ins with the same operand order.
+_G9S_PS_ALIAS = {"sc": "set-content", "ac": "add-content", "clc": "clear-content", "ni": "new-item",
+                 "cpi": "copy-item", "copy": "copy-item", "mi": "move-item", "move": "move-item"}
+# Parameters of the table cmdlets (name -> "path" | "dest" | "name" | "switch" | "value"), so an abbreviated name
+# (-Dest) resolves and a switch (-Append) does not swallow the path after it (review-16 sec.12).
+_G9S_PS_COMMON = {"verbose": "switch", "debug": "switch", "whatif": "switch", "confirm": "switch",
+                  "erroraction": "value", "warningaction": "value", "informationaction": "value",
+                  "errorvariable": "value", "warningvariable": "value", "informationvariable": "value",
+                  "outvariable": "value", "outbuffer": "value", "pipelinevariable": "value"}
+_G9S_PS_PARAMS = {
+    "set-content": {"path": "path", "literalpath": "path", "value": "value", "encoding": "value", "filter": "value",
+                    "include": "value", "exclude": "value", "credential": "value", "stream": "value",
+                    "passthru": "switch", "force": "switch", "nonewline": "switch", "asbytestream": "switch"},
+    "clear-content": {"path": "path", "literalpath": "path", "filter": "value", "include": "value",
+                      "exclude": "value", "credential": "value", "stream": "value", "force": "switch"},
+    "out-file": {"filepath": "path", "literalpath": "path", "encoding": "value", "width": "value",
+                 "inputobject": "value", "append": "switch", "force": "switch", "noclobber": "switch",
+                 "nonewline": "switch"},
+    "new-item": {"path": "path", "name": "name", "itemtype": "value", "value": "value", "credential": "value",
+                 "force": "switch"},
+    "remove-item": {"path": "path", "literalpath": "path", "filter": "value", "include": "value", "exclude": "value",
+                    "credential": "value", "stream": "value", "recurse": "switch", "force": "switch"},
+    "copy-item": {"path": "path", "literalpath": "path", "destination": "dest", "filter": "value", "include": "value",
+                  "exclude": "value", "credential": "value", "fromsession": "value", "tosession": "value",
+                  "container": "switch", "force": "switch", "passthru": "switch", "recurse": "switch"},
+    "move-item": {"path": "path", "literalpath": "path", "destination": "dest", "filter": "value", "include": "value",
+                  "exclude": "value", "credential": "value", "force": "switch", "passthru": "switch"},
+}
+_G9S_PS_PARAMS["add-content"] = _G9S_PS_PARAMS["set-content"]
+_G9S_PS_PALIAS = {"lp": "literalpath", "pspath": "literalpath", "fp": "filepath", "ea": "erroraction",
+                  "wa": "warningaction", "ev": "errorvariable", "ov": "outvariable", "wi": "whatif", "cf": "confirm",
+                  "vb": "verbose", "db": "debug", "type": "itemtype"}
+
+
+def _g9s_ps_kind(verb, name):
+    """("path" | "dest" | "name" | "switch" | "value" | None, canonical name) of one PowerShell parameter name of a
+    table cmdlet: exact name, alias, or a unique prefix as PowerShell resolves it. None = unknown or ambiguous."""
+    table = dict(_G9S_PS_COMMON)
+    table.update(_G9S_PS_PARAMS.get(verb, {}))
+    name = name.lower()
+    if verb == "out-file" and name == "path":  # -Path is an alias of Out-File -FilePath
+        name = "filepath"
+    if name in table:
+        return table[name], name
+    if name in _G9S_PS_PALIAS and _G9S_PS_PALIAS[name] in table:
+        return table[_G9S_PS_PALIAS[name]], _G9S_PS_PALIAS[name]
+    cands = [p for p in table if p.startswith(name)] if name else []
+    if len(cands) == 1:
+        return table[cands[0]], cands[0]
+    return None, name
+
+
+def _g9s_ps_split(verb, params, args):
+    """(paths, dests, names, positionals) of a table cmdlet from the parser's params and the remaining words. Words
+    that still look like parameters (an alias the parser does not know) are split here; a value the parser gave to a
+    switch is a positional again; an unknown or ambiguous parameter's value is kept as a path (conservative)."""
+    paths, dests, names, pos = [], [], [], []
+
+    def put(kind, value):
+        if not isinstance(value, str):
+            return
+        if kind == "dest":
+            dests.append(value)
+        elif kind == "name":
+            names.append(value)
+        elif kind == "switch":
+            pos.append(value)
+        elif kind != "value":
+            paths.append(value)
+
+    for k, v in (params or {}).items():
+        put(_g9s_ps_kind(verb, k)[0] if isinstance(k, str) else None, v)
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if len(a) > 1 and a[0] == "-" and re.match(r"^-[A-Za-z][A-Za-z0-9]*(:.*)?$", a):
+            raw, sep, val = a[1:].partition(":")
+            kind = _g9s_ps_kind(verb, raw)[0]
+            if sep:
+                put(kind, val)
+            elif kind != "switch" and i < len(args):
+                put(kind, args[i])
+                i += 1
+            continue
+        pos.append(a)
+    return paths, dests, names, pos
+
+
+def _freeze_paths(raw, nt):
+    """Copy of rg_scope.freeze_paths (design D-2c-18): normalized "/" rels, or None if any entry is invalid (not 1..8
+    strings of 1..256 characters, NUL, absolute, drive letter, ".." escape, empty or "." alone). nt folds the case."""
+    try:
+        if not isinstance(raw, list) or not 1 <= len(raw) <= 8:
+            return None
+        out = []
+        for p in raw:
+            if not isinstance(p, str) or not 1 <= len(p) <= 256 or "\0" in p:
+                return None
+            s = p.replace("\\", "/")
+            if s.startswith("/") or re.match(r"^[A-Za-z]:", s):
+                return None
+            s = posixpath.normpath(s)
+            if s in (".", "..") or s.startswith("../") or s.startswith("/"):
+                return None
+            out.append(s.lower() if nt else s)
+        return out
+    except Exception:
+        return None
+
+
+def _freeze_ctx(spec, root):
+    """{"paths", "act", "actnt", "nt", "root"} for cfg_gate["freeze"] (rg_core.read_freeze: {"raw", "act"}) when its
+    paths pass the semantic check and root is absolute, else None (freeze off for the shell). Never raises."""
+    try:
+        if not isinstance(spec, dict) or not isinstance(root, str) or not root or "\0" in root:
+            return None
+        nt = _is_nt(root)
+        if not _is_abs(root, nt):
+            return None
+        paths = _freeze_paths(spec.get("raw"), nt)
+        if not paths:
+            return None
+        act = spec.get("act")
+        if not isinstance(act, str) or not act or len(act) > 4096 or "\0" in act:
+            act = ".act"
+        a, ant = _resolve(act, root)
+        return {"paths": paths, "act": a, "actnt": ant, "nt": nt, "root": _norm(root, nt)}
+    except Exception:
+        return None
+
+
+def _g9s_targets(seg):
+    """(write targets, opaque) of one segment: its output redirections plus the write operands of a _G9S_VERBS verb
+    (design 2.6). opaque is True when a PowerShell operand is computed at run time."""
+    out = [r.get("target") for r in seg.get("redirects") or [] if isinstance(r, dict)]
+    opaque = any(not isinstance(t, str) for t in out)
+    out = [t for t in out if isinstance(t, str)]
+    verb = (seg.get("verb") or "").lower()
+    if not seg.get("verbDynamic"):
+        verb = _G9S_PS_ALIAS.get(verb, verb)
+    how = _G9S_VERBS.get(verb) if isinstance(_G9S_VERBS, dict) and not seg.get("verbDynamic") else None
+    if how is None:
+        return out, opaque
+    args = [a for a in seg.get("args") or [] if isinstance(a, str)]
+    if how.startswith("ps"):
+        params = seg.get("params") if isinstance(seg.get("params"), dict) else {}
+        named, dests, names, words = _g9s_ps_split(verb, params, args)
+        pos, computed = _split_computed(words)
+        if how == "pscopy":
+            # Copy-Item SRC DEST: with -Path given the first positional is the destination
+            out += dests + pos[(0 if named else 1):][:1]
+        else:
+            out += named + pos
+            if how == "psmove":
+                out += dests
+        if names:  # New-Item -Name joins the name to -Path (or to the working directory)
+            out += [b.rstrip("\\/") + "/" + x for b in (named or ["."]) for x in names]
+        return out, opaque or computed
+    valued = {"cp": "tS", "mv": "tS", "install": "tmogS", "ln": "tS", "touch": "dtr", "truncate": "sr",
+              "shred": "ns", "sed": "efl"}.get(verb, "")
+    lvalued = ("--target-directory", "--suffix", "--mode", "--owner", "--group", "--date", "--reference", "--size",
+               "--iterations", "--expression", "--file", "--line-length")
+    ops, vals, flags, opts, i = [], {}, set(), True, 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if opts and a == "--":
+            opts = False
+        elif opts and a.startswith("--"):
+            name, eq, v = a.partition("=")
+            if name in lvalued and not eq and i < len(args):
+                v, eq = args[i], "="
+                i += 1
+            flags.add(name)
+            if eq:
+                vals.setdefault(name, []).append(v)
+        elif opts and a.startswith("-") and len(a) > 1:
+            for k in range(1, len(a)):
+                c = a[k]
+                flags.add(c)
+                if c in valued:
+                    v = a[k + 1:]
+                    if not v and i < len(args):
+                        v = args[i]
+                        i += 1
+                    vals.setdefault(c, []).append(v)
+                    break
+                if verb == "sed" and c == "i":  # -i[SUFFIX]
+                    break
+        else:
+            ops.append(a)
+    tdir = vals.get("t", []) + vals.get("--target-directory", [])
+    if how == "all":
+        out += ops
+    elif how == "sed":
+        if "i" in flags or "--in-place" in flags:
+            out += ops if flags & {"e", "f", "--expression", "--file"} else ops[1:]
+    elif how == "mv":
+        out += ops + tdir
+    elif tdir:
+        out += tdir
+    elif how == "install" and flags & {"d", "D", "--directory"}:
+        out += ops
+    elif how == "ln" and len(ops) == 1:
+        out.append(ops[0].replace("\\", "/").rstrip("/").split("/")[-1])
+    else:
+        out += ops[-1:]
+    return out, opaque
+
+
+def _g9s(seg, ctx):
+    """["G9s"] when a write target of seg breaks the active freeze (design 2.6 candidate steps), else [].
+
+    Per target, first match: (1) a device (/dev/null, NUL, $null, ..) is ignored; (2) an unresolved variable or an
+    unknown working directory is G9s; (3) a path in the act directory (freeze.json itself) is G9s; (4) a path outside
+    root is ignored; (5) a root-relative path (worktree prefix stripped, as rg_scope.in_scope) outside the frozen
+    paths is G9s. An internal error is G9s, never G0."""
+    try:
+        fz = ctx.get("freeze")
+        if not fz:
+            return []
+        targets, opaque = _g9s_targets(seg)
+        if opaque:
+            return ["G9s"]
+        root = ctx["root"]
+        if "orphanBases" in seg:
+            bases = []
+            for bl in seg["orphanBases"]:
+                bases = _merge(bases, bl if bl is not None else [root])
+        else:
+            bases = ctx.get("bases")
+        for t in targets:
+            if t in ("/dev/null", "/dev/stdout", "/dev/stderr") or t.startswith("/dev/fd/") \
+                    or t.lower() in ("nul", "$null"):
+                continue
+            x = _expand(t, ctx["home"])
+            if not x:
+                return ["G9s"]
+            if bases is not None and _cwd_relative(x):
+                if any(b is None for b in bases):
+                    return ["G9s"]
+                cands = [_resolve(x, b) for b in bases]
+            else:
+                cands = [_resolve(x, root)]
+            for n, nt in cands:
+                if nt == fz["actnt"] and _under(n, fz["act"], nt):
+                    return ["G9s"]
+                r = fz["root"]
+                if nt != fz["nt"] or not _under(n, r, nt):
+                    continue
+                sep = "\\" if nt else "/"
+                rel = "" if n == r else n[len(r) if r.endswith(sep) else len(r) + 1:].replace("\\", "/")
+                rels, parts = [rel], rel.split("/")
+                if len(parts) >= 3 and tuple(parts[:2]) == (".claude", "worktrees") and parts[2] not in (".", "..") \
+                        and re.match(r"^[A-Za-z0-9._-]{1,64}$", parts[2]):
+                    rels.append("/".join(parts[3:]))
+                if not any(c == p or c.startswith(p + "/") for c in rels for p in fz["paths"] if p):
+                    return ["G9s"]
+        return []
+    except Exception:
+        return ["G9s"]
+
+
+# ---------------------------------------------------------------- G10 visual baseline update (design 2d 2.3(d))
+
+# Playwright snapshot baseline update: "playwright test -u" / "--update-snapshots[=..]", run directly or through a
+# package runner. Wrappers (env, sudo, timeout, VAR=x, PowerShell &, quoted verbs) are already stripped by rg_shparse;
+# bash -c, pwsh -Command, $(..) and inline node -e bodies reach here again through _rules. Known limits: package.json
+# scripts (npm test, yarn run ..), node .../cli.js, npx -c "..", xargs and Start-Process launchers.
+_G10_VERBS = frozenset({"playwright", "npx", "bunx", "pnpx", "pnpm", "yarn", "npm", "bun"})
+_G10_SUFFIXES = (".cmd", ".exe", ".ps1", ".bat")
+_G10_RUNNERS = ("npx", "bunx", "pnpx")
+_G10_RUNNER_VALUED = ("-p", "--package")
+_G10_PM_VALUED = ("-C", "--dir", "--prefix", "--cwd", "--filter", "-w", "--workspace")
+_G10_EXEC = ("exec", "dlx", "x")
+_G10_FLAGS = ("-u", "--update-snapshots")
+_G10_FLAG_PREFIXES = ("--update-snapshots=", "-u=")
+_G10_SHORT_VALUED = "cgGj"  # playwright test short options that take a value: the rest of a cluster is that value
+_G10_PKG_RE = re.compile(r"^(?:@playwright/test|playwright)(?:@[^\s/]+)?$")
+
+
+def _g10_tool(tok):
+    """Lower-case basename of tok ("\\" read as "/") without one _G10_SUFFIXES suffix; "" when tok is not a str."""
+    if not isinstance(tok, str):
+        return ""
+    t = tok.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    for suf in _G10_SUFFIXES:
+        if t.endswith(suf):
+            return t[:-len(suf)]
+    return t
+
+
+def _g10_is_pw(tok):
+    """tok names the Playwright CLI: a playwright executable or a playwright / @playwright/test package spec."""
+    return isinstance(tok, str) and (_g10_tool(tok) == "playwright" or _G10_PKG_RE.match(tok.lower()) is not None)
+
+
+def _g10_skip(args, i, valued):
+    """Index of the first operand at or after i (after "--" when present), skipping options; options in valued take
+    the next argument. None for -c/--call (an inline command string). May return len(args)."""
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            return i + 1
+        if not isinstance(a, str) or not a.startswith("-") or a == "-":
+            return i
+        if a in ("-c", "--call"):
+            return None
+        i += 2 if a in valued else 1
+    return i
+
+
+def _g10_flag(a):
+    """a is a snapshot update flag: -u, --update-snapshots, their "=" forms, or a short cluster that reaches "u"
+    before a value-taking letter (-xu, -uall: the CLI reads -u with an attached mode)."""
+    if not isinstance(a, str):
+        return False
+    if a in _G10_FLAGS or a.startswith(_G10_FLAG_PREFIXES):
+        return True
+    if len(a) < 3 or a[0] != "-" or a[1] == "-":
+        return False
+    for ch in a[1:]:
+        if ch == "u":
+            return True
+        if ch in _G10_SHORT_VALUED or not ch.isalpha():
+            return False
+    return False
+
+
+def _g10(verb, args):
+    """"G10" when verb + args run "playwright test" with a snapshot update flag, else None."""
+    v = _g10_tool(verb)
+    rest = None
+    if v == "playwright":
+        rest = args
+    elif v in _G10_RUNNERS:
+        i = _g10_skip(args, 0, _G10_RUNNER_VALUED)
+        if i is not None and i < len(args) and _g10_is_pw(args[i]):
+            rest = args[i + 1:]
+    elif v in ("pnpm", "yarn", "npm", "bun"):
+        i = _g10_skip(args, 0, _G10_PM_VALUED)
+        if v == "yarn" and i is not None and i + 1 < len(args) and args[i] == "workspace":
+            i = _g10_skip(args, i + 2, _G10_PM_VALUED)  # yarn workspace <name> <command ..>
+        if i is not None and i < len(args):
+            a = args[i]
+            if isinstance(a, str) and a.lower() in _G10_EXEC:
+                j = _g10_skip(args, i + 1, _G10_RUNNER_VALUED)
+                if j is not None and j < len(args) and _g10_is_pw(args[j]):
+                    rest = args[j + 1:]
+            elif v in ("pnpm", "yarn") and _g10_is_pw(a):
+                rest = args[i + 1:]
+    if rest and rest[0] == "--":
+        rest = rest[1:]  # npm exec playwright -- test -u: npm drops the "--"
+    if not rest or rest[0] != "test":
+        return None
+    for a in rest[1:]:
+        if _g10_flag(a):
+            return "G10"
+    return None
+
+
+def _g10_seg(seg):
+    """["G10"] when segment seg updates Playwright snapshot baselines, else []. A dynamic verb is left to G8. An
+    internal error (the verb guard included) is G10 ask for this segment, never G0."""
+    try:
+        if seg.get("verbDynamic"):
+            return []
+        verb = seg.get("verb")
+        if _g10_tool(verb) not in _G10_VERBS:
+            return []
+        return ["G10"] if _g10(verb, list(seg.get("args") or [])) == "G10" else []
+    except Exception:
+        return ["G10"]
+
+
 # ---------------------------------------------------------------- combination
 
 def _action(rule, actions):
     if rule in ADJUSTABLE and isinstance(actions, dict):
         v = actions.get(rule)
-        if v in ("deny", "ask", "off"):
+        if v in ("deny", "ask") or (v == "off" and rule not in NO_OFF):
             return None if v == "off" else v
     return DEFAULT_ACTION.get(rule)
 
@@ -792,10 +1629,347 @@ def _nested_texts(seg, kind):
     return texts
 
 
+# ---------------------------------------------------------------- inline program backstop (REQ-004, ADR-013)
+# An interpreter given its program on the command line (python -c, node -e, perl -e, ruby -e) runs text the shell
+# grammar cannot judge. Destructive file/SQL APIs in that text are G8; string literals passed to exec calls are
+# evaluated as bash commands (shared nesting budget). Names built at run time are a known limit (design D-12).
+_INLINE_API = ("rmtree", "remove_tree", "unlink", "rmdir", "removedirs", "os.remove", "rmSync", "rmdirSync",
+               "unlinkSync", "fs.rm", "rm_rf", "rm_r", "FileUtils.rm", "remove_dir", "remove_entry", "remove_file",
+               "File.delete")                                    # case-insensitive, identifier boundaries
+_INLINE_SQL = (re.compile(r"\bDROP\s+(TABLE|DATABASE|SCHEMA)\b", re.I), re.compile(r"\bTRUNCATE\s+TABLE\b", re.I),
+               re.compile(r"\bTRUNCATE\s+[A-Za-z_\"\[`]"))          # the last one: upper-case TRUNCATE only
+# exec calls whose string arguments run as shell commands; bare python names cover `from os import system`
+_INLINE_EXEC = {"python": ("os.system", "os.popen", "subprocess.run", "subprocess.call", "subprocess.Popen",
+                           "subprocess.check_call", "subprocess.check_output", "subprocess.getoutput",
+                           "subprocess.getstatusoutput", "system", "popen", "run", "call", "Popen", "check_call",
+                           "check_output", "getoutput", "getstatusoutput", "os.execl", "os.execle", "os.execlp",
+                           "os.execlpe", "os.execv", "os.execve", "os.execvp", "os.execvpe"),
+                "node": ("exec", "execSync", "spawn", "spawnSync", "execFile", "execFileSync"),
+                "perl": ("system", "exec", "qx", "`", "readpipe"),
+                "ruby": ("system", "exec", "spawn", "%x", "`", "popen", "popen2", "popen2e", "popen3", "capture2",
+                         "capture2e", "capture3")}
+
+
+def _inline_hits(prog):
+    """True when an inline program names a destructive file API (_INLINE_API, case-insensitive) or carries a
+    destructive SQL statement (_INLINE_SQL, also after \\t \\n \\r escapes become blanks). A token whose first (last)
+    character is an identifier character must not follow (precede) one: p.unlink() and os.unlink(x) hit, rmtreex does
+    not. The raw text is read, so an imported alias (`from shutil import rmtree as r`) still hits."""
+    if not isinstance(prog, str) or not prog:
+        return False
+    low, n = prog.lower(), len(prog)
+    for tok in _INLINE_API:
+        t = tok.lower()
+        k = low.find(t)
+        while k >= 0:
+            end = k + len(t)
+            if not ((t[0].isalnum() or t[0] == "_") and k > 0 and (low[k - 1].isalnum() or low[k - 1] == "_")) and \
+                    not ((t[-1].isalnum() or t[-1] == "_") and end < n and (low[end].isalnum() or low[end] == "_")):
+                return True
+            k = low.find(t, k + 1)
+    flat = re.sub(r"\\[tnr]", " ", prog)
+    return any(p.search(prog) or p.search(flat) for p in _INLINE_SQL)
+
+
+def _exec_args(fam, prog):
+    """(command texts, unterminated) of the exec calls (_INLINE_EXEC[fam]) in an inline program, in order.
+
+    After a call name (identifier boundaries) the scanner skips blanks and an optional "(" (python and node calls
+    need it) and reads the first argument; it is not a regular expression: backslash escapes are skipped and nested
+    brackets counted.
+      - a string literal ('..', "..", backticks, python triple quotes and r/b/u/f prefixes, perl q/qq/qx{..}, ruby
+        %x{..}) is a command; escapes \\n \\t \\xHH \\uHHHH are decoded (raw and single-quoted perl/ruby text is not)
+      - a list of string literals ([..], (..), perl qw, ruby %w) is an argv joined with blanks; items outside a plain
+        character set are single-quoted (['rm','-rf','/tmp/x y'] -> rm -rf '/tmp/x y')
+      - literals separated by commas continue the argv (ruby system("rm","-rf","/")) up to the first non-literal; a
+        following all-literal list joins it (node spawn('rm', ['-rf', '/']))
+      - literal + literal (perl ".", python adjacency) is one literal; literal + non-literal ends with an opaque
+        run-time value ($RG_OPAQUE, which destructive verbs judge opaque), as do python f-string {..} fields
+      - a variable, a list holding a non-literal and a node template with ${..} are not judged (known limit)
+    unterminated is True when a literal or a list never closes (design 2.2.3(c) boundary table)."""
+    names = _INLINE_EXEC.get(fam) or ()
+    if not isinstance(prog, str) or not names:
+        return [], False
+    n = len(prog)
+    opaque = "$RG_OPAQUE"
+    pairs = {"(": ")", "[": "]", "{": "}", "<": ">"}
+    esc = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", "'": "'", '"': '"', "`": "`", "0": "\0"}
+    py_lit = re.compile(r"([rRbBuUfF]{0,2})('''|\"\"\"|'|\")")
+    q_lit = {"perl": re.compile(r"(qq|qx|qw|q)\s*([^\sA-Za-z0-9_])"),
+             "ruby": re.compile(r"%([qQxwWi]?)([^\sA-Za-z0-9_])")}.get(fam)
+    open_at = []  # start of each unterminated literal met
+    work = [0, 32 * n + 4096]  # characters scanned, cap: past the cap the program is undecidable (ADR-013)
+
+    def spend(c):
+        work[0] += c + 1
+        if work[0] > work[1]:
+            raise OverflowError("inline program scan budget")
+
+    def in_string(k):
+        # k lies inside (or is the closing quote of) a complete top-level string literal: an exec name there is text,
+        # not a call, so an "unterminated" argument read from inside it is not a finding
+        i = 0
+        while i < k:
+            spend(0)
+            lit = literal(i) if prog[i] in "'\"`rRbBuUfFq%" else None
+            if lit is None:
+                i += 1
+            elif lit[0] == "open":
+                return False
+            elif lit[2] > k:
+                return True
+            else:
+                i = lit[2]
+        return False
+
+    def ident(k):
+        return 0 <= k < n and (prog[k].isalnum() or prog[k] == "_")
+
+    def ws(k):
+        while k < n and prog[k] in " \t\r\n":
+            k += 1
+        return k
+
+    def unescape(body):
+        def one(m):
+            e = m.group(1)
+            return chr(int(e[1:], 16)) if len(e) > 1 else esc.get(e, "\\" + e)
+        return re.sub(r"\\(x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|.)", one, body, flags=re.S)
+
+    def quoted(k, close, nest=None):
+        # (body, index after the closer) of a literal whose opener ends before k, or (None, n) when unterminated
+        depth, j = 0, k
+        while j < n:
+            c = prog[j]
+            if c == "\\":
+                j += 2
+                continue
+            if nest and c == nest:
+                depth += 1
+            elif c == close:
+                if depth == 0:
+                    spend(j - k)
+                    return prog[k:j], j + 1
+                depth -= 1
+            j += 1
+        spend(n - k)
+        return None, n
+
+    def literal(k):
+        # ("str", text, end) | ("list", items, end) | ("open", None, n) | ("tmpl", None, end) | None; an "open"
+        # result records its start in open_at
+        if k >= n:
+            return None
+        c = prog[k]
+        if c == "\\" and k + 1 < n and prog[k + 1] in "'\"`":
+            # a literal written inside another string with escaped quotes: exec('os.system(\'rm -rf /\')')
+            e = prog.find("\\" + prog[k + 1], k + 2)
+            spend((n if e < 0 else e) - k)
+            if e < 0:
+                open_at.append(k)
+                return ("open", None, n)
+            return ("str", unescape(prog[k + 2:e]), e + 2)
+        if fam == "python":
+            m = py_lit.match(prog, k) if c in "'\"rRbBuUfF" else None
+            if not m or ident(k - 1):
+                return None
+            pre, q, start = m.group(1).lower(), m.group(2), m.end()
+            if len(q) == 3:
+                e = prog.find(q, start)
+                spend((n if e < 0 else e) - k)
+                if e < 0:
+                    open_at.append(k)
+                    return ("open", None, n)
+                body, end = prog[start:e], e + 3
+            else:
+                body, end = quoted(start, q)
+                if body is None:
+                    open_at.append(k)
+                    return ("open", None, n)
+            if "r" not in pre:
+                body = unescape(body)
+            if "f" in pre:
+                body = re.sub(r"(?<!\{)\{[^{}]*\}(?!\})", opaque, body)
+            return ("str", body, end)
+        if c in "'\"`":
+            body, end = quoted(k + 1, c)
+            if body is None:
+                open_at.append(k)
+                return ("open", None, n)
+            if fam == "node" and c == "`" and "${" in body:
+                return ("tmpl", None, end)
+            if c == "'" and fam in ("perl", "ruby"):
+                return ("str", body.replace("\\\\", "\\").replace("\\'", "'"), end)
+            return ("str", unescape(body), end)
+        m = q_lit.match(prog, k) if q_lit is not None and c in "q%" else None
+        if not m or ident(k - 1):
+            return None
+        op, kind = m.group(2), m.group(1)
+        body, end = quoted(m.end(), pairs.get(op, op), op if op in pairs else None)
+        if body is None:
+            open_at.append(k)
+            return ("open", None, n)
+        if kind in ("qw", "w", "W", "i"):
+            return ("list", body.split(), end)
+        return ("str", body if kind == "q" else unescape(body), end)
+
+    def skip_group(k):
+        # index after the bracket group opened at prog[k], skipping string literals; None when it never closes
+        stack, j = [], k
+        while j < n:
+            spend(0)
+            c = prog[j]
+            if c in "'\"`":
+                body, j = quoted(j + 1, c)
+                if body is None:
+                    return None
+                continue
+            if c == "\\":
+                j += 2
+                continue
+            if c in "([{":
+                stack.append(pairs[c])
+            elif c in ")]}":
+                if not stack or stack.pop() != c:
+                    return None
+                if not stack:
+                    return j + 1
+            j += 1
+        return None
+
+    def argv(items):
+        return " ".join(x if re.match(r"^[A-Za-z0-9_\-+=.,:/@%~*?]+$", x) else "'" + x.replace("'", "'\\''") + "'"
+                        for x in items)
+
+    def list_arg(k):
+        # (items | None, end, unterminated) of the list opened at prog[k]; None when an item is not a literal
+        close, items, j = pairs[prog[k]], [], ws(k + 1)
+        while True:
+            if j < n and prog[j] == close:
+                return items, j + 1, False
+            lit = literal(j) if j < n else ("open", None, n)
+            if lit is not None and lit[0] == "str":
+                items.append(lit[1])
+                j = ws(lit[2])
+                if j < n and prog[j] == ",":
+                    j = ws(j + 1)
+                    continue
+                if j < n and prog[j] == close:
+                    continue
+            end = skip_group(k) if lit is None or lit[0] != "open" else None
+            if end is None:
+                open_at.append(k)  # the list never closes; judged from where it starts
+                return None, n, True
+            return None, end, False
+
+    def concat(text, j):
+        # text extended by literal terms joined with + (perl .) or python adjacency; (text, end, unterminated)
+        ops = "." if fam == "perl" else "+"
+        while True:
+            k = ws(j)
+            if k < n and prog[k] in ops:
+                lit = literal(ws(k + 1))
+                if lit is not None and lit[0] == "open":
+                    return text, n, True
+                if lit is None or lit[0] != "str":
+                    return text + opaque, k, False
+            elif fam == "python" and literal(k) is not None:
+                lit = literal(k)
+                if lit[0] == "open":
+                    return text, n, True
+            else:
+                return text, j, False
+            text, j = text + lit[1], lit[2]
+
+    def call_args(k):
+        # (command text | None, end, unterminated) of one call's arguments starting at prog[k]
+        if k < n and prog[k] in "[(":
+            items, end, open_ = list_arg(k)
+            return (argv(items) if items else None), end, open_
+        parts, j = [], k
+        while True:
+            lit = literal(j)
+            if lit is None or lit[0] == "tmpl":
+                break
+            if lit[0] == "open":
+                return None, n, True
+            if lit[0] == "list":
+                parts.extend(lit[1])
+                j = lit[2]
+                break
+            text, j, open_ = concat(lit[1], lit[2])
+            if open_:
+                return None, n, True
+            parts.append(text)
+            e = ws(j)
+            if text.endswith(opaque) or e >= n or prog[e] != ",":
+                break
+            j = ws(e + 1)
+            if j < n and prog[j] == "[":
+                items, end, open_ = list_arg(j)
+                if open_:
+                    return None, n, True
+                if items:
+                    parts.extend(items)
+                    j = end
+                break
+        if not parts:
+            return None, j, False
+        return (parts[0] if len(parts) == 1 else argv(parts)), j, False
+
+    pat = re.compile("|".join(re.escape(x) for x in sorted(names, key=len, reverse=True)))
+
+    def scan(cmds):
+        i = 0
+        while i < n:
+            m = pat.search(prog, i)
+            if m is None:
+                break
+            name, k = m.group(0), m.start()
+            if (ident(k) and ident(k - 1)) or (ident(m.end() - 1) and ident(m.end())):
+                i = k + 1
+                continue
+            if name in ("`", "qx", "%x"):
+                lit = literal(k)
+                if lit is not None and lit[0] == "open":
+                    if not in_string(open_at[-1]):
+                        return cmds, True
+                    lit = None
+                if lit is not None and lit[0] == "str":
+                    cmds.append(lit[1])
+                i = lit[2] if lit is not None else m.end()
+                continue
+            j = ws(m.end())
+            if j < n and prog[j] == "(":
+                j = ws(j + 1)
+            elif fam in ("python", "node"):
+                i = m.end()
+                continue
+            del open_at[:]
+            text, end, open_ = call_args(j)
+            if open_:
+                if not open_at or not in_string(open_at[-1]):
+                    return cmds, True
+                i = m.end()
+                continue
+            if text is not None:
+                cmds.append(text)
+                i = max(end, m.end())
+            else:
+                i = m.end()
+        return cmds, False
+
+    cmds = []
+    try:
+        return scan(cmds)
+    except OverflowError:
+        return cmds, True  # scan budget spent: undecidable
+
+
 def _rules(command, kind, ctx, depth, budget, bases):
     """Rule ids for one command text. Substitution bodies and case arms are evaluated recursively (budget bounds the
     nesting; running out is G8). bases is the working-directory list the text starts in (None = root)."""
-    parsed = rg_shparse.parse(command, kind, depth)
+    parsed = rg_shparse.parse_ex(command, kind, depth) if ctx.get("freeze") else rg_shparse.parse(command, kind, depth)
     signals = parsed.get("signals") or []
     if "unparsable" in signals:
         return ["G0"] if budget is None else ["G8"]
@@ -819,6 +1993,9 @@ def _rules(command, kind, ctx, depth, budget, bases):
             stack.pop()
         ctx["bases"] = stack[-1][1]
         rules.append(_segment_rule(segs, i, ctx))
+        rules.extend(_g10_seg(segs[i]))
+        if ctx.get("freeze"):
+            rules.extend(_g9s(segs[i], ctx))
         sub_kind = "pwsh" if kind == "pwsh" else "bash"
         cur = ctx["bases"]
         for body in _nested_texts(segs[i], sub_kind):
@@ -826,8 +2003,26 @@ def _rules(command, kind, ctx, depth, budget, bases):
                 rules.append("G8")
                 break
             rules.extend(_rules(body, sub_kind, ctx, depth, left - 1, cur))
+        fam = _interp_family((segs[i].get("verb") or "").lower())
+        if fam in ("python", "node", "perl", "ruby") and not segs[i].get("verbDynamic"):
+            # inline program backstop: when option parsing is ambiguous every argument is a program candidate
+            src = _interp_source(fam, segs[i].get("args") or [])
+            texts = src["progs"] or ((segs[i].get("args") or []) if src["ambiguous"] else [])
+            for prog in texts:
+                if _inline_hits(prog):
+                    rules.append("G8")
+                cmds, open_arg = _exec_args(fam, prog)
+                if open_arg:
+                    rules.append("G8")
+                for c in cmds:
+                    if left <= 0:
+                        rules.append("G8")
+                        break
+                    rules.extend(_rules(c, "bash", ctx, depth, left - 1, cur))
         ctx["bases"] = cur
         _track_cwd(segs, i, stack, ctx, ambiguous)
+    if ctx.get("freeze") and parsed.get("redirects"):  # redirections with no segment ("> f", "{ ..; } > f")
+        rules.extend(_g9s({"redirects": parsed["redirects"], "orphanBases": [bases, stack[0][1]]}, ctx))
     if kind == "pwsh":
         for body in _ps_group_texts(text):
             if left <= 0:
@@ -854,8 +2049,13 @@ def evaluate(command, shell, root, home, cfg_gate):
         allow = [a for a in (cfg.get("allowPaths") or []) if isinstance(a, str) and a]
         actions = cfg.get("ruleActions") if isinstance(cfg.get("ruleActions"), dict) else {}
         ctx = {"root": root if isinstance(root, str) else "", "home": home if isinstance(home, str) else "",
-               "allow": allow}
-        rules = _rules(command, _shell_kind(shell), ctx, depth, None, None)
+               "allow": allow, "act": cfg.get("act")}
+        # R5 (design D-2c-04): relative targets resolve against the hook cwd when it lies strictly below root
+        ctx["cwd"] = _cwd_base(cfg.get("cwd"), ctx["root"])
+        ctx["wt"] = _worktree_of(ctx["cwd"], ctx["root"]) if ctx["cwd"] else None  # _cwd_base worktree
+        bases0 = [ctx["cwd"]] if ctx["cwd"] else None
+        ctx["freeze"] = _freeze_ctx(cfg.get("freeze"), ctx["root"])  # R6: None keeps G9s off
+        rules = _rules(command, _shell_kind(shell), ctx, depth, None, bases0)
         if "G0" in rules:
             return {"decision": "deny", "rule": "G0"}
         best = {"decision": None, "rule": None}
@@ -870,3 +2070,32 @@ def evaluate(command, shell, root, home, cfg_gate):
         return best
     except Exception:
         return {"decision": "deny", "rule": "G0"}
+
+
+# ---------------------------------------------------------------- permission-mode escalation (R4, design D-2b-13)
+
+# Rules whose "ask" may be raised to "deny" by gate.escalateAskModes. Escalation only ever strengthens a decision.
+ESCALATE_RULES = ("G8", "G9s", "G1p")
+
+
+def escalate(result, permission_mode, modes):
+    """result with an "ask" on a rule in ESCALATE_RULES raised to "deny" when permission_mode is one of modes.
+
+    Pure and total: anything unexpected (result not a dict, mode not a 1-32 letter ASCII word, modes not a list or
+    tuple of strings) returns result unchanged, so the default modes [] keeps the 0.2.0 decision. Membership is exact
+    string equality per element, never a substring test.
+    """
+    if not modes or not isinstance(result, dict) or result.get("decision") != "ask":
+        return result
+    rule = result.get("rule")
+    if not isinstance(rule, str) or rule not in ESCALATE_RULES:
+        return result
+    if not isinstance(permission_mode, str) or re.fullmatch(r"[A-Za-z]{1,32}", permission_mode) is None:
+        return result
+    if not isinstance(modes, (list, tuple)):
+        return result
+    if not any(isinstance(m, str) and m == permission_mode for m in modes):
+        return result
+    out = dict(result)
+    out["decision"] = "deny"
+    return out

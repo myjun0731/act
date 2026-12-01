@@ -3,10 +3,12 @@
 extract(tool_name, event, tool_input, payload, cfg, caps)   -> {signal: value} for the signals this event updates
 unit_from_agent(tool_input, tool_response, hook_input, units, caps, post, now) -> one units[] entry
 edit_fingerprint(tool_name, tool_input, root)               -> 12 hex or None
+apply_signals(state, sigs, seq, scope=None)                 -> None; records sigs in exitCriteria(+Seq)
 
-Signals (design 2.9, AC-009-1): testsPass, buildOk, lintOk, unresolvedHigh, checkRefs, checkSkills.
+Signals (design 2.9, AC-009-1): testsPass, buildOk, lintOk, unresolvedHigh, checkRefs, checkSkills, uiTestsPass.
   testsPass       Workflow result: phase "test" -> bool(passed); phase "review" with testsPass False -> False;
-                  deliver shape (status + test keys) -> test.passed
+                  deliver shape (status + test keys) -> test.passed;
+                  no phase, bool passed + int total/failedCount (AC-011-1) -> passed and failedCount == 0
   unresolvedHigh  Workflow result: review unresolvedHigh, deliver review.unresolvedHigh (int only)
   buildOk         Workflow result: implementation buildOk, deliver implementation.buildOk (bool only);
                   or a shell command matching signals.buildCommands (PostToolUse -> True, PostToolUseFailure -> False)
@@ -14,6 +16,11 @@ Signals (design 2.9, AC-009-1): testsPass, buildOk, lintOk, unresolvedHigh, chec
   checkRefs       check_refs.py without --self-test: last "[refcheck] ERROR n" in stdout/error -> n == 0;
                   no match -> unchanged on PostToolUse, False on PostToolUseFailure
   checkSkills     check_skills.py, same rule with "[skillcheck] ERROR n"
+  uiTestsPass     a shell command matching signals.uiCommands (same rule as buildOk), counted only when the chain
+                  segment holding the match has none of --list, --help, -h, --version, -u, --update-snapshots,
+                  --pass-with-no-tests (or a short cluster with "u") and the exit code is that run's own (no "||"
+                  before it, no "!", only "&&" after it); optional signal: the key appears only when observed
+                  (phase 2d, D-2d-05, D-2d-06; review-08)
 Workflow results are read only when caps WORKFLOW_RESPONSE_STRUCTURED is true. When false (Q-14: the response is an
 async_launched receipt), no signal comes from a Workflow response and no JSON is guessed from strings.
 Raw tool input and output are never returned. Imports no other rg_* module.
@@ -27,6 +34,13 @@ MAX_COMMAND_PATTERNS = 10
 MAX_PATTERN_CHARS = 200
 _PARENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _SELF_TEST = re.compile(r"(?:^|\s)--self-test(?=$|[\s=\"'])")
+# uiTestsPass segment rule (phase 2d 2.3(c)): listing, help, version and snapshot update runs are not test passes.
+# A quoted flag and a short cluster holding "u" (-xu, -uall) count as the flag; --pass-with-no-tests can pass with no
+# test run.
+_UI_SKIP = re.compile(r"(?:^|[\s\"'])(?:--list|--help|-h|--version|-u|--update-snapshots|--pass-with-no-tests"
+                      r"|-(?!-)[A-Za-z]*u[^\s\"'=]*)(?=$|[\s=\"'])")
+_SEG_SEP = re.compile(r"[;&|\n]")
+_MAX_UI_MATCHES = 8
 _SCRIPTS = (
     ("checkRefs", re.compile(r"(?:^|[\s\"'/\\])check_refs\.py(?=$|[\s\"'])"), re.compile(r"\[refcheck\] ERROR (\d+)")),
     ("checkSkills", re.compile(r"(?:^|[\s\"'/\\])check_skills\.py(?=$|[\s\"'])"),
@@ -65,7 +79,41 @@ def _workflow_signals(d):
             out["unresolvedHigh"] = review["unresolvedHigh"]
         if isinstance(impl.get("buildOk"), bool):
             out["buildOk"] = impl["buildOk"]
+    elif phase is None and isinstance(d.get("passed"), bool) and (
+            _is_int(d.get("total")) or _is_int(d.get("failedCount"))):
+        # bare test summary without phase (AC-011-1: {"passed":true,"total":3,"failedCount":0})
+        fc = d.get("failedCount")
+        out["testsPass"] = d["passed"] and not (_is_int(fc) and fc > 0)
     return out
+
+
+# ---------------------------------------------------------------- signal recording (shared)
+
+def apply_signals(state, sigs, seq, scope=None):
+    """Record sigs ({signal: value}) in state.exitCriteria with seq stamps in state.exitCriteriaSeq (ADR-010), and in
+    an agent scope's signals / signalsSeq when scope is a dict. Same block record.py used inline before 0.3.0;
+    rg_notify uses it for workflow results (design 2.4(b)). Missing or non-dict containers are (re)created."""
+    if not isinstance(state, dict) or not isinstance(sigs, dict) or not sigs:
+        return None
+    crit = state.get("exitCriteria")
+    crit = crit if isinstance(crit, dict) else state.setdefault("exitCriteria", {})
+    if not isinstance(crit, dict):
+        crit = state["exitCriteria"] = {}
+    stamps = state.get("exitCriteriaSeq")
+    stamps = stamps if isinstance(stamps, dict) else state.setdefault("exitCriteriaSeq", {})
+    if not isinstance(stamps, dict):
+        stamps = state["exitCriteriaSeq"] = {}
+    if isinstance(scope, dict):
+        for k in ("signals", "signalsSeq"):
+            if not isinstance(scope.get(k), dict):
+                scope[k] = {}
+    for k, v in sigs.items():
+        crit[k] = v
+        stamps[k] = seq
+        if isinstance(scope, dict):
+            scope["signals"][k] = v
+            scope["signalsSeq"][k] = seq
+    return None
 
 
 def _structured(payload):
@@ -98,6 +146,37 @@ def _patterns(cfg, key):
     return out
 
 
+def _ui_hit(command, patterns):
+    """True when one of the first _MAX_UI_MATCHES matches of a pattern sits in a chain segment without _UI_SKIP.
+
+    The segment runs from the end of the last _SEG_SEP before the match to the start of the first _SEG_SEP after it.
+    When that segment holds an odd number of double or single quotes (a separator inside quotes), it is widened to
+    the end of the command, so a quoted separator can only make the rule stricter (no signal), never looser.
+    The exit code must be the matched run's own: no "||" before the segment, no "!" in front of it, and only "&&"
+    separators after it (|| true, ; x, | tee and & would report another command's status)."""
+    for rx in patterns:
+        n = 0
+        for m in rx.finditer(command):
+            n += 1
+            if n > _MAX_UI_MATCHES:
+                break
+            lo = 0
+            for sep in _SEG_SEP.finditer(command, 0, m.start()):
+                lo = sep.end()
+            nxt = _SEG_SEP.search(command, m.end())
+            hi = nxt.start() if nxt else len(command)
+            seg = command[lo:hi]
+            if seg.count('"') % 2 or seg.count("'") % 2:
+                seg, hi = command[lo:], len(command)
+            if "||" in command[:lo] or re.match(r"\s*!", command[lo:m.start()]):
+                continue
+            if _SEG_SEP.search(command[hi:].replace("&&", "")):
+                continue
+            if not _UI_SKIP.search(seg):
+                return True
+    return False
+
+
 def _shell_signals(event, command, payload, cfg):
     out = {}
     failed = event == FAIL
@@ -118,6 +197,8 @@ def _shell_signals(event, command, payload, cfg):
     for name, key in (("buildOk", "buildCommands"), ("lintOk", "lintCommands")):
         if any(rx.search(command) for rx in _patterns(cfg, key)):
             out[name] = not failed
+    if _ui_hit(command, _patterns(cfg, "uiCommands")):
+        out["uiTestsPass"] = not failed
     return out
 
 

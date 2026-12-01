@@ -77,6 +77,22 @@ python scripts/check_refs.py
 python scripts/check_skills.py
 ```
 
+사전 점검 4.7(모든 단계, `release.py` 가 4.6 다음에 실행):
+
+```
+python scripts/check_neutral.py --changed-since <ref> --require-terms   # 공개 위생: 사설 IP·홈 경로·사내 금칙어
+python scripts/test_hooks.py -k static.                                  # 정적 하네스 케이스
+```
+
+- `<ref>` 는 프리릴리스면 같은 채널의 직전 시드(첫 시드는 이전 베이스의 같은 채널 최신 시드), `ga`·`rsr` 는 접미사 없는
+  가장 높은 `v<x.y.z>` 태그다. 둘 다 없으면 `--changed-since` 대신 저장소 전체(`.`)를 검사한다.
+- `check_neutral` 이 0 이 아니면(발견 1, 금칙어 파일 없음·빈 파일·읽기 실패·저장소 안 경로 2, 실행 실패) `rc`·`ga` 는 차단,
+  `dev-beta`·`public-beta`·`rsr` 는 stderr 경고만 낸다. 금칙어 파일은 저장소 밖에 둔다
+  (`ACT_PRIVATE_TERMS_FILE`, 없으면 `~/.config/act/private-terms.txt`).
+- `test_hooks -k static.` 실패는 모든 단계에서 차단한다.
+- **전체 하네스는 `rc`·`ga` 의 필수 단계**다. 릴리스 전에 직접 돌려 `[hooktest] PASS` 를 확인한다:
+  `python scripts/test_hooks.py`
+
 `check_refs.py` 의 프롬프트 문구 검사(스킬 참조 `… 스킬`/`… skill`, 읽기 전용 에이전트에 대한 파일 쓰기 요구)는
 한국어·영어 표현을 모두 잡는다. 프롬프트를 번역·재작성한 뒤에는 이 검사가 조용히 꺼지지 않았는지 카나리로 확인한다:
 

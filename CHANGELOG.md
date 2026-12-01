@@ -4,6 +4,49 @@
 
 ## [2.1.0] - 2026-11-29
 
+**runguard 시각 기준선 갱신 확인(G10)·UI 시험 신호, 새 opt-in 플러그인 qa (Phase 2d).**
+- 동작 변경(G10): `playwright test -u`·`--update-snapshots[=…]`(직접 실행, `npx`·`bunx`·`pnpx`·`pnpm [exec|dlx]`·`yarn [exec|dlx]`·`npm exec|x` 경유)가 확인(ask)으로 바뀐다. 이전에는 판정이 없었다. 신뢰한 config의 `gate.ruleActions.G10`으로 off·deny를 고를 수 있고, `gate.escalateAskModes`의 승격 대상은 아니다. 비대화형 실행에서 기준선을 갱신하려면 신뢰한 config의 G10 off 또는 `RUNGUARD=off`를 쓴다.
+- 동작 변경(UI 시험 신호): 새 설정 키 `signals.uiCommands`(기본 `[]`, 신뢰 대상)와 신호 `uiTestsPass`. `breaker.requiredSignals`는 1~7개를 받는다. 설정하지 않으면 동작 변화가 없다. 설정하면 실패한 UI 시험도 다른 신호처럼 미충족(unmet) 판정에 들어간다. 목록·도움말·버전·기준선 갱신 실행은 신호로 세지 않는다. 신호는 관측될 때만 상태에 생기며 state `schemaVersion`은 2 그대로다.
+- 동작 변경(qa 플러그인): opt-in 플러그인 `qa` 0.1.0을 더한다(문서만, 훅·스킬 없음, allinone 미포함). 역할 표, 브라우저 계층 문서, 시각 기준선 정책(보관 위치·갱신 승인·flaky)과 외부 QA 플러그인 설치 안내를 담는다.
+- 동작 변경(마스킹 보완): URL 자격 증명에서 첫 `/` 앞에 `@`가 없으면 비밀번호에 `/`가 든 것으로 보고 첫 `@`까지(최대 256자) 가린다(`postgres://user:pa/ss@host`). 줄 중간 대문자 `KEY="공백 포함 값"`·`KEY='…'`는 닫는 따옴표까지 통째로 가린다. `host:port/path@x` 형태가 함께 가려지는 것은 허용한다.
+- 알려진 한계: G10은 실수 방지용 확인이며 보안 경계가 아니다. package.json 스크립트 간접 실행, Playwright 설정의 `updateSnapshots`, `node …/cli.js test -u`, `npx -c` 문자열, `xargs`·`Start-Process` 경유는 판정하지 않는다(README 한계 표와 시험 케이스로 고정).
+- 문서: runguard README에 G10 절과 한계 표, `signals.uiCommands` 설정 행, 버전 고정(0.5.0 → 0.4.0)·검증 환경 절, ATTRIBUTION에 freeze 개념 참고 행, `docs/prd-ecosystem/DECISIONS.md`에 ADR-029~031과 D4·D5 결정, ROADMAP 선별표 갱신.
+- 버전: runguard 0.4.0 → 0.5.0, qa 0.1.0(신규).
+
+**runguard 편집 범위 freeze·편집 claims·보호 경로·worktree 기록 (Phase 2c).**
+- BC-1 동작 변경(G1p): `.claude`, `.claude/worktrees`, act 디렉터리(`.act` 또는 `RUNGUARD_DIR`) 자체를 재귀 삭제하면 확인(ask, 이전에는 판정 없음). worktree 안에서 상위 컨테이너나 다른 worktree를 지울 때도 확인한다. 설정으로 바꿀 수 없다.
+- BC-2 동작 변경(cwd 기준): 훅 입력 cwd가 프로젝트 루트 아래면 게이트가 상대 경로를 그 cwd 기준으로 판정한다. worktree에서 `rm -rf .`·`rm -rf ./build`는 그 worktree 안 삭제로 보아 판정 없음(이전 G1 거부). 하위 디렉터리에서도 cwd 자신·조상 삭제는 그대로 거부(G1)다. root 안 다른 경로를 가리키는 상대 경로는 실제 대상의 판정을 받는다(예: cwd `src`에서 `rm -rf ../lib`는 이전 G1o 확인, 이제 root에서 `rm -rf lib`와 같은 판정). `RUNGUARD_GATE_CWD=off`로 끈다.
+- BC-3 동작 변경(편집 훅): PreToolUse `Edit|Write|MultiEdit|NotebookEdit`에 `edit.py check` 훅 1개를 더 등록한다(실패해도 편집을 막지 않음, ` || true`). 마커가 있는 레포의 기본 상태(freeze 없음, claims observe)에서 편집마다 `.act/claims.json`에 락 1회·원자 쓰기 1회가 생기고 출력은 없다. 다른 owner가 120초 안에 같은 파일을 편집하면 `claim_conflict` 이벤트가 파일당 120초에 최대 1줄 남는다. `RUNGUARD_CLAIMS=off`로 끈다.
+- BC-4 동작 변경(freeze 명령): `/runguard:freeze`·`/runguard:unfreeze`·`/runguard:rollback`을 더한다. freeze 중에는 범위 밖 편집 거부(G9), 범위 밖 셸 쓰기·삭제 확인(G9s), 세션 시작 때 freeze 안내 줄 1개(`T_SESSION_FREEZE`). `RUNGUARD_FREEZE=off`로 끈다.
+- BC-5 동작 변경(이벤트 action): v2 이벤트 action에 `claim_conflict`가 추가된다(`v`는 2 그대로). 외부 소비자는 모르는 action 값을 불투명한 값으로 다뤄야 한다.
+- BC-6 동작 변경(승격): 신뢰한 config에 `gate.escalateAskModes`를 둔 사용자는 그 권한 모드에서 G9s·G1p 확인도 거부가 된다. 기본값(`[]`)은 변화 없다.
+- 스파이크(CLI 2.1.331): 서브에이전트의 편집 PreToolUse에 SubagentStart와 같은 `agent_id`가 있고 메인 세션 편집에는 없음을 관측해 `EDIT_PRE_AGENT_ID`를 True로 바꿨다(claims owner가 서브에이전트별). 두 훅이 같은 편집을 막으면 exit 2 쪽 메시지만 보였으므로 runguard 메시지만 판정 근거로 문서화했다. WorktreeCreate 등록과 Workflow worktree 옵션은 보수적으로 미룬다.
+- 알려진 한계: G9s 표 밖 쓰기 명령(`rsync`·`dd`·`curl -o`·`tar -x`·`git checkout` 등), Windows 8.3 짧은 이름(`CLAUDE~1`), 기본값에서 비대화형 실행의 확인 통과. README 한계 표와 시험 케이스(xfail)로 고정했다.
+- 문서: runguard README에 규칙 표(G1p·G9·G9s·CL), freeze·헤드리스·claims·버전 고정 절과 한계 표, `docs/prd-ecosystem/DECISIONS.md`에 ADR-023~028과 Phase 2 spike verdicts 표, ROADMAP 2c 상태와 2d 후속 행.
+- 버전: runguard 0.3.0 → 0.4.0.
+
+**runguard 호출 체인·캐시·토큰·컴팩트 관측, 상태·이벤트 v2 (Phase 2b).**
+- 동작 변경(상태 v2): 세션 상태 `state.json`을 처음 기록할 때 `schemaVersion 2`로 올린다(필드 추가만, 기존 내용 유지). resume 세션이면 안내 줄 1회(`T_SESSION_MIGRATED`). 그 뒤 같은 세션을 0.1.x·0.2.0 훅이 이어 받으면 경고를 내고 그 세션 기록을 멈춘다(게이트는 영향 없음). 마커 `runguard.json`의 `schemaVersion`은 1 그대로다. 복구는 그 세션의 `state.json`만 지우면 된다(README "버전 혼용").
+- 동작 변경(이벤트 v2): 이벤트 줄이 `"v": 2`이고 `promptId` 키가 생긴다. 한 이벤트 파일에 v1·v2 줄이 섞일 수 있다. v1 스키마(`event.schema.json`)는 그대로이고 `event.v2.schema.json`·`event-line.schema.json`을 더했다. v1만 아는 외부 소비자는 v≠1 줄을 건너뛰어야 한다.
+- 동작 변경(훅 등록): 훅 3개를 더 등록한다. PreToolUse `Agent|Task|Workflow`(`record.py pre`), SubagentStart(`record.py start`), PreCompact(`record.py compact`). 모두 실패해도 도구를 막지 않고(` || true`) 출력이 없다. PreCompact만 현재 run 요약 줄을 출력해 컴팩트 요약에 남긴다(`RUNGUARD_COMPACT=off`로 출력만 끔).
+- 동작 변경(would_block 안내): observe 모드에서 block이었다면 막았을 판정을 run마다 센다(`counters.wouldBlock`). resume 때 0보다 크면 안내 줄 1개(`T_SESSION_WOULDBLOCK`). block 기본화는 제안 상태다(ADR-020).
+- 관측(기록만): 서브에이전트 호출 체인(parentId·depth, 병렬 호출은 ambiguous), 순환(`cycle`)·깊이 경고(`depth_warn`, `chain.warnDepth`), 같은 입력·같은 HEAD·부수 효과 0인 이전 호출의 `cache_hit`(프롬프트는 해시만 저장), 서브에이전트 토큰 근사 합과 `budget_warn`(`tokens.warnAt`), 워크플로 알림의 inline `<result>`에서 신호 값만 읽기(문자열 미저장).
+- 설정: `gate.escalateAskModes`(신뢰한 config에서만, 기본 `[]`이면 변화 없음) — 훅 입력 `permission_mode`가 목록에 있으면 G8 ask를 deny로 올린다. `chain.warnDepth`(기본 3), `tokens.warnAt`(기본 없음). 스위치 `RUNGUARD_CHAIN`·`RUNGUARD_COMPACT`.
+- 스파이크(CLI 2.1.331): PreCompact 출력이 컴팩트 요약에 들어감(요약 출력 켬), 병렬 Agent 3개의 Pre·Start 순서 관측(ambiguous 규칙은 보수적으로 유지), `claude -p`에서 G8 ask는 거부로 처리됨. README에 비대화형 실행 경고를 둔다.
+- 문서: runguard README에 버전 혼용 절·새 훅·설정·안내 줄, `docs/prd-ecosystem/DECISIONS.md`에 ADR-016~022, ROADMAP Phase 2 상태 열.
+- 버전: runguard 0.2.0 → 0.3.0.
+
+**runguard 게이트 위협 모델·인라인 프로그램 백스톱·마스킹 보강 (Phase 2a).**
+- 동작 변경(G8): `gate.ruleActions.G8` 은 deny·ask 만 받는다. `"off"` 는 무시하고(G8 은 기본 ask 유지) `hook-errors.log` 에 `ConfigWarning gate.ruleActions.G8` 경고를 남긴다. 다른 조정 규칙(`G1o`·`G2o`·`G4`~`G7`)의 off 는 그대로다.
+- 동작 변경(인터프리터): `python3.12`·`py`·`pypy3` 같은 이름도 python 으로 보고, node·perl·ruby 는 각자 옵션 표로 프로그램 출처를 판정한다(파이프 입력·`-i` 대화형·해석이 모호한 옵션은 확인(G8)). 이 인터프리터들에 히어독으로 프로그램을 넘기면 G8, `<(curl …)` 프로세스 치환 실행은 G7. 인라인 프로그램(`python -c`·`node -e`·`perl -e`·`ruby -e`) 안의 파괴 파일 API(`rmtree`·`unlink`·`rmSync` 등)·파괴 SQL(`DROP TABLE`·`TRUNCATE`)과, 실행 호출(`os.system`·`subprocess.run`·`execSync`·`system` 등)에 넘긴 문자열을 셸 명령으로 판정해 확인(G8)으로 올린다. 실행 시점에 조립한 이름(변수·문자열 연결·인코딩)은 알려진 한계로 남겼다(xfail 3).
+- 동작 변경(오류 건수): 세션 시작 때의 `hook errors since last session` 건수는 실제 오류 줄만 센다. 설정 경고(`ConfigWarning`)와 안내 기록(`NoSessionId`)은 빼고, G8 off 무시 경고만 1건으로 센다.
+- 동작 변경(마스킹): 기록 요약에서 줄 중간의 대문자 `…_TOKEN=`·`…_KEY=`·`…_PASSWORD=` 류 값, `sshpass -p` 비밀번호, `docker`·`podman`·`helm`·`nerdctl` `login -p` 비밀번호, `Cookie:`·`Set-Cookie:` 헤더 값을 가린다. URL 자격 증명은 첫 `/` 앞 마지막 `@` 까지 가린다(비밀번호에 `@` 가 든 경우). `MONKEY=`·`Path=` 처럼 비밀이 아닌 값이 함께 가려지는 것은 허용한다.
+- 다운그레이드: `.act/config.json` 에서 `gate.ruleActions.G8` 항목을 지우고 나서 0.1.5 로 내린다(0.1.5 는 off 를 받아들여 G8 이 조용히 꺼진다). 상태·이벤트·마커 형식은 그대로라 데이터 변환은 필요 없다.
+- 코퍼스 변화: 정상 명령 코퍼스 1,287행 중 판정이 바뀐 행 0(더 엄격해진 행 0), 정상 인라인 프로그램 17행 모두 판정 없음 유지.
+- 문서: runguard README 에 위협 모델 T1~T4 표와 버전 내리기 절, `docs/prd-ecosystem/DECISIONS.md` 에 ADR-012(위협 모델)·ADR-013(판정 불가 명령)·ADR-014(G8 off 불가)·ADR-015(상태 스키마 v2 계획) 를 더했다.
+- 검증: 회귀·속성·돌연변이·퍼징 케이스를 `scripts/hook_tests/p2_*.jsonl` 에 더했다(위 xfail 3 포함). 릴리스 도구는 4.7 사전 점검(공개 위생·`-k static.`)을 실행한다(`RELEASE.md`).
+- 버전: runguard 0.1.5 → 0.2.0.
+
 **runguard 짧은 옵션 묶음 값 개수 (7차 보안 리뷰 반영).**
 - `bash -oo posix vi` 처럼 한 묶음에 값 옵션 글자가 여러 개면 그 수만큼 뒤 인자를 값으로 소비한다(값을 스크립트 이름으로 오인하던 우회 차단). 값이 인자 끝을 넘으면 fail-closed(G8).
 - 회귀 케이스 9개(우회 4 + 오탐 음성 5). 버전: runguard 0.1.4 → 0.1.5.

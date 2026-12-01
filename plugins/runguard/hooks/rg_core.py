@@ -2,11 +2,13 @@
 breaker mode and fixed template rendering.
 
 Contract (design 2.16):
-- No file writes. Content reads: <act>/runguard.json, <act>/config.json and the user-level trust list
-  <home>/.config/act/runguard-trusted.txt only. Metadata: os.path.realpath, os.lstat, os.path.isfile, os.path.isdir.
+- No file writes. Content reads: <act>/runguard.json, <act>/config.json, <act>/freeze.json and <act>/claims.json
+  (read_act_file, 64 KB) and the user-level trust list <home>/.config/act/runguard-trusted.txt only. Metadata:
+  os.path.realpath, os.lstat, os.path.isfile, os.path.isdir.
 - Trust boundary: <act>/config.json lives in the project and may come from an untrusted clone. When load_config is
   given env, settings that weaken the gate or fake breaker signals (gate.ruleActions "off", gate.allowPaths,
-  signals.*) are honoured only for a config the user trusts (see config_trusted); otherwise they are dropped and
+  gate.escalateAskModes, signals.*) or relax freeze/claims (freeze.action "ask", claims.mode values in
+  _CLAIMS_RELAXED) are honoured only for a config the user trusts (see config_trusted); otherwise they are dropped and
   reported as "untrusted.<key>" warning keys.
 - Environment and working directory are arguments (env Mapping, cwd str); this module never reads process state.
 - No function raises: OSError, ValueError and JSON errors are handled inside and mapped to safe results.
@@ -17,7 +19,7 @@ import json, os, re, stat, hashlib, ntpath, posixpath
 ACT_DEFAULT = ".act"
 MARKER = "runguard.json"
 CONFIG = "config.json"
-SCHEMA_VERSION = 1
+MARKER_VERSION = 1  # runguard.json marker format (state.json has its own version in rg_runs)
 MAX_READ = 1048576
 SHA_NONE = "00000000"
 TRUST_FILE = (".config", "act", "runguard-trusted.txt")
@@ -31,8 +33,8 @@ W_DIR_ESCAPE = "W_DIR_ESCAPE"
 _DIR_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}(/[A-Za-z0-9._-]{1,32}){0,2}$")
 _KEY_RE = re.compile(r"^[A-Za-z0-9_]{1,40}$")
 MODES = ("off", "observe", "block")
-SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills")
-RULE_ACTION_KEYS = ("G1o", "G2o", "G4", "G5", "G6", "G7", "G8")
+SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills", "uiTestsPass")
+RULE_ACTION_KEYS = ("G1o", "G2o", "G4", "G5", "G6", "G7", "G8", "G10")
 RULE_ACTION_VALUES = ("deny", "ask", "off")
 RUN_STATUS = ("running", "blocked", "partial", "completed", "escalated")
 PHASES = ("unknown", "implementation", "test", "review", "deliver")
@@ -61,9 +63,31 @@ DEFAULTS = {
         "maxUnits": 200,
     },
     "store": {"lockTimeoutMs": 3000},
-    "signals": {"buildCommands": [], "lintCommands": []},
-    "gate": {"maxUnwrapDepth": 2, "allowPaths": [], "ruleActions": {}},
+    "signals": {"buildCommands": [], "lintCommands": [], "uiCommands": []},
+    "gate": {"maxUnwrapDepth": 2, "allowPaths": [], "ruleActions": {}, "escalateAskModes": []},
+    "chain": {"warnDepth": 3},
+    "tokens": {"warnAt": None},
+    "freeze": {"action": "deny"},
+    "claims": {"mode": "observe"},
 }
+
+# Files under the act directory read by read_act_file, and the freeze.json structure limits (design D-2c-12, D-2c-18).
+ACT_FILES = ("freeze.json", "claims.json")
+ACT_FILE_LIMIT = 65536
+FREEZE_VERSION = 1
+FREEZE_MAX_PATHS = 8
+FREEZE_MAX_CHARS = 256
+# Values a project config may set only when trusted: "ask" relaxes the freeze deny; claims values listed here turn
+# conflict observation off. A stricter claims.mode ("ask") is accepted without trust.
+_FREEZE_RELAXED = ("ask",)
+_CLAIMS_RELAXED = ("off",)
+
+# Integer keys whose out of range values fall back to the default (not clamped) and are reported (design 2.4(d)).
+_INT_DEFAULT_RANGES = {
+    ("chain", "warnDepth"): (1, 10),
+}
+_MODE_NAME_RE = re.compile(r"^[A-Za-z]{1,32}$")
+MAX_ESCALATE_MODES = 8
 
 # Integer keys: (minimum, maximum). Out of range values are clamped and reported.
 _INT_RANGES = {
@@ -83,6 +107,8 @@ _INT_RANGES = {
 _ENUMS = {
     ("breaker", "mode"): MODES,
     ("record", "summaryMode"): ("masked", "verb"),
+    ("freeze", "action"): ("deny", "ask"),
+    ("claims", "mode"): ("observe", "ask"),
 }
 
 TEMPLATES = {
@@ -96,6 +122,10 @@ TEMPLATES = {
     "T_SESSION_GATE_MISSING": "[runguard] gate script missing; shell safety gate is not active.",
     "T_SESSION_UNTRUSTED": ("[runguard] project config not trusted; {n} gate/signals settings ignored. "
                             "See the runguard README (project config trust)."),
+    "T_SESSION_MIGRATED": ("[runguard] session state upgraded to schemaVersion 2; "
+                           "runguard 0.1.x hooks will stop recording this session."),
+    "T_SESSION_WOULDBLOCK": ("[runguard] breaker observe mode: would_block={n} in this run; "
+                             "block mode stays opt-in (see README)."),
     "T_BREAKER_BLOCK": ("[runguard] run {id12} unmet: {ids}. retry {n}/{max}. "
                         "Re-run the failing checks and fix them; stop if nothing changes."),
     "G0": "gate internal error; set RUNGUARD_GATE=off and restart to bypass",
@@ -109,6 +139,13 @@ TEMPLATES = {
     "G6": "destructive SQL",
     "G7": "piping downloaded content to a shell",
     "G8": "command cannot be analyzed statically",
+    "G10": "updating visual snapshot baselines (playwright test -u/--update-snapshots)",
+    "G1p": "recursive delete of a protected runguard or worktree directory",
+    "G9": "edit blocked by freeze (outside the frozen paths or inside the runguard directory)",
+    "G9s": "shell write or delete while freeze is active (outside the frozen paths or inside the runguard directory)",
+    "CL": "file was edited by another agent or session within the last 120 seconds",
+    "T_SESSION_FREEZE": ("[runguard] freeze active: {n} path(s); edits outside are denied; shell writes ask "
+                         "(non-interactive runs: set gate.escalateAskModes)."),
 }
 
 _SLOT_RE = re.compile(r"\{([A-Za-z0-9_]+)\}")
@@ -160,20 +197,33 @@ def _is_under(child, parent):
 
 # ---------------------------------------------------------------- switches, root, home
 
-def switches(env):
-    """{"all": bool, "gate": bool, "breaker": "off"|"observe"|"block"|None}.
+def _switch_on(env, name):
+    """False only when env[name] is "off" (any case, surrounding blanks ignored)."""
+    return (_env_get(env, name) or "").strip().lower() != "off"
 
-    RUNGUARD=off disables everything (gate False, breaker "off"). RUNGUARD_GATE=off disables only the gate.
+
+def switches(env):
+    """{"all": bool, "gate": bool, "breaker": "off"|"observe"|"block"|None, "chain": bool, "compact": bool,
+    "freeze": bool, "claims": bool, "gatecwd": bool}.
+
+    RUNGUARD=off disables everything (every bool False, breaker "off"). RUNGUARD_GATE=off disables only the gate,
+    RUNGUARD_CHAIN=off only the agent chain/cache features, RUNGUARD_COMPACT=off only the PreCompact stdout,
+    RUNGUARD_FREEZE=off only freeze (edit hook and gate G9s), RUNGUARD_CLAIMS=off only edit claims and
+    RUNGUARD_GATE_CWD=off only the gate's use of the hook cwd (only the value "off" has a meaning).
     RUNGUARD_BREAKER is "off"|"observe"|"block"; any other or missing value is None (config decides).
     """
     try:
         if (_env_get(env, "RUNGUARD") or "").strip().lower() == "off":
-            return {"all": False, "gate": False, "breaker": "off"}
-        gate = (_env_get(env, "RUNGUARD_GATE") or "").strip().lower() != "off"
+            return {"all": False, "gate": False, "breaker": "off", "chain": False, "compact": False,
+                    "freeze": False, "claims": False, "gatecwd": False}
         b = (_env_get(env, "RUNGUARD_BREAKER") or "").strip().lower()
-        return {"all": True, "gate": gate, "breaker": b if b in MODES else None}
+        return {"all": True, "gate": _switch_on(env, "RUNGUARD_GATE"), "breaker": b if b in MODES else None,
+                "chain": _switch_on(env, "RUNGUARD_CHAIN"), "compact": _switch_on(env, "RUNGUARD_COMPACT"),
+                "freeze": _switch_on(env, "RUNGUARD_FREEZE"), "claims": _switch_on(env, "RUNGUARD_CLAIMS"),
+                "gatecwd": _switch_on(env, "RUNGUARD_GATE_CWD")}
     except Exception:
-        return {"all": True, "gate": True, "breaker": None}
+        return {"all": True, "gate": True, "breaker": None, "chain": True, "compact": True,
+                "freeze": True, "claims": True, "gatecwd": True}
 
 
 def project_root(hook_input, env, cwd):
@@ -261,6 +311,60 @@ def _read_regular(path, limit=MAX_READ):
         return ("bad", b"")
 
 
+def read_act_file(act, name, limit=ACT_FILE_LIMIT):
+    """Bytes of <act>/<name> for name in ACT_FILES, or None. None when the act directory is missing, a link or not a
+    directory, when the file is missing, a link, not a regular file or larger than limit (1 to ACT_FILE_LIMIT bytes),
+    or on any error. Never raises."""
+    try:
+        if not isinstance(act, str) or not act or "\x00" in act or not isinstance(name, str) or name not in ACT_FILES:
+            return None
+        if not _is_int(limit) or limit < 1 or limit > ACT_FILE_LIMIT:
+            return None
+        st = os.lstat(act)
+        if _is_link(st) or not stat.S_ISDIR(st.st_mode):
+            return None
+        path = os.path.join(act, name)
+        st = os.lstat(path)
+        if _is_link(st) or not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+            return None
+        with open(path, "rb") as f:
+            data = f.read(limit + 1)
+        return data if len(data) <= limit else None
+    except Exception:
+        return None
+
+
+def read_freeze(act):
+    """{"raw": [path strings], "act": act} for a structurally valid <act>/freeze.json, otherwise None. Never raises.
+
+    Structure only (design D-2c-18): a JSON object with "v" == 1 (an integer, not a bool) and "paths", a list of
+    1 to FREEZE_MAX_PATHS strings of 1 to FREEZE_MAX_CHARS characters without NUL. Path meaning (separators, absolute
+    paths, "..") is checked by the callers (rg_scope.freeze_paths and its gate copy). The edit hook and the gate both
+    use this loader.
+    """
+    try:
+        if not isinstance(act, str) or not act:
+            return None
+        raw = read_act_file(act, "freeze.json")
+        if raw is None:
+            return None
+        doc = json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(doc, dict):
+            return None
+        v = doc.get("v")
+        if not _is_int(v) or v != FREEZE_VERSION:
+            return None
+        paths = doc.get("paths")
+        if not isinstance(paths, list) or not 1 <= len(paths) <= FREEZE_MAX_PATHS:
+            return None
+        for p in paths:
+            if not isinstance(p, str) or not 1 <= len(p) <= FREEZE_MAX_CHARS or "\x00" in p:
+                return None
+        return {"raw": list(paths), "act": act}
+    except Exception:
+        return None
+
+
 def act_state(act_path):
     """"absent" | "foreign" | "unknown_version" | "owned", judged from the marker (design 2.4.1)."""
     try:
@@ -284,7 +388,7 @@ def act_state(act_path):
         if not isinstance(marker, dict) or marker.get("owner") != "runguard":
             return "foreign"
         ver = marker.get("schemaVersion")
-        if not _is_int(ver) or ver < 0 or ver > SCHEMA_VERSION:
+        if not _is_int(ver) or ver < 0 or ver > MARKER_VERSION:
             return "unknown_version"
         return "owned"
     except Exception:
@@ -351,7 +455,19 @@ def _apply_section(cfg, section, user, warns):
             continue
         rng = _INT_RANGES.get((section, key))
         enum = _ENUMS.get((section, key))
-        if rng is not None:
+        drng = _INT_DEFAULT_RANGES.get((section, key))
+        if drng is not None:
+            if _is_int(val) and drng[0] <= val <= drng[1]:
+                cfg[section][key] = val
+            else:
+                warns.append(_warn_key(section, key))  # keeps the default
+        elif (section, key) == ("tokens", "warnAt"):
+            if val is None or (_is_int(val) and val >= 1):
+                cfg[section][key] = val
+            else:
+                cfg[section][key] = None
+                warns.append(_warn_key(section, key))
+        elif rng is not None:
             if not _is_int(val):
                 warns.append(_warn_key(section, key))
                 continue
@@ -401,11 +517,28 @@ def _apply_section(cfg, section, user, warns):
                 continue
             acts = {}
             for rk, rv in val.items():
-                if rk in RULE_ACTION_KEYS and isinstance(rv, str) and rv in RULE_ACTION_VALUES:
+                if rk == "G8" and rv == "off":
+                    warns.append(_warn_key(section, key, rk))  # G8 can be deny or ask, never off
+                elif rk in RULE_ACTION_KEYS and isinstance(rv, str) and rv in RULE_ACTION_VALUES:
                     acts[rk] = rv
                 else:
                     warns.append(_warn_key(section, key, rk))
             cfg[section][key] = acts
+        elif (section, key) == ("gate", "escalateAskModes"):
+            if not isinstance(val, list):
+                warns.append(_warn_key(section, key))
+                continue
+            modes = []
+            for i, m in enumerate(val):
+                if len(modes) >= MAX_ESCALATE_MODES:
+                    warns.append(_warn_key(section, key))
+                    break
+                if not isinstance(m, str) or not _MODE_NAME_RE.match(m):
+                    warns.append(_warn_key(section, key, str(i)))
+                    continue
+                if m not in modes:
+                    modes.append(m)
+            cfg[section][key] = modes
         else:
             warns.append(_warn_key(section, key))
 
@@ -457,11 +590,22 @@ def _restrict_untrusted(cfg, warns):
     if gate.get("allowPaths"):
         gate["allowPaths"] = []
         warns.append("untrusted.gate.allowPaths")
+    if gate.get("escalateAskModes"):
+        gate["escalateAskModes"] = []
+        warns.append("untrusted.gate.escalateAskModes")
     sig = cfg.get("signals") or {}
-    for key in ("buildCommands", "lintCommands"):
+    for key in ("buildCommands", "lintCommands", "uiCommands"):
         if sig.get(key):
             sig[key] = []
             warns.append("untrusted." + _warn_key("signals", key))
+    freeze = cfg.get("freeze") or {}
+    if freeze.get("action") in _FREEZE_RELAXED:
+        freeze["action"] = DEFAULTS["freeze"]["action"]
+        warns.append("untrusted.freeze.action")
+    claims = cfg.get("claims") or {}
+    if claims.get("mode") in _CLAIMS_RELAXED:
+        claims["mode"] = DEFAULTS["claims"]["mode"]
+        warns.append("untrusted.claims.mode")
 
 
 def load_config(act_path, env=None, home=None):
@@ -471,8 +615,8 @@ def load_config(act_path, env=None, home=None):
     warnings; an unreadable, non-regular or broken config gives DEFAULTS and the warning "config".
 
     env/home (hook entry points pass them): enable the trust boundary. Unless config_trusted(raw, env, home), the
-    project config cannot turn gate rules off, add allowPaths or wire signals.* commands; those values are dropped
-    and reported as "untrusted.<key>" warnings. Without env (pure parsing, tests) every valid value is applied.
+    project config cannot turn gate rules off, add allowPaths, set escalateAskModes, wire signals.* commands, relax
+    freeze.action to "ask" or turn claims.mode off; those values are dropped and reported as "untrusted.<key>" warnings. Without env (pure parsing, tests) every valid value is applied.
     """
     cfg = _deep_copy(DEFAULTS)
     warns = []

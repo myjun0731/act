@@ -101,7 +101,12 @@
     {
       "name": "runguard",
       "source": "./plugins/runguard",
-      "description": "실행 기록·위험 셸 명령 게이트·반복 실패 서킷브레이커 훅 (opt-in, 마커가 있는 레포에서만 기록)"
+      "description": "실행 기록·위험 셸 명령 게이트·반복 실패 서킷브레이커·서브에이전트 호출 체인 관측·편집 범위 freeze·동시 편집 claims 훅 (opt-in, 마커가 있는 레포에서만 기록)"
+    },
+    {
+      "name": "qa",
+      "source": "./plugins/qa",
+      "description": "QA 자동화·시각 회귀 안내 문서: 브라우저 시험 역할 표, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 안내 (opt-in)"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

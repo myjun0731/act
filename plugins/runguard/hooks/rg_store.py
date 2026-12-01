@@ -4,15 +4,18 @@ Contract: design 2.16 (rg_store), files 2.4.2, run lifecycle and retention 2.4.3
 - Imports: rg_runs, rg_log only (never the gate). msvcrt/fcntl only inside the os.name branch.
 - Lock: byte 0 of the persistent file sessions/<sk>/.lock, non-blocking attempts with 5 ms -> x2 -> 50 ms backoff
   up to store.lockTimeoutMs. os.lseek(fd, 0, 0) before every lock and unlock (msvcrt locks from the file position).
-- Inside the session lock: read state -> migrate -> ensure_run -> seq = lastSeq + 1 -> mutate -> state.json.tmp +
-  os.replace -> one os.write append of the event line. A failed replace keeps the previous state and spills the
+- Inside the session lock: read state -> migrate -> ensure_run -> seq = lastSeq + 1 -> mutate -> meta.writer ->
+  state.json.tmp + os.replace -> one os.write append of the event line (plus the derived lines that mutate queued in
+  `extra`, act-prd-phase2b D-2b-12). A failed replace keeps the previous state and spills the
   event with seq null; a failed append spills it with the assigned seq; a lock timeout spills to sessions/<sk>/_spill/.
 - Never creates the act directory or its marker. Paths that are symbolic links are never written (SymlinkRefused).
 - Unexpected errors outside these branches propagate to the caller (the entry point is fail-open).
+- update_doc (act-prd-phase2c D-2c-11): documents beside the sessions (DOC_NAMES) under their own <name>.lock,
+  read -> pure mutate -> the same atomic replace; it never raises and reports a notice code instead.
 """
 import json, os, re, stat, time, datetime, errno
 
-import rg_runs, rg_log
+import rg_runs, rg_log, rg_events
 
 LOCK_NAME = ".lock"
 STATE_NAME = "state.json"
@@ -21,6 +24,7 @@ ROTATED_NAME = "events.1.jsonl"
 SPILL_DIR = "_spill"
 SPILL_MAX_BYTES = 1048576
 LINE_MAX_BYTES = 4096
+EXTRA_MAX_LINES = 4      # derived event lines per commit (D-2b-12); the rest is dropped with one EmitOverflow line
 REPLACE_RETRIES = 3
 REPLACE_RETRY_SEC = 0.05
 BACKOFF_START_SEC = 0.005
@@ -70,7 +74,8 @@ class LockTimeout(Exception):
 
 
 CommitResult = dict  # {"runId": str|None, "seq": int|None, "spilled": bool,
-#                       "reason": None|"LockTimeout"|"ReplaceFailed"|"AppendFailed"|"UnknownVersion"}
+#                       "reason": None|"LockTimeout"|"ReplaceFailed"|"AppendFailed"|"UnknownVersion",
+#                       "migratedFrom": int|None}  previous schemaVersion when this commit migrated the state
 
 
 # ---------------------------------------------------------------- small helpers
@@ -389,8 +394,9 @@ def _spill_in_run(sdir, run_id, event, seq):
     return _spill(run_dir, event, seq, False)
 
 
-def _append(sdir, run_id, event, max_bytes):
-    """Rotate if needed, then one os.write of the whole line. Returns None on success or the failure kind."""
+def _append(sdir, run_id, events_in, max_bytes):
+    """Rotate if needed, then one os.write of all lines (the event and its derived lines). Returns None on success
+    or the failure kind."""
     try:
         run_dir = _run_dir(sdir, run_id)
         events = os.path.join(run_dir, EVENTS_NAME)
@@ -400,7 +406,7 @@ def _append(sdir, run_id, event, max_bytes):
             _rotate(run_dir, max_bytes)
         except OSError:
             pass  # rotation is best effort; the append still goes to events.jsonl
-        data = _event_line(event)
+        data = b"".join(_event_line(e) for e in events_in)
         fd = os.open(events, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _O_BINARY | _O_NOFOLLOW, 0o644)
         try:
             n = os.write(fd, data)
@@ -488,12 +494,19 @@ def _retain_sessions(act_path, own_sk, keep, timeout_ms, now):
 
 # ---------------------------------------------------------------- commit
 
-def commit(act_path, cfg, ctx, event, mutate, now):
+def commit(act_path, cfg, ctx, event, mutate, now, extra=None):
     """Record one event for ctx["session_id"] (design 2.16). Returns a CommitResult.
 
-    Session lock -> read state, migrate (schemaVersion > 1: nothing written, reason UnknownVersion) -> ensure_run
-    (new run: run retention; new session state: session retention attempt) -> seq = lastSeq + 1 ->
-    state = mutate(state, seq) -> event["seq"] = seq -> state replace -> events append (rotation) -> unlock.
+    Session lock -> read state, migrate (schemaVersion > rg_runs.SCHEMA_VERSION: nothing written, reason
+    UnknownVersion) -> ensure_run (new run: run retention; new session state: session retention attempt) ->
+    seq = lastSeq + 1 -> state = mutate(state, seq) -> event["seq"] = seq -> meta.writer -> state replace ->
+    events append (rotation) -> unlock.
+
+    extra (D-2b-12): None, or a list the caller passes empty and mutate fills with (action, summary) pairs. Each pair
+    becomes a copy of the event with only action and summary replaced, numbered seq + 1, seq + 2, ... after the
+    event, in the same lock and the same append; meta.lastSeq is the last number used. At most EXTRA_MAX_LINES pairs
+    are written; the rest are dropped with one EmitOverflow log line. Pairs that are not two strings (action may be
+    None) are ignored. extra=None writes the same event bytes as before.
     """
     ctx = ctx if isinstance(ctx, dict) else {}
     if not _real_dir(act_path):
@@ -501,7 +514,7 @@ def commit(act_path, cfg, ctx, event, mutate, now):
     hook = _hook(ctx)
     sdir = session_dir(act_path, ctx.get("session_id"))
     ev = dict(event) if isinstance(event, dict) else {}
-    ev.setdefault("v", 1)
+    ev.setdefault("v", rg_events.VERSION)
     ev.setdefault("ts", now)
     timeout_ms = _cfg_int(cfg, "store", "lockTimeoutMs")
 
@@ -514,17 +527,36 @@ def commit(act_path, cfg, ctx, event, mutate, now):
         # Timeout, or a lock error that is not contention: same spill path (ADR-002 (3)).
         _spill(os.path.join(sdir, SPILL_DIR), ev, None, True)
         rg_log.error(act_path, hook, "LockTimeout" if isinstance(e, LockTimeout) else type(e).__name__, now)
-        return {"runId": None, "seq": None, "spilled": True, "reason": "LockTimeout"}
+        return {"runId": None, "seq": None, "spilled": True, "reason": "LockTimeout", "migratedFrom": None}
     try:
-        return _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms)
+        return _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, extra)
     finally:
         held.__exit__(None, None, None)
 
 
-def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms):
+def _derived(ev, extra, act_path, hook, now):
+    """Event copies for the (action, summary) pairs in extra, at most EXTRA_MAX_LINES (overflow: one log line)."""
+    if not isinstance(extra, list):
+        return []
+    pairs = [p for p in extra if isinstance(p, (list, tuple)) and len(p) == 2
+             and (p[0] is None or isinstance(p[0], str)) and isinstance(p[1], str)]
+    if len(pairs) > EXTRA_MAX_LINES:
+        rg_log.error(act_path, hook, "EmitOverflow", now)
+        pairs = pairs[:EXTRA_MAX_LINES]
+    out = []
+    for action, summary in pairs:
+        d = dict(ev)
+        d["action"] = action
+        d["summary"] = summary
+        out.append(d)
+    return out
+
+
+def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, extra=None):
     state_path = os.path.join(sdir, STATE_NAME)
     existed = _lstat(state_path) is not None
     state = None
+    migrated_from = None
     if existed and not _refuse_link(state_path):
         try:
             state = _read_json(state_path)
@@ -532,13 +564,18 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms):
             state = None
             rg_log.error(act_path, hook, "CorruptState", now)
     if state is not None:
+        before = state.get("schemaVersion", 0) if isinstance(state, dict) else None
         try:
             state = rg_runs.migrate(state)
         except ValueError as e:
             if str(e) == "unsupported":
-                return {"runId": None, "seq": None, "spilled": False, "reason": "UnknownVersion"}
+                return {"runId": None, "seq": None, "spilled": False, "reason": "UnknownVersion",
+                        "migratedFrom": None}
             state = None
             rg_log.error(act_path, hook, "CorruptState", now)
+        else:
+            if before != rg_runs.SCHEMA_VERSION:
+                migrated_from = before
 
     old_id = state["run"].get("id") if isinstance(state, dict) and isinstance(state.get("run"), dict) else None
     new_state, closed = rg_runs.ensure_run(state, ctx, now, _cfg_int(cfg, "record", "maxUnits"))
@@ -549,22 +586,29 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms):
     if mutate is not None:
         out = mutate(new_state, seq)
         new_state = out if isinstance(out, dict) else new_state
-    meta = new_state.setdefault("meta", {})
-    meta["lastSeq"] = seq
-    meta["eventsFile"] = "runs/%s/%s" % (run_id, EVENTS_NAME)
     ev["seq"] = seq
+    lines = [ev] + _derived(ev, extra, act_path, hook, now)
+    for i, d in enumerate(lines[1:], 1):
+        d["seq"] = seq + i
+    meta = new_state.setdefault("meta", {})
+    meta["lastSeq"] = seq + len(lines) - 1
+    meta["eventsFile"] = "runs/%s/%s" % (run_id, EVENTS_NAME)
+    meta["writer"] = rg_runs.WRITER
 
     if not _write_state(state_path, new_state):
         rg_log.error(act_path, hook, "SymlinkRefused" if _refuse_link(state_path) else "ReplaceFailed", now)
-        _spill_in_run(sdir, run_id, ev, None)
-        return {"runId": run_id, "seq": None, "spilled": True, "reason": "ReplaceFailed"}
+        for d in lines:
+            _spill_in_run(sdir, run_id, d, None)
+        return {"runId": run_id, "seq": None, "spilled": True, "reason": "ReplaceFailed", "migratedFrom": None}
 
-    result = {"runId": run_id, "seq": seq, "spilled": False, "reason": None}
-    failure = _append(sdir, run_id, ev, _cfg_int(cfg, "record", "eventsMaxBytes"))
+    result = {"runId": run_id, "seq": seq, "spilled": False, "reason": None, "migratedFrom": migrated_from}
+    failure = _append(sdir, run_id, lines, _cfg_int(cfg, "record", "eventsMaxBytes"))
     if failure is not None:
         rg_log.error(act_path, hook, failure, now)
-        _spill_in_run(sdir, run_id, ev, seq)
-        result = {"runId": run_id, "seq": seq, "spilled": True, "reason": "AppendFailed"}
+        for d in lines:
+            _spill_in_run(sdir, run_id, d, d["seq"])
+        result = {"runId": run_id, "seq": seq, "spilled": True, "reason": "AppendFailed",
+                  "migratedFrom": migrated_from}
 
     if new_run:
         try:
@@ -578,3 +622,81 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms):
         except OSError:
             pass
     return result
+
+
+# ---------------------------------------------------------------- documents beside the state (act-prd-phase2c D-2c-11)
+
+DOC_NAMES = ("claims.json",)
+DOC_LOCK_SUFFIX = ".lock"
+
+
+def _doc_out(ok, result=None, reset=False, notice=None):
+    return {"ok": ok, "result": result, "reset": reset, "notice": notice}
+
+
+def _read_doc(path, max_bytes):
+    """(doc, reset): a missing file is ({}, False); unreadable, oversized, broken or non-object JSON is ({}, True)."""
+    if _lstat(path) is None:
+        return {}, False
+    try:
+        with open(path, "rb") as f:
+            data = f.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            return {}, True
+        doc = json.loads(data.decode("utf-8"))
+    except (OSError, ValueError):
+        return {}, True
+    return (doc, False) if isinstance(doc, dict) else ({}, True)
+
+
+def update_doc(act, name, mutate, now, timeout_ms=200, max_bytes=65536):
+    """Locked read -> pure mutate -> atomic replace of <act>/<name> (design 2.3(i), D-2c-11). Never raises.
+
+    name must be in DOC_NAMES. The lock is <act>/<name>.lock (OS byte lock, lock()). The act directory is never
+    created. A symbolic link (or non-regular file) at the document or its tmp is never read or written. A missing
+    document reads as {}; a broken, oversized or non-object one reads as {} with reset True. mutate(doc) returns
+    (doc2, result); doc2 must be a JSON object whose serialization is at most max_bytes, else nothing is written.
+    The write is _write_state (tmp + os.replace with PermissionError retries).
+    Returns {"ok", "result", "reset", "notice"}; notice is "ClaimsLockTimeout" (lock not acquired within timeout_ms),
+    "ClaimsWriteFail" (refused link, mutate failure, oversized or failed write), "ClaimsReset" (the document was
+    reset and then written) or None. `now` is part of the contract for callers; the document content is mutate's.
+    """
+    try:
+        if name not in DOC_NAMES or not callable(mutate) or not _is_int(max_bytes) or max_bytes < 2:
+            return _doc_out(False)
+        if not _real_dir(act):
+            return _doc_out(False)
+        path = os.path.join(act, name)
+        try:
+            held = lock(path + DOC_LOCK_SUFFIX, timeout_ms)
+            held.__enter__()
+        except LockTimeout:
+            return _doc_out(False, notice="ClaimsLockTimeout")
+        except OSError:
+            return _doc_out(False, notice="ClaimsWriteFail")
+        try:
+            return _update_doc_locked(path, mutate, max_bytes)
+        finally:
+            held.__exit__(None, None, None)
+    except Exception:
+        return _doc_out(False, notice="ClaimsWriteFail")
+
+
+def _update_doc_locked(path, mutate, max_bytes):
+    if _refuse_link(path) or _refuse_link(path + ".tmp"):
+        return _doc_out(False, notice="ClaimsWriteFail")
+    doc, reset = _read_doc(path, max_bytes)
+    try:
+        out = mutate(doc)
+        doc2, result = out
+    except Exception:
+        return _doc_out(False, reset=reset, notice="ClaimsWriteFail")
+    if not isinstance(doc2, dict):
+        return _doc_out(False, result, reset, "ClaimsWriteFail")
+    try:
+        size = len((json.dumps(doc2, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8", "replace"))
+    except (TypeError, ValueError):
+        return _doc_out(False, result, reset, "ClaimsWriteFail")
+    if size > max_bytes or not _write_state(path, doc2):
+        return _doc_out(False, result, reset, "ClaimsWriteFail")
+    return _doc_out(True, result, reset, "ClaimsReset" if reset else None)

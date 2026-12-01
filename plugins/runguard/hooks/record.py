@@ -1,10 +1,17 @@
-"""runguard recorder entry point: `record.py post | fail | session` (design 2.7, 2.16). Fail-open, observation only.
+"""runguard recorder entry point: `record.py post | fail | session | pre | start | compact` (design 2.7, 2.16; 2b design
+2.4(c)). Fail-open, observation only.
 
 post / fail  (PostToolUse / PostToolUseFailure): one rg_store.commit per event. stdout is always empty and no
              decision field is ever written (AC-007-3). The event line keeps a masked summary of at most
              record.summaryMaxChars characters; raw tool_input, tool_response and error text are never stored.
 session      (SessionStart): run lifecycle through rg_store.commit when the act directory is owned, then only the
              fixed T_SESSION_* templates as hookSpecificOutput.additionalContext (no output when none applies).
+pre / start  (PreToolUse Agent|Task|Workflow / SubagentStart): one event line + the rg_feat features of that point
+             inside the same commit. stdout is always empty.
+compact      (PreCompact): one event line + the compact feature. stdout carries the feature's plain text lines only
+             when the session state existed and was readable before the commit (otherwise empty).
+Every event line is built by rg_events.build (v 2, promptId from the hook input's prompt_id when valid). Feature
+failures are isolated by rg_feat.run: one "<ts> record <ExceptionName>" line each, the base record is kept.
 
 RUNGUARD=off is read before any runguard module is imported and makes every mode a no-op. Nothing is written unless
 the act directory (<root>/<RUNGUARD_DIR or .act>) carries the runguard marker; the hook never creates it. A missing
@@ -21,8 +28,13 @@ import sys
 import time
 
 HOOK = "record"
-MODES = ("post", "fail", "session")
-EVENT_BY_MODE = {"post": "PostToolUse", "fail": "PostToolUseFailure", "session": "SessionStart"}
+MODES = ("post", "fail", "session", "pre", "start", "compact")
+EVENT_BY_MODE = {"post": "PostToolUse", "fail": "PostToolUseFailure", "session": "SessionStart",
+                 "pre": "PreToolUse", "start": "SubagentStart", "compact": "PreCompact"}
+FEATURE_MODES = ("pre", "start", "compact")
+COMPACT_TRIGGERS = ("manual", "auto")
+COMPACT_MAX_LINES = 60          # PreCompact stdout bound (REQ-014), also enforced by rg_compact.render
+COMPACT_MAX_CHARS = 10000
 AGENT_TOOLS = ("Agent", "Task")
 SHELL_TOOLS = ("Bash", "PowerShell")
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
@@ -35,6 +47,8 @@ MAX_SIGNATURES = 50             # signatures kept per scope
 _SLUG_RE = re.compile(r"\.sdlc[\\/]([a-z0-9][a-z0-9-]{0,63})[\\/]")
 _AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")  # same character set as breaker.py and rg_breaker.py
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.:/@-]{1,128}$")
+_HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
+_REF_RE = re.compile(r"^refs/[A-Za-z0-9._/-]{1,200}$")
 _PHASE_ALIASES = {"implement": "implementation"}
 
 _ctx = {"act": None}            # act directory once known, for the top-level error log line
@@ -160,6 +174,45 @@ def _marker_version(act):
         return None
 
 
+def _read_small(path, limit=4096):
+    """Text of a regular, non-link file (at most limit bytes, stripped); None otherwise."""
+    st = os.lstat(path)
+    if not os.path.isfile(path) or os.path.islink(path) or st.st_size > limit:
+        return None
+    with open(path, "rb") as f:
+        return f.read(limit).decode("ascii").strip()
+
+
+def _git_head(root):
+    """Commit sha (40 hex) of <root>/.git/HEAD, or None (design 2.4(c), R-13). Only a real .git directory is read (a
+    worktree .git file gives None); a symbolic ref must match ^refs/[A-Za-z0-9._/-]{1,200}$ without "..", stay inside
+    <root>/.git and name a loose ref file holding 40 hex. Never raises."""
+    try:
+        if not isinstance(root, str) or not root:
+            return None
+        git = os.path.join(root, ".git")
+        if os.path.islink(git) or not os.path.isdir(git):
+            return None
+        head = _read_small(os.path.join(git, "HEAD"))
+        if head is None:
+            return None
+        if _HEX40_RE.match(head):
+            return head
+        if not head.startswith("ref:"):
+            return None
+        ref = head[4:].strip()
+        if not _REF_RE.match(ref) or ".." in ref or "//" in ref:
+            return None
+        base = os.path.realpath(git)
+        path = os.path.realpath(os.path.join(git, *ref.split("/")))
+        if os.path.commonpath([base, path]) != base or path == base:
+            return None
+        sha = _read_small(path)
+        return sha if sha is not None and _HEX40_RE.match(sha) else None
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
 # ---------------------------------------------------------------- state updates (inside the session lock)
 
 def _new_agent(state, caps):
@@ -217,6 +270,8 @@ def _sanitize_unit(unit):
                 del unit[k]
     if not (isinstance(unit.get("unitId"), str) and _NAME_RE.match(unit["unitId"])):
         unit["unitId"] = None
+    if "agentId" in unit and not (isinstance(unit["agentId"], str) and _AGENT_ID_RE.match(unit["agentId"])):
+        unit["agentId"] = None
     return unit
 
 
@@ -283,16 +338,7 @@ def _tool_mutator(m, rg_signals, caps, cfg, root, now, phases):
         if agent_id is not None and (signals or m["sig"] is not None):
             scope = _agent_scope(state, agent_id, caps, max_agents, now)
         if signals:
-            crit = state.get("exitCriteria")
-            crit = crit if isinstance(crit, dict) else state.setdefault("exitCriteria", {})
-            stamps = state.get("exitCriteriaSeq")
-            stamps = stamps if isinstance(stamps, dict) else state.setdefault("exitCriteriaSeq", {})
-            for k, v in signals.items():
-                crit[k] = v
-                stamps[k] = seq
-                if scope is not None:
-                    scope["signals"][k] = v
-                    scope["signalsSeq"][k] = seq
+            rg_signals.apply_signals(state, signals, seq, scope)
         if m["sig"] is not None:
             cb = state.setdefault("circuitBreaker", {})
             if not isinstance(cb.get("errorSignatures"), dict):
@@ -300,9 +346,26 @@ def _tool_mutator(m, rg_signals, caps, cfg, root, now, phases):
             _add_signature(cb["errorSignatures"], m["sig"], seq)
             if scope is not None:
                 _add_signature(scope["errorSignatures"], m["sig"], seq)
+        _features(m.get("point"), state, seq, m.get("x"), m.get("errors"))
         return state
 
     return mutate
+
+
+def _features(point, state, seq, x, errors):
+    """rg_feat.run inside the commit; its error codes are collected for logging after the commit."""
+    if point is None or not isinstance(x, dict):
+        return
+    import rg_feat
+    x["seq"] = seq
+    codes = rg_feat.run(point, state, x)
+    if isinstance(errors, list):
+        errors.extend(codes)
+
+
+def _log_feature_errors(rg_log, act, errors, now):
+    for code in errors or ():
+        rg_log.error(act, HOOK, code, now)
 
 
 # ---------------------------------------------------------------- modes
@@ -332,6 +395,12 @@ def _owned_setup(rg_core, rg_log, hook_input, env, now):
     return root, act, state, cfg
 
 
+def _hook_cwd(hook_input):
+    """The hook input's cwd for x["cwd"] (design 2.3(m)): a string of at most 4,096 characters without NUL, else None."""
+    v = hook_input.get("cwd") if isinstance(hook_input, dict) else None
+    return v if isinstance(v, str) and v and len(v) <= 4096 and "\x00" not in v else None
+
+
 def _session_id(rg_core, hook_input):
     sid = rg_core.get_typed(hook_input, "session_id", str)
     return sid if sid else None
@@ -352,11 +421,13 @@ def _run_tool(mode, raw, env):
         rg_log.notice(act, HOOK, "NoSessionId", now)
         return
 
+    import rg_events
     import rg_mask
     import rg_signals
     import rg_store
     caps = rg_caps.as_dict()
     event_name = EVENT_BY_MODE[mode]
+    prompt_id = rg_events.prompt_id(hook_input)
     post = mode == "post"
     tool = rg_core.get_typed(hook_input, "tool_name", str)
     ti = rg_core.get_typed(hook_input, "tool_input", dict) or {}
@@ -385,18 +456,132 @@ def _run_tool(mode, raw, env):
     if not post:
         sig = rg_mask.signature(tool or "", rg_core.get_typed(ti, "command", str), error or "")
 
-    event = {"v": 1, "seq": None, "ts": now, "event": event_name, "tool_name": tool, "sessionId": sid,
-             "agentId": agent_id, "unitId": unit_id, "ok": post, "summary": summary[:200], "sig": sig,
-             "kind": kind, "action": None}
+    event = rg_events.build(event_name, sid, agent_id, tool, now, prompt_id, unitId=unit_id, ok=post,
+                            summary=summary[:200], sig=sig, kind=kind, action=None)
+    import rg_feat
+    extra, errors = [], []
+    resp = hook_input.get("tool_response") if post else None
+    x = rg_feat.make_x(mode, now=now, cfg=cfg, caps=caps, switches=rg_core.switches(env), tool=tool,
+                       toolUseId=unit_id, agentId=agent_id, promptId=prompt_id,
+                       response=resp if isinstance(resp, dict) else None, emit=rg_feat.emitter(extra))
+    x["cwd"], x["root"] = _hook_cwd(hook_input), root   # 2c keys, set after make_x (design 2.3(m), D-2c-10)
     m = {"tool": tool, "tool_input": ti, "hook_input": hook_input, "post": post, "agent_id": agent_id,
-         "error": error, "sig": sig, "event": event_name}
+         "error": error, "sig": sig, "event": event_name, "point": mode, "x": x, "errors": errors}
     mutate = _tool_mutator(m, rg_signals, caps, cfg, root, now, rg_core.PHASES)
     ctx = {"event": event_name, "source": None, "session_id": sid, "pid": os.getpid(), "hook": HOOK}
-    res = rg_store.commit(act, cfg, ctx, event, mutate, now)
+    res = rg_store.commit(act, cfg, ctx, event, mutate, now, extra)
+    _log_feature_errors(rg_log, act, errors, now)
     if isinstance(res, dict) and res.get("reason") == "UnknownVersion":
         prev = rg_store.read_state(act, sid)
         ver = prev.get("schemaVersion") if isinstance(prev, dict) else None
         _warn_stderr(rg_core.render("T_SESSION_VERSION", {"n": ver}))
+
+
+def _feature_event(mode, rg_core, hook_input):
+    """(tool, kind, unit_id, summary) of the base pre / start / compact event: fixed words and identifiers only."""
+    if mode == "pre":
+        tool = rg_core.get_typed(hook_input, "tool_name", str)
+        tool = tool if tool and _NAME_RE.match(tool) else None
+        unit_id = rg_core.get_typed(hook_input, "tool_use_id", str)
+        unit_id = unit_id if unit_id and _NAME_RE.match(unit_id) else None
+        kind = "agent" if tool in AGENT_TOOLS else ("workflow" if tool == "Workflow" else None)
+        return tool, kind, unit_id, "pre " + tool if tool else "pre"
+    if mode == "start":
+        atype = rg_core.get_typed(hook_input, "agent_type", str)
+        atype = atype if atype and _NAME_RE.match(atype) else None
+        return None, "agent", None, "start " + atype if atype else "start"
+    trigger = rg_core.get_typed(hook_input, "trigger", str)
+    return None, None, None, "compact " + trigger if trigger in COMPACT_TRIGGERS else "compact"
+
+
+def _run_feature(mode, raw, env):
+    """pre / start / compact: base event + rg_feat features of the point in one commit (design 2.4(c))."""
+    rg_caps, rg_core, rg_log = _load(env)
+    now = _now()
+    hook_input = rg_core.parse_stdin(raw) or {}
+    root, act, astate, cfg = _owned_setup(rg_core, rg_log, hook_input, env, now)
+    if astate == "unknown_version":
+        _warn_stderr(rg_core.render("T_SESSION_VERSION", {"n": _marker_version(act)}))
+        return
+    if astate != "owned":
+        return
+    sid = _session_id(rg_core, hook_input)
+    if sid is None:
+        rg_log.notice(act, HOOK, "NoSessionId", now)
+        return
+
+    import rg_events
+    import rg_feat
+    import rg_runs
+    import rg_store
+    caps = rg_caps.as_dict()
+    event_name = EVENT_BY_MODE[mode]
+    prompt_id = rg_events.prompt_id(hook_input)
+    agent_id = rg_core.get_typed(hook_input, "agent_id", str)
+    agent_id = agent_id if agent_id and _AGENT_ID_RE.match(agent_id) else None
+    tool, kind, unit_id, summary = _feature_event(mode, rg_core, hook_input)
+    event = rg_events.build(event_name, sid, agent_id, tool, now, prompt_id, unitId=unit_id, ok=None,
+                            summary=summary, sig=None, kind=kind, action=None)
+
+    extra, errors, out = [], [], ([] if mode == "compact" else None)
+    values = {"now": now, "cfg": cfg, "caps": caps, "switches": rg_core.switches(env), "tool": tool,
+              "toolUseId": unit_id, "agentId": agent_id, "promptId": prompt_id, "emit": rg_feat.emitter(extra),
+              "out": out}
+    if mode == "pre":
+        ti = rg_core.get_typed(hook_input, "tool_input", dict) or {}
+        stype = rg_core.get_typed(ti, "subagent_type", str)
+        values["subagentType"] = stype if stype and _NAME_RE.match(stype) else None
+        values["promptText"] = rg_core.get_typed(ti, "prompt", str)   # hashing only, never stored
+        values["head"] = _git_head(root) if tool in AGENT_TOOLS else None
+    elif mode == "start":
+        atype = rg_core.get_typed(hook_input, "agent_type", str)
+        values["agentType"] = atype if atype and _NAME_RE.match(atype) else None
+    x = rg_feat.make_x(mode, **values)
+    x["cwd"], x["root"] = _hook_cwd(hook_input), root   # 2c keys, set after make_x (design 2.3(m), D-2c-10)
+
+    healthy = False
+    if mode == "compact":   # stdout only from a state that existed and was readable before this commit
+        prev = rg_store.read_state(act, sid)
+        try:
+            healthy = isinstance(prev, dict) and isinstance(rg_runs.migrate(prev), dict)
+        except ValueError:
+            healthy = False
+
+    def mutate(state, seq):
+        _features(mode, state, seq, x, errors)
+        return state
+
+    ctx = {"event": event_name, "source": None, "session_id": sid, "pid": os.getpid(), "hook": HOOK}
+    res = rg_store.commit(act, cfg, ctx, event, mutate, now, extra)
+    _log_feature_errors(rg_log, act, errors, now)
+    if isinstance(res, dict) and res.get("reason") == "UnknownVersion":
+        cur = rg_store.read_state(act, sid)
+        ver = cur.get("schemaVersion") if isinstance(cur, dict) else None
+        _warn_stderr(rg_core.render("T_SESSION_VERSION", {"n": ver}))
+        return
+    if mode != "compact" or not healthy or not out or not isinstance(res, dict) or res.get("seq") is None:
+        return
+    lines, size = [], 0
+    for line in out[:COMPACT_MAX_LINES]:
+        line = line.replace("\r", " ").replace("\n", " ")
+        if size + len(line) + 1 > COMPACT_MAX_CHARS:
+            break
+        lines.append(line)
+        size += len(line) + 1
+    if lines:
+        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.flush()
+
+
+def _freeze_enforced(raw):
+    """True when the freeze paths also pass the semantic check (rg_scope.freeze_paths, D-2c-18) that the edit hook
+    and the gate apply. A structurally valid but semantically invalid freeze.json (absolute path, drive letter, ".."
+    escape, ".") turns freeze off there, so the session notice must not claim it is active. Never raises."""
+    try:
+        import rg_scope
+        return rg_scope.freeze_paths(raw, False) is not None
+    except Exception:
+        return False
 
 
 def _run_session(raw, env):
@@ -422,12 +607,17 @@ def _run_session(raw, env):
         requested = rg_core.switches(env).get("breaker") or _dict(cfg.get("breaker")).get("mode", "observe")
         if rg_core.effective_mode("Stop", requested, caps) == "block":
             lines["T_SESSION_BLOCKMODE"] = rg_core.render("T_SESSION_BLOCKMODE", {})
+        if rg_core.switches(env).get("freeze", True):   # D-2c-17: only a freeze.json the hooks actually enforce
+            freeze = rg_core.read_freeze(act)
+            if isinstance(freeze, dict) and isinstance(freeze.get("raw"), list) and _freeze_enforced(freeze["raw"]):
+                lines["T_SESSION_FREEZE"] = rg_core.render("T_SESSION_FREEZE", {"n": len(freeze["raw"])})
 
     plugin_root = env.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if not os.path.isfile(os.path.join(plugin_root, "hooks", "gate.py")):
         lines["T_SESSION_GATE_MISSING"] = rg_core.render("T_SESSION_GATE_MISSING", {})
 
-    order = ("T_SESSION_RESUME", "T_SESSION_ERRORS", "T_SESSION_FOREIGN", "T_SESSION_VERSION",
+    order = ("T_SESSION_RESUME", "T_SESSION_MIGRATED", "T_SESSION_WOULDBLOCK", "T_SESSION_ERRORS", "T_SESSION_FREEZE",
+             "T_SESSION_FOREIGN", "T_SESSION_VERSION",
              "T_SESSION_GITIGNORE", "T_SESSION_UNTRUSTED", "T_SESSION_BLOCKMODE", "T_SESSION_GATE_MISSING")
     text = "\n".join(lines[k] for k in order if lines.get(k))
     if text:
@@ -457,6 +647,9 @@ def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines
             found["T_SESSION_RESUME"] = rg_core.render("T_SESSION_RESUME", {
                 "id12": run.get("id"), "status": run.get("status"), "phase": run.get("phase"),
                 "n": cb.get("retryCount"), "max": _dict(cfg.get("breaker")).get("maxRetries")})
+        blocked = _dict(state.get("counters")).get("wouldBlock")
+        if source == "resume" and _is_int(blocked) and blocked > 0:
+            found["T_SESSION_WOULDBLOCK"] = rg_core.render("T_SESSION_WOULDBLOCK", {"n": blocked})
         offset = meta.get("errorsLogOffset")
         count, size = rg_log.errors_since(act, offset if _is_int(offset) else 0)
         if count >= 1:
@@ -467,9 +660,9 @@ def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines
             meta["gitignoreHintShown"] = True
         return state
 
-    event = {"v": 1, "seq": None, "ts": now, "event": "SessionStart", "tool_name": None, "sessionId": sid,
-             "agentId": None, "unitId": None, "ok": None, "summary": "session " + source, "sig": None,
-             "kind": None, "action": None}
+    import rg_events
+    event = rg_events.build("SessionStart", sid, None, None, now, rg_events.prompt_id(hook_input), unitId=None,
+                            ok=None, summary="session " + source, sig=None, kind=None, action=None)
     ctx = {"event": "SessionStart", "source": source, "session_id": sid, "pid": os.getpid(), "hook": HOOK}
     res = rg_store.commit(act, cfg, ctx, event, mutate, now)
     if isinstance(res, dict) and res.get("reason") == "UnknownVersion":
@@ -477,6 +670,8 @@ def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines
         ver = cur.get("schemaVersion") if isinstance(cur, dict) else None
         lines["T_SESSION_VERSION"] = rg_core.render("T_SESSION_VERSION", {"n": ver})
         return
+    if isinstance(res, dict) and res.get("migratedFrom") == 1:
+        found["T_SESSION_MIGRATED"] = rg_core.render("T_SESSION_MIGRATED", {})
     lines.update(found)
 
 
@@ -495,6 +690,8 @@ def main():
         raw = sys.stdin.buffer.read()
         if mode == "session":
             _run_session(raw, env)
+        elif mode in FEATURE_MODES:
+            _run_feature(mode, raw, env)
         else:
             _run_tool(mode, raw, env)
     except BaseException as e:  # fail-open: one log line, no output, exit 0

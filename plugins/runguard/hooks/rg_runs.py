@@ -2,16 +2,19 @@
 
 Pure module: no file, clock, environment or stdin access. Time arrives as the `now`
 argument (ISO 8601 string) and the process id inside `ctx`. Imports no other rg_* module.
-Contract: design 2.16 (rg_runs), lifecycle table 2.4.3, state shape 2.4.4.
+Contract: design 2.16 (rg_runs), lifecycle table 2.4.3, state shape 2.4.4; state v2 (act-prd-phase2b D-2b-07).
 """
 
 import datetime
 import hashlib
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+WRITER = "runguard 0.5.0"  # meta.writer, stamped by rg_store.commit on every commit (D-2b-07)
 OWNER = "runguard"
 ZERO12 = "000000000000"
-SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills")
+SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills", "uiTestsPass")
+# Signals that appear only once observed (D-2d-06): not pre-filled with null in new runs or agent scopes.
+OPTIONAL_SIGNALS = ("uiTestsPass",)
 RUN_STATUSES = ("running", "blocked", "partial", "completed", "escalated")
 RUN_PHASES = ("unknown", "implementation", "test", "review", "deliver")
 LOOP_STATES = ("running", "done", "failed", "blocked", "launched")
@@ -54,7 +57,7 @@ def session_key(session_id):
 
 
 def _signals():
-    return {k: None for k in SIGNAL_IDS}
+    return {k: None for k in SIGNAL_IDS if k not in OPTIONAL_SIGNALS}
 
 
 def _run_id(session_id, created_at, pid):
@@ -178,14 +181,16 @@ _UNIT_DEFAULTS = {"depth": None, "parentId": None, "model": None, "tokensLastReq
                   "endedAt": None, "exitReason": None}
 _AGENT_DEFAULTS = {"turnStartSeq": 0, "lastStopSeq": 0, "retryCount": 0, "consecutiveBlocks": 0,
                    "noProgressCount": 0, "errorSignatures": {}, "lastVector": ZERO12,
-                   "signals": {k: None for k in SIGNAL_IDS}, "signalsSeq": {}}
+                   "signals": {k: None for k in SIGNAL_IDS if k not in OPTIONAL_SIGNALS}, "signalsSeq": {}}
 
 
 def migrate(state):
-    """Return a v1 copy of state. v0 (schemaVersion 0 or absent) gains the v1 fields with defaults.
+    """Return a current-version (v2) copy of state, chaining v0 -> v1 -> v2.
 
-    schemaVersion > 1 (or not an integer) raises ValueError("unsupported"); a non-dict raises
-    ValueError("invalid"). The input is never modified.
+    v0 (schemaVersion 0 or absent) gains the v1 fields with defaults. v1 -> v2 only sets schemaVersion 2: every
+    v2 field is optional and is created by the feature that first writes it (D-2b-07). Keys this version does not
+    know are kept. schemaVersion > SCHEMA_VERSION (or not an integer) raises ValueError("unsupported"); a non-dict
+    raises ValueError("invalid"). The input is never modified.
     """
     if not isinstance(state, dict):
         raise ValueError("invalid")
@@ -195,6 +200,15 @@ def migrate(state):
     out = _copy(state)
     if ver == SCHEMA_VERSION:
         return out
+    if ver < 1:
+        _migrate_0_1(out)
+    # v1 -> v2: schemaVersion only.
+    out["schemaVersion"] = SCHEMA_VERSION
+    return out
+
+
+def _migrate_0_1(out):
+    """v0 -> v1 in place on a copy: fills the v1 fields with defaults and sets schemaVersion 1."""
     # v0 -> v1: ADR-010 seq stamps, ADR-008 turn markers, ADR-011 run.sessionId, meta bookkeeping.
     cb = {**_copy(_CB_DEFAULTS), "turnStartSeq": 0, "lastStopSeq": 0, "lastPromptSeq": 0,
           "retryCount": 0, "errorSignatures": {}, "consecutiveBlocks": 0, "noProgressCount": 0,
@@ -224,8 +238,7 @@ def migrate(state):
         for a in agents.values():
             if isinstance(a, dict):
                 _fill(a, _AGENT_DEFAULTS)
-    out["schemaVersion"] = SCHEMA_VERSION
-    return out
+    out["schemaVersion"] = 1
 
 
 def should_rotate(size, max_bytes):

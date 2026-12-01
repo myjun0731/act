@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "state.schema.json",
-  "title": "runguard state v1",
-  "description": "Snapshot of one session's current run (<act>/sessions/<sk>/state.json). Written atomically under the session lock; events.jsonl is the audit log.",
+  "title": "runguard state v2",
+  "description": "Snapshot of one session's current run (<act>/sessions/<sk>/state.json). Written atomically under the session lock; events.jsonl is the audit log. v2 (runguard 0.3.0) only adds optional fields to v1; state.v1.schema.json is the frozen v1 copy. runguard 0.4.0 adds the optional workspace fields (chain.agents[], units[]) and keeps schemaVersion 2. The top level is open: keys this version does not know are preserved by the writer (forward compatibility).",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -18,8 +18,8 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 1,
-      "description": "State schema version. Higher versions are not written by this runguard."
+      "const": 2,
+      "description": "State schema version. Higher versions are not written by this runguard; v0 and v1 states are migrated on the next commit (v1 -> v2 changes only this value)."
     },
     "owner": {
       "const": "runguard"
@@ -131,7 +131,7 @@
         "requiredSignals": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 7,
           "items": {
             "enum": [
               "testsPass",
@@ -139,7 +139,8 @@
               "lintOk",
               "unresolvedHigh",
               "checkRefs",
-              "checkSkills"
+              "checkSkills",
+              "uiTestsPass"
             ]
           }
         },
@@ -227,6 +228,12 @@
           ]
         },
         "checkSkills": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "uiTestsPass": {
           "type": [
             "boolean",
             "null"
@@ -365,6 +372,73 @@
               "string",
               "null"
             ]
+          },
+          "agentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{1,128}$",
+            "description": "agent_id of the subagent this Agent/Task call started, copied from its chain.agents link (optional, v2)."
+          },
+          "parentApprox": {
+            "enum": [
+              "paired",
+              "ambiguous",
+              "workflow",
+              "none",
+              null
+            ],
+            "description": "How the parent link was found: paired, ambiguous, workflow or none (optional, v2)."
+          },
+          "inputHash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "sha256(type, normalized prompt, git HEAD)[:16]; null when HEAD is unknown (optional, v2). The prompt itself is never stored."
+          },
+          "sideEffects": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Edit and shell tool calls attributed to this unit's subagent (optional, v2)."
+          },
+          "workspace": {
+            "type": "object",
+            "required": [
+              "kind",
+              "rel",
+              "plan"
+            ],
+            "additionalProperties": false,
+            "description": "Worktree the unit's subagent ran in, copied from its chain.agents link, and the rollback plan /runguard:rollback shows (never runs): zero or two argv lists (optional, v2; runguard 0.4.0).",
+            "properties": {
+              "kind": {
+                "const": "worktree"
+              },
+              "rel": {
+                "type": "string",
+                "pattern": "^\\.claude/worktrees/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,64}$",
+                "description": "Worktree path relative to the project root, \"/\" separated; \".\" and \"..\" alone are rejected."
+              },
+              "plan": {
+                "type": "array",
+                "maxItems": 2,
+                "description": "Empty, or [git -C <rel> status --porcelain] and [git worktree remove <rel>].",
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -385,7 +459,8 @@
           "enum": [
             "sameError",
             "noProgress",
-            "maxRetries"
+            "maxRetries",
+            "cycle"
           ]
         },
         "at": {
@@ -432,6 +507,207 @@
         "errorsLogOffset": {
           "type": "integer",
           "minimum": 0
+        },
+        "writer": {
+          "type": "string",
+          "pattern": "^runguard [0-9]+\\.[0-9]+\\.[0-9]+$",
+          "description": "runguard version that wrote this state, stamped on every commit (optional, v2)."
+        }
+      }
+    },
+    "chain": {
+      "type": "object",
+      "description": "Agent call chain of the current run (optional, v2). Reset with every new run; holds identifiers only, never prompt or result text.",
+      "properties": {
+        "pending": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "PreToolUse Agent/Task/Workflow calls not yet paired with a SubagentStart (at most 50, oldest dropped first; entries expire after 120 seconds).",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "caller",
+              "type",
+              "promptId",
+              "toolUseId",
+              "inputHash",
+              "at"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "agent",
+                  "workflow"
+                ]
+              },
+              "caller": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "description": "agent_id of the calling subagent; null for the main session."
+              },
+              "type": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/@-]{1,128}$",
+                "description": "subagent_type (agent) or workflow name."
+              },
+              "promptId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "toolUseId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "inputHash": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1,
+                "description": "ISO 8601 timestamp."
+              }
+            }
+          }
+        },
+        "agents": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "Started subagents and their parent links (at most 100, oldest dropped first).",
+          "items": {
+            "type": "object",
+            "required": [
+              "agentId",
+              "type",
+              "unitId",
+              "parentId",
+              "depth",
+              "approx",
+              "inputHash",
+              "sideEffects",
+              "at"
+            ],
+            "properties": {
+              "agentId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "type": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/@-]{1,128}$"
+              },
+              "unitId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "description": "tool_use_id of the Agent/Task call that started it (the unit id)."
+              },
+              "parentId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_-]{1,128}$"
+              },
+              "depth": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 64
+              },
+              "approx": {
+                "enum": [
+                  "paired",
+                  "ambiguous",
+                  "workflow",
+                  "none"
+                ]
+              },
+              "inputHash": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "sideEffects": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1,
+                "description": "ISO 8601 timestamp."
+              },
+              "workspace": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "rel"
+                ],
+                "additionalProperties": false,
+                "description": "Worktree the subagent started in, when its hook cwd is a project worktree (optional, v2; runguard 0.4.0).",
+                "properties": {
+                  "kind": {
+                    "const": "worktree"
+                  },
+                  "rel": {
+                    "type": "string",
+                    "pattern": "^\\.claude/worktrees/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,64}$",
+                    "description": "Worktree path relative to the project root, \"/\" separated; \".\" and \"..\" alone are rejected."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "required": [
+        "approxTotal",
+        "warned"
+      ],
+      "description": "Approximate token total of Agent/Task results in the current run (optional, v2).",
+      "properties": {
+        "approxTotal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warned": {
+          "type": "boolean"
+        }
+      }
+    },
+    "counters": {
+      "type": "object",
+      "required": [
+        "wouldBlock"
+      ],
+      "description": "Run-scope counters (optional, v2).",
+      "properties": {
+        "wouldBlock": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Breaker decisions that would have blocked in observe mode."
         }
       }
     }

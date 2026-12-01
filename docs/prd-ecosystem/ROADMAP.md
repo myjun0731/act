@@ -1,25 +1,33 @@
 # Roadmap
 
-Phase plan for the PRD ecosystem work and the selection table for outside sources. Phase 1 is being implemented; Phase
-2 and 3 are structure only and get their own design before work starts. Decisions are in [DECISIONS.md](DECISIONS.md).
+Phase plan for the PRD ecosystem work and the selection table for outside sources. Phase 1 is done. Phase 2 is split
+into 2a (gate threat model, runguard 0.2.0), 2b (observation, runguard 0.3.0), 2c (scope limits, runguard 0.4.0) and
+2d (QA); each part gets its own design before work starts. Phase 3 is structure only. Decisions are in
+[DECISIONS.md](DECISIONS.md).
+
+Status values: `done` (shipped), `partial` (part shipped, the rest planned or deferred), `planned` (scheduled for a later
+Phase 2 part or for Phase 3), `deferred` (not scheduled).
 
 ## Phases
 
-| phase | content | PRD items |
-|---|---|---|
-| 1 | 1a-0 spike and caps; 1a state schema, recorder, masking, test harness; 1b PreToolUse safety gate; 1c Stop/SubagentStop circuit breaker (observe by default) and signal wiring; 1d layering conventions, handoff contract, nesting pilot | 01-08, 10, 11, minimal 17 |
-| 2 | recorder: parentId and depth from SubagentStart pairing, call-chain cycle detection | 12, REQ-015 |
-| 2 | recorder: PreCompact summary mode, token approximation fields (state v1 to v2) | 13 |
-| 2 | recorder: input-hash cache key (completed unit with the same hash points to existing artifacts) | 14 |
-| 2 | gate: G9 edit-scope freeze (adds Edit tools to PreToolUse; overlap with the core secrets guard to be re-analysed) | 15 |
-| 2 | worktree rollback (WorktreeCreate/Remove), worktree option for implement | 09, 15 |
-| 2 | wider masking (handoff artifacts), review of block mode as default | 17, 07 |
-| 2 | QA automation and visual regression (D4, D5); runguard gets one signals adapter only | REQ-016, REQ-017 |
-| 2 | workflow result signals from notification output files; `prompt_id` turn boundary review | 08 |
-| 3 | session: registry diff health check (the core session check is not extended) | 16 |
-| 3 | recorder: StopFailure record and fallback policy document | 18 |
-| 3 | optional HITL gate templates, retrospective skill (concept from gstack retro, no edits without approval) | 19, 20 |
-| excluded | moving the deliver verdict into hooks (D1), token budget enforcement in Phase 1 | - |
+| phase | content | PRD items | status |
+|---|---|---|---|
+| 1 | 1a-0 spike and caps; 1a state schema, recorder, masking, test harness; 1b PreToolUse safety gate; 1c Stop/SubagentStop circuit breaker (observe by default) and signal wiring; 1d layering conventions, handoff contract, nesting pilot | 01-08, 10, 11, minimal 17 | done |
+| 2 | recorder: parentId and depth from SubagentStart pairing, call-chain cycle detection (2b, observation only, ADR-017) | 12, REQ-015 | done |
+| 2 | recorder: PreCompact summary mode, token approximation fields (state v1 to v2) (2b, ADR-015, ADR-021) | 13 | done |
+| 2 | recorder: input-hash cache key; 2b records `cache_hit` only (ADR-018), pointing to existing artifacts is deferred | 14 | partial |
+| 2 | gate: G9 edit-scope freeze through a separate edit hook (`edit.py`), shell writes ask under freeze (`G9s`), protected paths (`G1p`), cwd-based gate paths; the core secrets guard keeps secret files (2c, ADR-024, ADR-025, ADR-027, ADR-028) | 15 | done |
+| 2 | edit claims: per-file owner records and `claim_conflict` observation, per-subagent owners (2c, ADR-023, S2-13) | 15 | done |
+| 2 | worktree rollback: worktree records and a read-only rollback plan (`/runguard:rollback`) are done; WorktreeCreate stays unregistered and implement gets no worktree option (S2-01, S2-11 deferred-conservative) (2c, ADR-024) | 09, 15 | partial |
+| 2 | wider masking (2a; handoff artifact detection in 2b), review of block mode as default (ADR-020 proposed) | 17, 07 | partial |
+| 2 | QA automation and visual regression (D4, D5): opt-in `qa` plugin with an install guide, baseline policy, gate rule G10 and the `uiTestsPass` signal; testland ports wait for D4 (a) (2d, ADR-029, ADR-030, ADR-031) | REQ-016, REQ-017 | partial |
+| 2 | freeze strict mode: shell write and protected path asks become deny in non-interactive runs without per-mode config (2d) | 15 | planned |
+| 2 | gate: resolve Windows 8.3 short names (`CLAUDE~1`) for protected and frozen paths; an accepted limit of the scope-limits part, candidate for 2d (2d) | 15 | planned |
+| 2 | workflow result signals from the inline `<result>` of the notification prompt; `prompt_id` turn boundary review (2b, ADR-018, ADR-019) | 08 | done |
+| 3 | session: registry diff health check (the core session check is not extended) | 16 | planned |
+| 3 | recorder: StopFailure record and fallback policy document | 18 | planned |
+| 3 | optional HITL gate templates, retrospective skill (concept from gstack retro, no edits without approval) | 19, 20 | planned |
+| excluded | moving the deliver verdict into hooks (D1), token budget enforcement in Phase 1 | - | - |
 
 Phase 1 also excludes: worktree auto rollback, testland adoption (D4 is decided before the Phase 2 design), visual
 regression, porting gstack text, retrospective automation.
@@ -35,7 +43,7 @@ re-checked at that commit (Phase 2, AC-018-3). Rows are kept one to one with the
 | gstack careful, guard | garrytan/gstack | 0b7af8a | A | concept reference | 1 |
 | gstack runaway-stopper | garrytan/gstack | 0b7af8a | A | concept reference | 1 |
 | gstack build-check | garrytan/gstack | 0b7af8a | A | concept reference | 1 |
-| gstack freeze, unfreeze | garrytan/gstack | 0b7af8a | A | port | 2 |
+| gstack freeze, unfreeze | garrytan/gstack | 0b7af8a | A | concept reference | 2 |
 | gstack context-save, context-restore | garrytan/gstack | 0b7af8a | A | deferred | 2 |
 | gstack retro | garrytan/gstack | 0b7af8a | A | port | 3 |
 | gstack plan-eng-review, office-hours | garrytan/gstack | 0b7af8a | A | port | 3 |
@@ -43,10 +51,10 @@ re-checked at that commit (Phase 2, AC-018-3). Rows are kept one to one with the
 | gstack learn, spec, qa, qa-only, review, ship, benchmark, canary | garrytan/gstack | 0b7af8a | A/B | excluded | - |
 | gstack `/.` | garrytan/gstack | 0b7af8a | B | excluded | - |
 | gstack other B (19), C (12), D (14) | garrytan/gstack | 0b7af8a | B/C/D | out of scope | - |
-| testland qa-web-e2e, qa-visual-regression, qa-accessibility | testland | 3f673f05 | A | port | 2 |
+| testland qa-web-e2e, qa-visual-regression, qa-accessibility | testland | 3f673f05 | A | deferred | 2 |
 | testland qa-process | testland | 3f673f05 | A | concept reference | 3 |
 | testland qa-test-data-privacy | testland | 3f673f05 | B | concept reference | 2 |
-| testland qa-flake-triage | testland | 3f673f05 | A | port | 2 |
+| testland qa-flake-triage | testland | 3f673f05 | A | deferred | 2 |
 | testland other A (25), B (30), C (7), R (11) | testland | 3f673f05 | A/B/C/R | out of scope | - |
 | agent-browser (Apache-2.0) | agent-browser | 3f43a2a | - | port | 3 (optional) |
 
@@ -57,6 +65,7 @@ Notes per row, in table order:
 - build-check: idea only, for exit-criteria signal wiring (PRD 08).
 - freeze, unfreeze: edit-scope limits in PreToolUse (PRD 15).
 - context-save, context-restore: overlaps SessionStart resume; decided after a Phase 2 comparison (PRD 11).
+  Phase 2b added the PreCompact summary (REQ-014, ADR-021) but made no comparison; the row stays deferred.
 - retro: retrospective skill combined with growth-log and rules-distill (PRD 20).
 - plan-eng-review, office-hours: candidates for optional HITL gate templates (PRD 19).
 - autoplan: same axis as the sdlc pipeline; on hold (PRD 07/08).
@@ -64,10 +73,14 @@ Notes per row, in table order:
 - `/.`: a router, excluded.
 - other gstack entries: outside this roadmap; reviewed separately.
 - qa-web-e2e, qa-visual-regression, qa-accessibility: brought in by the D4 method, with a document separating their role
-  from dev-toolkit `e2e-testing` and `browser-qa` (W3).
+  from dev-toolkit `e2e-testing` and `browser-qa` (W3). Phase 2d: D4 = (d) install guide; `plugins/qa` lists the
+  install lines and the role table; a port waits for D4 (a) (ADR-029).
 - qa-process: smoke gate and definition of done as input to the gate definitions of PRD 08.
-- qa-test-data-privacy: input to the masking rules (PRD 17).
-- qa-flake-triage: flaky management for visual regression (W3).
+  Unchanged in Phase 2 (phase 3).
+- qa-test-data-privacy: input to the masking rules (PRD 17). Phase 2a widened masking (REQ-007) without porting its
+  text; concept reference stays.
+- qa-flake-triage: flaky management for visual regression (W3). Phase 2d: the
+  flaky policy in `plugins/qa/docs/visual-baseline.md` (REQ-026) sets its own numbers; a port waits for D4 (a).
 - other testland entries: out of scope; the R bundle qa-role-frontend is an install-unit candidate if D4 = (a).
 - agent-browser: a driver stub skill only; the CLI is installed by the user (no grade in the input; licence Apache-2.0).
 
@@ -81,3 +94,5 @@ Notes per row, in table order:
 - D5 (visual regression baselines): (b) Playwright snapshots committed in the target repository by default; (c) CI
   artifacts when the target repository has an artifact store; (a) a hosted service only when the user approves who
   holds the keys and the cost. Invariant: the act repository holds no image baselines.
+- Outcome (Phase 2d, ADR-029, ADR-030): D4 = (d) install guide, (a) deferred until S2-05 and user approval; D5 =
+  (b) by default, (c) and (a) as conditioned above.

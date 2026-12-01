@@ -54,6 +54,23 @@ Raw parent context is not passed down.
 - A caller passes a task description and paths. A callee returns a handoff, and the caller reads files from the listed
   paths when it needs details.
 
+## Fault isolation
+
+A failure stays with the unit that failed. The sdlc `implement` workflow (`plugins/sdlc/workflows/implement.js`)
+propagates task failures by three rules:
+
+1. A task whose `dependsOn` lists a task that ended `failed` is not started. It is recorded as `failed` with the note
+   `Prerequisite task failed: <ids>`.
+2. A task agent that returns no result is recorded as `failed` with the note `agent failed`.
+3. Other tasks in the same wave keep running: one failed task does not cancel the rest of its wave, and later waves
+   still run every task whose prerequisites did not fail.
+
+runguard follows the same idea on its side. Each recorder feature runs in its own `try`, so an error in one feature is
+logged and skipped without stopping the other features or the event record. The circuit breaker keeps a separate scope
+per subagent (`circuitBreaker.agents[<agent id>]`): error signatures, retry counts and exit signals seen in one agent
+are judged only at that agent's `SubagentStop`, so repeated errors in agent x never produce a block or would_block for
+agent y.
+
 ## Parallelism
 
 | layer | parallel means | limit | variable | source |

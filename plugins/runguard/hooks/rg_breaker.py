@@ -13,10 +13,12 @@ and the event sequence number as `seq`. Imports no other rg_* module.
 """
 import re
 
-SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills")
+SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills", "uiTestsPass")
+# Signals that appear only once observed (D-2d-06, same as rg_runs.OPTIONAL_SIGNALS): a missing key is unobserved.
+OPTIONAL_SIGNALS = ("uiTestsPass",)
 ZERO12 = "000000000000"
 SIG_SEQ_KEEP = 8
-REASONS = ("sameError", "noProgress", "maxRetries")
+REASONS = ("sameError", "noProgress", "maxRetries", "cycle")
 
 # Same values as rg_core.DEFAULTS["breaker"] (design 2.5); used only when cfg_breaker lacks a key.
 _CFG_FALLBACK = {"mode": "observe", "maxRetries": 3, "sameErrorThreshold": 3, "noProgressCycles": 2,
@@ -101,7 +103,7 @@ def _new_agent(cb, digest, tb, now):
     start = _int(cb.get("turnStartSeq")) if tb == "prompt" else 0
     return {"updatedAt": now, "turnStartSeq": start, "lastStopSeq": 0, "retryCount": 0, "consecutiveBlocks": 0,
             "noProgressCount": 0, "errorSignatures": {}, "lastVector": digest,
-            "signals": {k: None for k in SIGNAL_IDS}, "signalsSeq": {}}
+            "signals": {k: None for k in SIGNAL_IDS if k not in OPTIONAL_SIGNALS}, "signalsSeq": {}}
 
 
 def _trim_agents(agents, keep_id, max_agents):

@@ -27,6 +27,13 @@ TURN_BOUNDARY = "prompt"
 RESUME_KEEPS_SESSION_ID = True
 # Q-17
 WORKTREE_INHERITS_PROJECT_DIR = True
+# Q-02 (out-Q02:10): a background workflow's result arrives in the <task-notification> prompt
+WORKFLOW_RESULT_IN_NOTIFICATION = True
+# S2-02: PreCompact stdout reaches the compact summary; conservative False until the spike says otherwise
+PRECOMPACT_STDOUT = True  # S2-02 favorable (CLI 2.1.331): the sentinel reached the compact summary
+# S2-13: edit tool PreToolUse carries agent_id for subagents only (and it equals the SubagentStart agent_id).
+# With False, claims owners are per session ("main:<sid12>"); with True a subagent edit is owned by its agent_id.
+EDIT_PRE_AGENT_ID = True  # S2-13 favorable (CLI 2.1.331): subagent Write Pre had the SubagentStart agent_id, main had none
 
 _NAMES = (
     "SUBAGENT_BLOCK_SUPPORTED",
@@ -41,6 +48,9 @@ _NAMES = (
     "TURN_BOUNDARY",
     "RESUME_KEEPS_SESSION_ID",
     "WORKTREE_INHERITS_PROJECT_DIR",
+    "WORKFLOW_RESULT_IN_NOTIFICATION",
+    "PRECOMPACT_STDOUT",
+    "EDIT_PRE_AGENT_ID",
 )
 
 
