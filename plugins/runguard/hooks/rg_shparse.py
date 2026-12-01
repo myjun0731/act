@@ -893,9 +893,9 @@ def _strip_wrappers(words, nested=None):
         if skip and len(words) > skip:
             words = words[skip:]
         if name == "flock" and words and words[0].v in ("-c", "--command"):
-            # flock FILE -c 'command' runs the string through sh -c: evaluate its words as the command
-            text = words[1].v if len(words) > 1 else ""
-            words = [_W(t) for t in text.split()] + words[2:]
+            # flock FILE -c 'command' runs the string through sh -c: hand it to the regular sh -c unwrapping so the
+            # body is parsed with the full parser (never a plain whitespace split)
+            words = [_W("sh"), _W("-c")] + words[1:]
     return words
 
 

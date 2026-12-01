@@ -4,6 +4,12 @@
 
 ## [2.1.0] - 2026-11-29
 
+**runguard 게이트 판정 보강 2 (dev.17, 3차 보안 리뷰 반영).**
+- `flock FILE -c '…'` 문자열을 공백 분할 대신 `sh -c` 와 같은 경로로 전체 파싱한다(`echo x; rm -rf /` 처럼 구분자가 든 본문 우회 차단).
+- 파이프 입력 인터프리터의 표준입력 판별을 인터프리터별 옵션 해석으로 바꿨다. 옵션은 첫 피연산자나 `--` 까지만 읽고, sh 계열은 `c` 가 든 짧은 옵션만, python 은 `-c`·`-m` 만, PowerShell 은 `-Command`·`-File` 류만 프로그램 출처로 본다(`bash -e`·`sh -f`·`python -E` 가 더는 판정을 피하지 못함). `pwsh -Command -` 는 표준입력.
+- 옵션 해석을 각 인터프리터 방식대로 정밀화: sh 계열·python 은 짧은 옵션 묶음을 글자 단위로 읽고(`-o`/`-O`, `-W`/`-X` 는 값을 소비), PowerShell 호스트 매개변수는 별칭·고유 접두어로 맞추며 값 매개변수(`-ExecutionPolicy`·`-WindowStyle`·`-WorkingDirectory` 등)의 값을 소비한다. `-File -` 도 표준입력, 모르는 PowerShell 매개변수는 표준입력으로 보고 확인(G8, fail-closed).
+- 회귀 케이스 34개(우회 19 + 오탐 음성 15). 버전: runguard 0.1.2 → 0.1.3.
+
 **runguard 게이트 판정 보강 (dev.16, 2차 보안 리뷰 반영).**
 - 파이프 입력 인터프리터: `bash -s`(인자 포함)·`/dev/stdin`·`/proc/self/fd/0` 을 표준입력으로 보고, 인라인 프로그램 플래그(`-c`·`-m`·`-e`·`-Command`·`-File`)나 스크립트 파일 인자가 없으면 확인(G8). `source`·`.` 도 파이프 입력이나 `/dev/stdin` 이면 G8.
 - PowerShell: `Start-Process -ArgumentList '/c','rd',…` 처럼 쉼표로 나뉜 인자의 삭제·포맷 명령, `DeleteDirectory` 같은 `Delete…`·`Move…`·`Write…` 접두형 .NET 정적 호출, `(Get-Item x).Delete()`·`$d.Delete()`·`::new(…).Delete()` 인스턴스 호출을 G8.

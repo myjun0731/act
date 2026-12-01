@@ -46,24 +46,100 @@ _DOTNET_DESTRUCTIVE_RE = re.compile(r"\]::(delete|move|replace|remove|writeall|a
 _INSTANCE_DESTRUCTIVE_RE = re.compile(r"\.(delete|moveto|replace|encrypt|decrypt)$", re.I)
 _STDIN_OPERANDS = {"-", "/dev/stdin", "/proc/self/fd/0", "/dev/fd/0"}
 _SH_FAMILY = {"sh", "bash", "zsh", "dash", "ksh"}
-_INLINE_FLAGS = {"-c", "-m", "-e", "-command", "-encodedcommand", "-ec", "-file", "-f"}
+_PY_FAMILY = {"python", "python3"}
+_PS_FAMILY = {"pwsh", "powershell"}
+_SH_LONG_VALUED = {"--rcfile", "--init-file"}
+_PY_LONG_VALUED = {"--check-hash-based-pycs"}
+# PowerShell host parameters: name -> "program" | "valued" | "switch". Aliases are matched exactly, other spellings
+# by unique case-insensitive prefix (as the host does).
+_PS_PARAMS = {
+    "command": "program", "file": "program", "encodedcommand": "program", "commandwithargs": "program",
+    "executionpolicy": "valued", "windowstyle": "valued", "workingdirectory": "valued", "outputformat": "valued",
+    "inputformat": "valued", "configurationname": "valued", "configurationfile": "valued", "settingsfile": "valued",
+    "custompipename": "valued", "psconsolefile": "valued", "version": "valued", "encodedarguments": "valued",
+    "noprofile": "switch", "nologo": "switch", "noninteractive": "switch", "noexit": "switch", "interactive": "switch",
+    "login": "switch", "mta": "switch", "sta": "switch", "help": "switch", "noprofileloadtime": "switch",
+    "sshservermode": "switch", "servermode": "switch", "socketservermode": "switch", "namedpipeservermode": "switch",
+}
+_PS_ALIASES = {"c": "command", "f": "file", "e": "encodedcommand", "ec": "encodedcommand", "en": "encodedcommand",
+               "cwa": "commandwithargs", "ep": "executionpolicy", "ex": "executionpolicy", "w": "windowstyle",
+               "wd": "workingdirectory", "o": "outputformat", "of": "outputformat", "i": "inputformat",
+               "if": "inputformat", "config": "configurationname", "settings": "settingsfile", "v": "version",
+               "nop": "noprofile", "nol": "nologo", "noni": "noninteractive", "l": "login", "h": "help", "?": "help"}
+
+
+def _ps_param(arg):
+    """Canonical PowerShell host parameter for "-Name" / "/Name", or None when unknown or ambiguous."""
+    name = arg.lstrip("-/").split(":", 1)[0].lower()
+    if not name:
+        return None
+    if name in _PS_ALIASES:
+        return _PS_ALIASES[name]
+    if name in _PS_PARAMS:
+        return name
+    hits = [p for p in _PS_PARAMS if p.startswith(name)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _reads_stdin(verb, args, params):
-    """True when an interpreter takes its program from stdin: no inline-program flag and no script file operand."""
-    if isinstance(params, dict) and any(k in params for k in ("command", "encodedcommand", "file")):
-        return False
-    for a in args:
-        lo = a.lower()
-        if lo in _INLINE_FLAGS:
-            return False
-        if verb in _SH_FAMILY and a.startswith("-") and not a.startswith("--") and len(a) > 1:
-            if "c" in a[1:]:
-                return False
-            if "s" in a[1:]:
+    """True when an interpreter takes its program from stdin.
+
+    Each interpreter's options are walked the way its own parser does, up to the first operand or "--":
+    sh family short clusters char by char (o/O take a value, c = inline program, s = stdin); python short clusters
+    char by char (W/X take a value, c/m = inline program or module); PowerShell host parameters by alias or unique
+    prefix (valued ones consume their value; -Command/-File take the program and "-" means stdin). An unknown or
+    ambiguous PowerShell parameter fails closed (treated as stdin). The first operand after the options is a script
+    file unless it is a stdin path."""
+    if isinstance(params, dict):
+        for k in ("command", "encodedcommand", "file"):
+            if k in params:
+                v = params.get(k)
+                return isinstance(v, str) and v.strip() in _STDIN_OPERANDS
+    i, n = 0, len(args)
+    while i < n:
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if verb in _PS_FAMILY:
+            if not a.startswith(("-", "/")) or a in ("-", "/"):
+                break
+            p = _ps_param(a)
+            if p is None:
                 return True
-    positional = [a for a in args if not a.startswith("-")]
-    return not positional or positional[0] in _STDIN_OPERANDS
+            kind = _PS_PARAMS[p]
+            if kind == "program":
+                inline = a.split(":", 1)[1] if ":" in a else (args[i + 1] if i + 1 < n else "")
+                return p in ("command", "file") and inline.strip() in _STDIN_OPERANDS
+            i += 1 if kind == "switch" or ":" in a else 2
+            continue
+        if not a.startswith(("-", "+")) or a in ("-", "+"):
+            break
+        if a.startswith("--"):
+            long_valued = _SH_LONG_VALUED if verb in _SH_FAMILY else _PY_LONG_VALUED if verb in _PY_FAMILY else ()
+            i += 2 if (a in long_valued and "=" not in a) else 1
+            continue
+        consumed_next = False
+        for k, ch in enumerate(a[1:]):
+            rest = a[k + 2:]
+            if verb in _SH_FAMILY:
+                if ch in "oO":
+                    consumed_next = not rest
+                    break
+                if ch == "c":
+                    return False
+                if ch == "s":
+                    return True
+            elif verb in _PY_FAMILY:
+                if ch in "WX":
+                    consumed_next = not rest
+                    break
+                if ch in "cm":
+                    return False
+        i += 2 if consumed_next else 1
+    return i >= n or args[i] in _STDIN_OPERANDS
+
+
 _DESTRUCTIVE = {"rm", "rmdir", "unlink", "shred", "remove-item", "rd", "del", "erase", "dd", "format",
                 "format-volume", "diskpart"}
 _XARGS_TARGETS = {"rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "remove-item"}
