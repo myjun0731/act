@@ -67,6 +67,7 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | ml | 0.2.2 | PyTorch·ML 도입·추천 파이프라인·벵골어 NLP·MLE 워크플로 스킬 5, pytorch-build-resolver 에이전트. ECC 내재화, allinone 미포함 |
 | media-docs | 0.1.5 | Manim 영상·UI 데모 녹화·HTML 슬라이드 + 외부 서비스 연동(fal.ai·VideoDB·Nutrient·Google Workspace·Blender) 스킬 9. ECC 내재화, allinone 미포함 |
 | obsidian | 0.1.3 | Obsidian MCP (API 키는 설치 시 입력, allinone 미포함) |
+| runguard | 0.1.0 | 실행 기록기·위험 셸 명령 게이트·반복 실패 서킷브레이커 훅(관측 모드 기본). 레포마다 `/runguard:enable`로 켜는 opt-in. allinone 미포함 |
 
 ## 메인테이너
 

@@ -4,6 +4,16 @@
 
 ## [2.1.0] - 2026-11-29
 
+**새 opt-in 플러그인 `runguard` 0.1.0 (실행 기록·안전 게이트·서킷브레이커 훅).**
+- 무엇: Python 표준 라이브러리만 쓰는 훅 3개. `record.py` 는 도구 실행을 레포의 `.act/` 아래 세션별 JSONL 이벤트와 `state.json` 으로 남기고, `gate.py` 는 위험한 셸 명령(중요 경로 재귀 삭제, 강제 push, 파괴적 SQL, 내려받은 내용을 셸로 넘기기 등)을 막고, `breaker.py` 는 같은 실패의 반복을 판정한다(기본 observe 는 기록만, 선택한 block 모드에서는 종료를 막고 이유를 보여 준다).
+- opt-in 2단계: 플러그인을 설치하고, 레포에서 `/runguard:enable` 로 `.act/runguard.json` 마커를 만들어야 기록한다. 훅은 마커나 `.act/` 를 스스로 만들지 않는다. 게이트는 마커와 무관하게 셸 명령에 적용된다.
+- 실패 처리: 게이트는 입력 파싱 실패·내부 예외 때 차단(deny)하고 `hooks.json` 에 `onFailure: "block"` 을 둔다(CLI 2.1.295 이상). 기록기·서킷브레이커는 실패해도 도구를 막지 않도록 명령 끝에 `|| true` 를 붙였고, 오류는 `.act/hook-errors.log` 에 한 줄로 남긴다. 끄기: `RUNGUARD=off`(전체)·`RUNGUARD_GATE=off`(게이트만), 세션 재시작 후 적용.
+- 네트워크 호출 없음, timeout 10초. `settings-payload/`·`rules-payload/` 가 없어 `/core:setup` 이 사용자 설정에 아무것도 병합하지 않는다.
+- 프로젝트 config 신뢰 경계: 클론한 저장소의 `.act/config.json` 이 게이트를 약하게 하거나 성공 신호를 꾸미지 못하도록, `gate.ruleActions`·`gate.allowPaths`·`signals.*` 는 사용자가 레포 밖에서 그 config 의 sha256 을 신뢰 표시했을 때만 적용한다(`~/.config/act/runguard-trusted.txt`, `RUNGUARD_TRUSTED_CONFIG`, `RUNGUARD_TRUST_PROJECT_CONFIG=1`). 무시하면 세션 시작 때 안내 줄 1개를 보인다.
+- allinone 에는 넣지 않았다(의존 목록 불변). allinone·core·sdlc 사용자 동작은 바뀌지 않는다. 이 레포 `.gitignore` 에 `.act/` 를 추가했다.
+- 검증: `scripts/test_hooks.py` 데이터 주도 하네스와 `scripts/hook_tests/*.jsonl` 케이스(정적 검사 `-k static` 포함), `claude plugin validate`.
+- 버전: runguard 0.1.0(신규).
+
 **Apple 플랫폼(iOS·macOS) 개발용 항목 제거 + dev.12 이후 수렴 검증 (dev.13).**
 - 제거(사용자 결정, Apple 플랫폼(iOS·macOS) 개발용 항목):
   - mobile: 스킬 `ios-icon-gen`·`swiftui-patterns`·`liquid-glass-design`·`foundation-models-on-device`·`swift-concurrency-6-2`·`swift-actor-persistence`·`swift-protocol-di-testing`, 에이전트 `swift-reviewer`·`swift-build-resolver`. mobile 은 Android·Compose·KMP·Flutter·Dart 스킬 5개 + 에이전트 2개(flutter-reviewer·dart-build-resolver)가 남는다. dart-build-resolver 의 iOS 빌드 단계(`flutter build ipa`·`pod install`)도 뺐다.
@@ -130,7 +140,7 @@
 - **[high] skill-stocktake 가 Windows 에서 전혀 동작하지 않음**: `scan.sh`·`save-results.sh` 가 jq 에 Bash 프로세스 치환(`<(...)`)을 넘겨, Git Bash + jq.exe 에서 `/proc/<pid>/fd/63` 을 열지 못해 스캔부터 실패했다. 파이프·임시 파일로 바꿨다. 실제 jq 로 스캔→저장(--replace)→quick-diff(변경 없음 → 변경·신규 감지)→병합·입력 거부 10개 모두 통과(설치본 0.5.3 은 첫 단계 실패).
 - **[high] web-artifacts-builder 생성물이 빌드·번들되지 않음**: 의존성을 버전 고정 없이 설치해, 지금 받으면 TypeScript 7(`baseUrl` 제거, TS5102)·react-day-picker 10·react-resizable-panels 4 가 들어와 동봉 컴포넌트(calendar·resizable)가 타입 오류, 번들 단계는 pnpm 12 가 빌드 스크립트를 막아(`ERR_PNPM_IGNORED_BUILDS`) parcel 설치 실패, 새 Vite 템플릿의 `/favicon.svg` 링크로 Parcel 해석 실패. `baseUrl` 제거, react-day-picker `^9`·react-resizable-panels `^2` 고정, pnpm 10+ 에서 parcel 네이티브 빌드만 `--allow-build`, 아이콘 링크는 이름과 무관하게 삭제. 새 폴더에서 init→build→bundle 전 과정 통과(270KB 단일 HTML, 브라우저 렌더·콘솔 오류 0).
 - **[high] mcp-builder 가 최신 mcp 에서 깨짐**: `requirements.txt`·설치 안내에 `mcp` 상한이 없어 지금 받으면 mcp 2.3 이 설치되는데, 2.x 는 `streamablehttp_client`·`FastMCP`(스킬이 가르치는 서버 API)를 바꿔 `connections.py` 가 import 단계에서 죽었다. `mcp>=1.1.0,<2` 로 고정, 2.x 가 깔려 있으면 원인을 알려 주고 멈춤, Python 가이드에 버전 주석. 평가 스크립트 기본 모델을 퇴역한 `claude-3-7-sonnet-20250219` 에서 `claude-sonnet-5-5` 로, API 키가 없으면 서버 연결 전에 한 줄로 안내. mcp 1.30 으로 로컬 stdio 서버 연결·도구 목록·호출(한글) 확인.
-- **[medium] skill-comply 가 Windows 절대 경로가 든 준비 명령을 조용히 건너뜀**: POSIX `shlex.split` 이 역슬래시를 지워 `C:\Users\…` 가 `C:Users…` 가 되고 "샌드박스 밖"으로 버려졌다. Windows 에서는 비 POSIX 분할 후 따옴표만 벗긴다. 자체 테스트 243개 중 240 통과(남은 3개는 확장자 없는 셸 스크립트를 테스트가 직접 실행하는 Windows 한계, 실제 실행 경로와 무관). 생성기 오류에 stdout 꼬리를 넣어 `claude -p` 가 stderr 없이 실패하던 원인(이 PC: 독립 CLI 로그인 만료)이 보이게 했다. 문서의 "dry run 은 비용 없음"도 바로잡았다(생성용 `claude -p` 2회).
+- **[medium] skill-comply 가 Windows 절대 경로가 든 준비 명령을 조용히 건너뜀**: POSIX `shlex.split` 이 역슬래시를 지워 `C:\Users` 아래 경로가 `C:Users…` 처럼 바뀌고 "샌드박스 밖"으로 버려졌다. Windows 에서는 비 POSIX 분할 후 따옴표만 벗긴다. 자체 테스트 243개 중 240 통과(남은 3개는 확장자 없는 셸 스크립트를 테스트가 직접 실행하는 Windows 한계, 실제 실행 경로와 무관). 생성기 오류에 stdout 꼬리를 넣어 `claude -p` 가 stderr 없이 실패하던 원인(이 PC: 독립 CLI 로그인 만료)이 보이게 했다. 문서의 "dry run 은 비용 없음"도 바로잡았다(생성용 `claude -p` 2회).
 - **[low] frontend-slides 다운로드 크기**: export-pdf 첫 실행 다운로드를 "100MB 이상"으로 적었으나 실측 약 750MB(chromium·headless shell·ffmpeg). 실측치와 `PLAYWRIGHT_BROWSERS_PATH` 로 격리하는 법을 적었다. extract-pptx(한글 제목·본문·메모·이미지)·export-pdf(2쪽 PDF) 모두 실제 동작.
 - **[low] test-coverage 의 unittest 명령**: `&&` 로 이어 테스트가 하나라도 실패하면 보고서(json)가 안 만들어졌다. `;` 와 `--source` 로 바꿨다. coverage.py 측정이 표준 라이브러리 trace 결과(100%)와 일치.
 - 확인만 한 것: 공식 마켓을 넣은 격리 설정에서 act `allinone`(의존 15개)·다른 마켓의 올인원 플러그인(의존 12개) 모두 로드 실패 0.

@@ -97,6 +97,11 @@
       "name": "media-docs",
       "source": "./plugins/media-docs",
       "description": "미디어·문서 스킬 (ECC/MIT 내재화, opt-in)"
+    },
+    {
+      "name": "runguard",
+      "source": "./plugins/runguard",
+      "description": "실행 기록·위험 셸 명령 게이트·반복 실패 서킷브레이커 훅 (opt-in, 마커가 있는 레포에서만 기록)"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [
