@@ -20,6 +20,16 @@ production code). A gate copy that does not exist yet is reported as a mismatch 
         rg_gate._cwd_base(cwd, root) == normalized cwd when rg_scope.rel_of(cwd, root) is a non-empty rel, else None.
   freezerel(seed=0, n=1000)
         rg_gate._freeze_paths(raw, nt) == rg_scope.freeze_paths(raw, nt).
+  validpath(seed=0, n=1000)
+        {"mismatch", "count", "total", "fixed"} (act-prd-phase3 D-3-16, AC-049-4): rg_gate._valid_path_str (the gate
+        copy) == rg_core.valid_path_str (the canonical rule) on VP_FIXED (empty, 4096 and 4097 characters, NUL, five
+        non-strings, the limit argument) and on one generated (value, limit) per seed in seed..seed+n-1 (lengths around
+        0, small and the 4096 boundary, NUL and separators, non-strings, limits None/0/1/4/4096). The returned object
+        must be the input itself on both sides.
+  shortname(seed=0, n=1000)
+        {"mismatch", "count", "total", "fixed"} (act-prd-phase3 D-3-04, AC-044-4): rg_gate._has_short_name == the
+        canonical rg_scope.has_short_name on SN_FIXED (the 9 AC-044-2/3 names and 12 variants) and on one generated
+        path per seed; the pattern literal and flags of the two SHORT_NAME_RE are compared as well.
   flavours(func, args)
         {"nt": rg_scope.<func>(*args, nt=True), "posix": rg_scope.<func>(*args, nt=False)}: one case covering both
         flavours of a function that takes nt (pairs counts it once on each side).
@@ -69,6 +79,21 @@ _WT_NAMES = ("agent-x", "Agent-X", "a.b_c-1", "bad name", "..", ".", "x" * 65, "
 _FREEZE_ITEMS = ("src", "src/x", "src\\x", "Src\\X", "docs/", "a/./b", "/abs", "//unc/x", "\\\\unc\\x", D + "x",
                  D + "\\x", "d:/x", "..", "../x", "a/../..", "a/..", ".", "./", "", "x/../y", "a\0b", "~", "a b",
                  "x" * 256, "x" * 257, 7, None)
+
+# D-3-16: fixed valid_path_str inputs as (value, limit); limit None means the default
+VP_FIXED = (("", None), ("a" * 4096, None), ("a" * 4097, None), ("a\x00b", None), (None, None), (1, None),
+            (True, None), (["a"], None), ({"a": 1}, None), ("abcd", 4), ("abcde", 4))
+_VP_CHARS = ("a", "/", "\\", ".", " ", "\x00", "\u00e9", ":")
+_VP_NONSTR = (None, 0, 1, True, False, 1.5, b"a", ["a"], {"a": 1}, ("a",))
+_VP_LIMITS = (None, None, None, 0, 1, 4, 4096)
+
+# D-3-04: fixed 8.3 inputs: AC-044-2 positives, AC-044-3 negatives, then 12 variants (case, "\\" and "/" mixed, drive,
+# UNC, extension 0-4 characters, 7 digits, 7-character name, device prefix)
+SN_FIXED = ("CLAUDE~1", "PROGRA~2\\x", "DOCUME~1.TXT",
+            "~/.config", "a~b", "~", "file.txt~", "foo~bar~", "x~1234567",
+            "claude~1", "a/PROGRA~2\\b", D + "\\Users\\RUNNER~1\\x", "\\\\srv\\share\\DOCUME~1\\y", "ABC~1.",
+            "ABC~1.T", "ABC~1.TXTX", "ABCDEFG~1", "A~123456", "A~1234567", "\\\\?\\" + D + "\\PROGRA~1", ".A~1")
+_SN_NAME = ("a", "Z", "1", " ", "-", "_", "~", ".", "$", "é")
 
 PAIR_FUNCS = {
     "rg_scope": ("is_nt", "norm", "under", "resolve", "rel_of", "worktree_rel", "strip_worktree", "in_scope",
@@ -270,6 +295,96 @@ def freezerel(seed=0, n=1000):
             raw = [rng.choice(_FREEZE_ITEMS) for _ in range(rng.randint(1, 9))]
         rep.cmp("freezerel", [raw, nt], _call(s.freeze_paths, raw, nt), _call(g._freeze_paths, raw, nt))
     return {"mismatch": rep.mismatch, "count": rep.count, "total": int(n)}
+
+
+def _vp_desc(v, limit):
+    """Short JSON form of a valid_path_str input (long strings by length)."""
+    if isinstance(v, str):
+        d = ["str", len(v), v[:16], "\x00" in v]
+    else:
+        d = [type(v).__name__, repr(v)[:16]]
+    return d + [limit]
+
+
+def _vp_call(fn, v, limit):
+    r = _call(fn, v) if limit is None else _call(fn, v, limit)
+    if r[0] == "ok":
+        return ["ok", None if r[1] is None else ("same" if r[1] is v else "other")]
+    return r
+
+
+def _vp_gen(rng):
+    limit = rng.choice(_VP_LIMITS)
+    if rng.random() < 0.1:
+        return rng.choice(_VP_NONSTR), limit
+    size = rng.choice((0, 1, 2, rng.randint(0, 64), 4095, 4096, 4097))
+    v = "".join(rng.choice(_VP_CHARS) if rng.random() < 0.2 else "a" for _ in range(size))
+    return v, limit
+
+
+def validpath(seed=0, n=1000):
+    c, g = _mod("rg_core"), _mod("rg_gate")
+    rep = _Report()
+    for name, mod, attr in (("rg_core.valid_path_str", c, "valid_path_str"),
+                            ("rg_gate._valid_path_str", g, "_valid_path_str")):
+        if not hasattr(mod, attr):
+            rep.absent(name)
+    if rep.count:
+        return {"mismatch": rep.mismatch, "count": rep.count, "total": 0, "fixed": 0}
+    inputs = list(VP_FIXED)
+    for k in range(int(seed), int(seed) + int(n)):
+        inputs.append(_vp_gen(random.Random(k)))
+    for v, limit in inputs:
+        rep.cmp("validpath", _vp_desc(v, limit), _vp_call(c.valid_path_str, v, limit),
+                _vp_call(g._valid_path_str, v, limit))
+    return {"mismatch": rep.mismatch, "count": rep.count, "total": int(n), "fixed": len(VP_FIXED)}
+
+
+def _sn_gen(rng):
+    """One generated path for shortname: 1-4 components joined by "/" or "\\" (drive or UNC prefix sometimes), each
+    built around a "~" with name, digit and extension lengths on both sides of the 8.3 bounds."""
+    if rng.random() < 0.05:
+        return rng.choice(_VP_NONSTR)
+    comps = []
+    for _ in range(rng.randint(1, 4)):
+        if rng.random() < 0.3:
+            comps.append(rng.choice(_SEGS))
+            continue
+        name = "".join(rng.choice(_SN_NAME) for _ in range(rng.randint(0, 8)))
+        digits = "".join(rng.choice("0123456789") for _ in range(rng.randint(0, 8)))
+        c = name + rng.choice(("~", "~", "~", "", "~~")) + digits
+        if rng.random() < 0.5:
+            c += "." + "".join(rng.choice(_SN_NAME) for _ in range(rng.randint(0, 5)))
+        comps.append(c)
+    sep = rng.choice(("/", "\\"))
+    p = sep.join(comps)
+    pre = rng.choice(("", "", "", D + "\\", "\\\\srv\\share\\", "/", "\\\\?\\" + D + "\\"))
+    return pre + p
+
+
+def shortname(seed=0, n=1000):
+    """{"mismatch", "count", "total", "fixed"} (act-prd-phase3 D-3-04, AC-044-4): rg_gate._has_short_name (the gate
+    copy) == rg_scope.has_short_name (canonical) on SN_FIXED and one generated input per seed in seed..seed+n-1, plus
+    the pattern literal and flags of rg_gate._SHORT_NAME_RE == rg_scope.SHORT_NAME_RE."""
+    s, g = _mod("rg_scope"), _mod("rg_gate")
+    rep = _Report()
+    for name, mod, attr in (("rg_scope.has_short_name", s, "has_short_name"),
+                            ("rg_scope.SHORT_NAME_RE", s, "SHORT_NAME_RE"),
+                            ("rg_gate._has_short_name", g, "_has_short_name"),
+                            ("rg_gate._SHORT_NAME_RE", g, "_SHORT_NAME_RE")):
+        if not hasattr(mod, attr):
+            rep.absent(name)
+    if rep.count:
+        return {"mismatch": rep.mismatch, "count": rep.count, "total": 0, "fixed": 0}
+    rep.cmp("pattern", "SHORT_NAME_RE", [s.SHORT_NAME_RE.pattern, s.SHORT_NAME_RE.flags],
+            [g._SHORT_NAME_RE.pattern, g._SHORT_NAME_RE.flags])
+    inputs = list(SN_FIXED)
+    for k in range(int(seed), int(seed) + int(n)):
+        inputs.append(_sn_gen(random.Random(k)))
+    for v in inputs:
+        desc = v if isinstance(v, str) else [type(v).__name__, repr(v)[:16]]
+        rep.cmp("shortname", desc, _call(s.has_short_name, v), _call(g._has_short_name, v))
+    return {"mismatch": rep.mismatch, "count": rep.count, "total": int(n), "fixed": len(SN_FIXED)}
 
 
 def flavours(func, args):

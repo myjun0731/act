@@ -39,7 +39,8 @@ _FALLBACK = {
     ("store", "lockTimeoutMs"): 3000,
 }
 _HOOK_BY_EVENT = {"PostToolUse": "record", "PostToolUseFailure": "record", "SessionStart": "record",
-                  "Stop": "breaker", "SubagentStop": "breaker", "UserPromptSubmit": "breaker", "Breaker": "breaker"}
+                  "Stop": "breaker", "SubagentStop": "breaker", "UserPromptSubmit": "breaker", "Breaker": "breaker",
+                  "StopFailure": "record"}
 _SK_RE = re.compile(r"^[0-9a-f]{16}$")
 _RUN_RE = re.compile(r"^[0-9a-f]{12}$")
 _O_BINARY = getattr(os, "O_BINARY", 0)

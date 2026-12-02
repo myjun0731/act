@@ -18,6 +18,9 @@ Rules (in order)
   4. A target outside root is not freeze's business: no decision.
   5. A root-relative target inside one of the frozen paths (a .claude/worktrees/<name>/ prefix is stripped first) is
      allowed: no decision. Anything else is (freeze.action, "G9"), freeze.action being "deny" (default) or "ask".
+  6. Windows 8.3 short names (act-prd-phase3 REQ-044, nt only): where rules 4 and 5 give no decision, a target with a
+     short name component (rg_scope.has_short_name; below root its root-relative part, outside root the whole path)
+     is ("ask", "G9"), since CLAUDE~1-style names may alias any long name. A decision of rules 2-5 is never weakened.
 The reason text comes from rg_core.TEMPLATES["G9"] in edit.py; nothing here carries a path out.
 Imports rg_scope only (stdlib otherwise). Inputs it cannot place give no decision; unexpected errors are left to the
 feature isolation of rg_feat.decide (logged there, counted as no decision).
@@ -99,6 +102,15 @@ def _posix_rel(n, r):
     return n[cut:].replace("\\", _POSIX_BS)
 
 
+def _short(p):
+    """p (normalized nt path, or its root-relative part) holds a Windows 8.3 short name component. An error in the
+    predicate counts as a short name, so the edit is asked about instead of failing (AC-054-2)."""
+    try:
+        return rg_scope.has_short_name(p)
+    except Exception:
+        return True
+
+
 def decide_edit(x):
     """(decision | None, "G9" | None) for one edit (see the module docstring)."""
     if not isinstance(x, dict):
@@ -134,9 +146,9 @@ def decide_edit(x):
                 return ("deny", RULE)
         rel = rg_scope.rel_of(n, root)
         if rel is None:
-            return (None, None)
+            return ("ask", RULE) if _short(n) else (None, None)
         if rg_scope.in_scope(rel, paths, True):
-            return (None, None)
+            return ("ask", RULE) if _short(rel) else (None, None)
         return (_action(x.get("cfg")), RULE)
 
     # POSIX root: the target keeps the POSIX flavour even when its name contains "\\" (finding review n1)

@@ -52,7 +52,7 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | allinone | 0.5.4 | 메타 플러그인: core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research + 공식 플러그인 8종 |
 | dev-toolkit | 0.12.6 | Java·Spring·DB·레거시·설계·협업·디버깅·TDD·PICT·MCP·코드 품질·외부 연동(Jira·CodeScene·Exa·웹 조사 등, MCP 필요) 스킬 62, 동적 워크플로 11, 리뷰·구현 에이전트 16, 커버리지 커맨드, 규칙 원본 |
 | core | 0.5.7 | 비밀파일 가드·prettier 훅, 상태줄, /remember·/recall, /core:setup, 설정 정리·스킬 점검 스킬 5 |
-| sdlc | 0.6.4 | 분석→설계→구현→테스트→리뷰→보고서 동적 워크플로 7 + 진행 스킬(`/sdlc:pipeline`) + 스킬 17(orch-* 시나리오 오케스트레이션 6, production-audit, search-first, 이슈 리뷰·문서·모듈 거버넌스·스토리 진행·오픈소스 공개 파이프라인 등). 분석·설계는 사용자 지정 품질까지 반복, 이후 자동 연계. review는 2계층(제네릭+유형별 전문 리뷰어+보안 상시 레인), dev-toolkit 전문 에이전트·스킬 재사용(의존, 미설치 시 제네릭 폴백). 토큰 모델 라우팅(judges·리뷰어·verify→sonnet, 기계→haiku) |
+| sdlc | 0.7.0 | 분석→설계→구현→테스트→리뷰→보고서 동적 워크플로 7 + 진행 스킬(`/sdlc:pipeline`) + 스킬 18(orch-* 시나리오 오케스트레이션 6, production-audit, search-first, 회고 `/sdlc:retro`(읽기 전용, 도구 제한은 advisory), 이슈 리뷰·문서·모듈 거버넌스·스토리 진행·오픈소스 공개 파이프라인 등). HITL 게이트 질문 형식(`pipeline/hitl-gate.md`)은 기존 게이트의 형식만 정하고 게이트를 늘리지 않는다. 분석·설계는 사용자 지정 품질까지 반복, 이후 자동 연계. review는 2계층(제네릭+유형별 전문 리뷰어+보안 상시 레인), dev-toolkit 전문 에이전트·스킬 재사용(의존, 미설치 시 제네릭 폴백). 토큰 모델 라우팅(judges·리뷰어·verify→sonnet, 기계→haiku). allinone 포함 |
 | agentic | 0.4.5 | 에이전트 아키텍처·루프·파이프라인·보안 설계·평가·멀티에이전트 협의 스킬 41 (외부 원본 내재화, MIT) |
 | design-eng | 0.2.2 | 디자인·애니메이션 스킬 7종 |
 | overkill | 0.1.3 | 더 고급·극대화된 대안을 복잡도 점수와 함께 제시 (santiago-vargas-de-kruijf/claude-overkill 사본, MIT) |
@@ -67,7 +67,8 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | ml | 0.2.2 | PyTorch·ML 도입·추천 파이프라인·벵골어 NLP·MLE 워크플로 스킬 5, pytorch-build-resolver 에이전트. ECC 내재화, allinone 미포함 |
 | media-docs | 0.1.5 | Manim 영상·UI 데모 녹화·HTML 슬라이드 + 외부 서비스 연동(fal.ai·VideoDB·Nutrient·Google Workspace·Blender) 스킬 9. ECC 내재화, allinone 미포함 |
 | obsidian | 0.1.3 | Obsidian MCP (API 키는 설치 시 입력, allinone 미포함) |
-| runguard | 0.1.5 | 실행 기록기·위험 셸 명령 게이트·반복 실패 서킷브레이커 훅(관측 모드 기본). 레포마다 `/runguard:enable`로 켜는 opt-in. allinone 미포함 |
+| qa | 0.1.0 | QA 자동화·시각 회귀 안내(문서만, 훅·스킬 없음): 브라우저 시험 도구의 역할 구분, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 안내. opt-in, allinone 미포함 |
+| runguard | 0.6.0 | 실행 기록기·위험 셸 명령 게이트·반복 실패 서킷브레이커 훅(관측 모드 기본), freeze(strict 모드 opt-in), 세션 시작 때 기대 플러그인 목록 대조(`registry.json`), API 오류로 끝난 턴의 StopFailure 기록. 레포마다 `/runguard:enable`로 켜는 opt-in. allinone 미포함(not in allinone: hooks with side effects, opt-in): 훅이 셸 명령을 막고 레포에 기록을 쓰므로 설치를 따로 고른다. Registry diff and StopFailure recording reach only users who install runguard. CLI 2.1.295 이상, StopFailure 기록은 2.1.322·2.1.331에서 확인 |
 
 ## 메인테이너
 

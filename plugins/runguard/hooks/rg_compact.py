@@ -24,6 +24,8 @@ import re
 
 PREFIX = "[runguard] "
 UNIT_FIELDS = ("unitId", "name")   # the only unit fields a summary line shows (no tool-derived strings)
+# Closed unit states. rg_compact may not import rg_runs (case p2.hooks.skel.imports), so this is the one definition;
+# case p3.3a.cons.runsconst.01 keeps it disjoint from rg_runs.OPEN_LOOP_STATES and holding the state a run end writes.
 CLOSED_LOOP_STATES = ("done", "failed")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 MAX_SIGNALS = 16

@@ -9,6 +9,7 @@
 | 훅 | record (SessionStart·PostToolUse·PostToolUseFailure) | 서브에이전트·워크플로·셸·편집 이벤트를 대상 레포의 `.act/`에 기록한다. 셸 명령은 비밀값을 가린(`***`) 요약만 남긴다. 마커가 있을 때만 쓴다 |
 | 훅 | record pre (PreToolUse, `Agent`·`Task`·`Workflow`) | 서브에이전트·워크플로 호출을 대기 항목으로 적어 두고, 같은 입력의 이전 호출을 찾아 `cache_hit`을 기록한다(기록만, 재사용 안내 없음). 출력 없음 |
 | 훅 | record start (SubagentStart) | 대기 항목과 짝지어 호출 체인(parentId·depth)을 만들고 순환(`cycle`)·깊이 초과(`depth_warn`)를 기록한다(관측만, 막지 않음). 출력 없음 |
+| 훅 | record stopfail (StopFailure) | API 오류로 턴이 끝나면 이벤트 1줄(`StopFailure`, 요약 `stopfail <코드>`)과 상태의 오류 코드별 건수만 남긴다. 오류 문구는 저장하지 않고 글자 수만 남긴다. 재시도·모델 전환은 하지 않는다(`docs/prd-ecosystem/FALLBACK.md`). 마커가 있을 때만 쓰고, `RUNGUARD_STOPFAIL=off`로 끈다 |
 | 훅 | record compact (PreCompact) | 컴팩트 직전에 이벤트 1줄을 남긴다. 현재 run 상태·열린 unit을 고정 형식 요약 줄로 출력해 컴팩트 요약에 남긴다(`RUNGUARD_COMPACT=off`면 출력만 끈다) |
 | 훅 | breaker (Stop·SubagentStop·UserPromptSubmit) | 재시도 소진·같은 오류 반복·진전 없음을 판정한다. 기본 `observe`는 기록만 하고, `block`이면 종료를 막고 다시 고치라고 알린다 |
 | 훅 | edit (PreToolUse, `Edit`·`Write`·`MultiEdit`·`NotebookEdit`) | freeze가 켜져 있으면 범위 밖 편집을 거부(deny)하고, 같은 파일을 120초 안에 다른 owner가 편집했는지 claims로 관측한다. 마커가 있을 때만 동작하고, 실패해도 편집을 막지 않는다(` \|\| true`) |
@@ -19,6 +20,7 @@
 
 ## 필요한 것
 - Claude Code CLI **2.1.295 이상**. 게이트 훅의 `onFailure: "block"`(게이트 스크립트가 죽으면 셸을 막는 설정)은 2.1.295부터 지원된다. 그보다 낮은 버전은 이 키를 무시하므로 게이트 스크립트가 실패하면 명령이 그대로 실행된다(fail-open).
+- StopFailure 기록(0.6.0)은 CLI 2.1.322와 2.1.331에서 확인했다. 그보다 오래된 CLI는 확인하지 않았다. 확인한 두 버전 모두 모르는 이벤트 키가 든 훅 파일도 나머지 훅을 그대로 실었으므로, StopFailure를 모르는 CLI에서도 게이트·기록 훅은 동작할 것으로 본다(미확인): "StopFailure recording was checked with Claude Code 2.1.322 and 2.1.331. Older versions were not checked; a hooks file with an unknown event key was still loaded by both checked versions."
 - Python 3.8 이상(`python` 명령). 모든 훅이 Python 표준 라이브러리 스크립트다.
 
 ## 설치 직후 점검
@@ -66,12 +68,35 @@
 | .gitignore 안내(최초 1회) | `[runguard] add {dir}/ to .gitignore to keep run records out of commits.` |
 | 브레이커 block 모드 | `[runguard] breaker block mode is on; do not combine with other blocking Stop hooks.` |
 | 게이트 스크립트 없음 | `[runguard] gate script missing; shell safety gate is not active.` |
-| 신뢰하지 않은 프로젝트 config | `[runguard] project config not trusted; {n} gate/signals settings ignored. See the runguard README (project config trust).` |
+| 신뢰하지 않은 프로젝트 config | `[runguard] project config not trusted; {n} gate/signals/freeze/claims settings ignored. See the runguard README (project config trust).` |
 | 세션 상태를 v2로 올림(resume, 1회) | `[runguard] session state upgraded to schemaVersion 2; runguard 0.1.x hooks will stop recording this session.` |
 | observe 모드에서 막았을 판정이 있음(resume) | `[runguard] breaker observe mode: would_block={n} in this run; block mode stays opt-in (see README).` |
 | freeze가 켜져 있음(`.act/freeze.json`이 유효) | `[runguard] freeze active: {n} path(s); edits outside are denied; shell writes ask (non-interactive runs: set gate.escalateAskModes).` |
+| 기대 플러그인이 꺼져 있거나 목록 밖 플러그인이 켜져 있음(startup) | `[runguard] registry {verdict} plugin:{ident}` |
+| 기대 버전과 설치 버전이 다름(startup) | `[runguard] registry version plugin:{ident} expected={ver} installed={ver2}` |
+| 차이가 5건을 넘음(startup) | `[runguard] registry +{n} more` |
 
 훅 오류 건수는 실제 오류 줄만 센다. 설정 경고(`ConfigWarning`)와 안내 기록(`NoSessionId`)은 세지 않지만, G8 off를 무시했다는 경고(`ConfigWarning gate.ruleActions.G8`)는 예외로 1건으로 센다. 같은 설정 내용에 대한 경고는 한 번만 남으므로 설정을 고치기 전까지 세션마다 반복되지 않는다.
+
+## 기대 플러그인 목록 대조 (registry)
+`<act>/registry.json`에 이 프로젝트에서 켜 두기를 기대하는 플러그인 목록을 적으면, 세션이 새로 시작(startup)될 때 실제로 켜진 플러그인과 대조해 차이만 SessionStart 안내 줄로 보여 준다. 관측만 한다. 플러그인을 켜거나 끄지 않고, 도구 실행을 막지 않으며, 디스크에 아무것도 쓰지 않는다.
+
+- 형식은 `docs/prd-ecosystem/schemas/registry.v1.schema.json`이다. 최상위 `version`(1)과 `entries`(최대 256항목)가 필수이고 `exhaustive`(bool, 기본 `false`)는 선택이다. 각 항목은 `kind`(`plugin`|`skill`|`mcp`)와 `name`이 필수, `marketplace`와 `version`이 선택이다. 예: `{"version": 1, "entries": [{"kind": "plugin", "name": "qa", "marketplace": "act", "version": "0.1.0"}]}`
+- 실제 목록은 settings의 `enabledPlugins`(사용자 `~/.claude/settings.json` 또는 `CLAUDE_CONFIG_DIR`, 프로젝트 `.claude/settings.json`, `.claude/settings.local.json` 순서로 합치고 뒤가 우선)에서 값이 true인 플러그인이다. 설치 버전은 설정 디렉터리의 `plugins/installed_plugins.json`에서 읽는다.
+- 비교 대상은 `kind`가 `plugin`인 항목뿐이다. skill and mcp entries are accepted but not compared yet. 스키마에서는 유효하지만, 실제 skill·MCP 목록을 정적으로 얻을 수 없어 오탐이 나므로 대조에서 뺀다.
+- 키는 `name@marketplace`다. 항목에 `marketplace`가 없으면 같은 `name`의 켜진 플러그인이 하나라도 있으면 일치로 본다.
+
+| 판정 | 조건 |
+|---|---|
+| `missing` | 기대 항목이 켜진 플러그인 목록에 없다 |
+| `version` | 기대 항목에 `version`이 있고, 설치 목록을 읽을 수 있고, 설치된 버전 중에 그 값이 없다 |
+| `extra` | 최상위 `exhaustive: true`일 때만. 켜져 있지만 기대 목록에 없는 플러그인이다 |
+
+- `exhaustive`를 생략하거나 `false`로 두면 `extra`는 나오지 않는다. 기대 목록을 일부만 적어도 소음이 없게 하려는 기본값이다. 대신 목록 밖 플러그인이 켜져 있는지 보고 싶다면 `"exhaustive": true`를 직접 넣어야 한다. 이 플래그를 모르면 `extra`를 볼 수 없다.
+- 줄 순서는 `missing` → `version` → `extra`이고, 같은 판정 안에서는 이름(대소문자 무시)과 marketplace 순이다. 최대 5줄을 보여 주고, 차이가 더 있으면 `[runguard] registry +{n} more` 한 줄을 덧붙인다.
+- 출력 이름은 비밀값 마스킹을 거친다. 토큰처럼 보이는 이름은 `?`로 바뀐다. 경로는 출력하지 않는다.
+- 다음 경우에는 레지스트리 줄이 하나도 나오지 않는다. resume·clear로 시작한 세션, act 마커(`runguard.json`)가 없음, `registry.json` 없음, JSON이 깨졌거나 스키마에 맞지 않음, 65,536바이트 초과, 심볼릭 링크, settings를 하나도 읽지 못함. `installed_plugins.json`을 읽지 못하면 `version` 판정만 건너뛴다.
+- 끄기: settings `env`에 `RUNGUARD_REGISTRY=off`를 넣고 세션을 재시작하거나, `<act>/registry.json`을 지운다. `RUNGUARD_REGISTRY=off`는 이 대조 줄만 끄고 다른 기록·게이트는 그대로 둔다. `RUNGUARD=off`면 이 기능도 함께 꺼진다.
 
 ## 스위치와 설정
 우선순위는 환경변수 > `<act>/config.json` > 기본값이다. **settings의 env 변경은 세션 재시작 후 반영되고, `config.json` 변경은 다음 훅 호출부터 반영된다.** 범위를 벗어난 값은 경계값으로 맞추고, 깨진 config는 기본값으로 동작하며 `hook-errors.log`에 경고 1줄을 남긴다.
@@ -89,6 +114,8 @@
 | `RUNGUARD_FREEZE` | on | on\|off | off면 freeze만 끈다(편집 훅의 freeze 판정과 게이트 G9s) |
 | `RUNGUARD_CLAIMS` | on | on\|off | off면 편집 claims 기록과 `claim_conflict`만 끈다 |
 | `RUNGUARD_GATE_CWD` | on | on\|off | off면 게이트가 훅 입력의 cwd를 쓰지 않고 프로젝트 루트 기준으로 판정한다 |
+| `RUNGUARD_REGISTRY` | on | on\|off | off면 SessionStart의 기대 플러그인 목록(`registry.json`) 대조 줄만 끈다 |
+| `RUNGUARD_STOPFAIL` | on | on\|off | off면 StopFailure(API 오류로 끝난 턴) 기록만 끈다 |
 
 `<act>/config.json` 키(섹션별 객체, 예: `{"breaker": {"mode": "block"}}`):
 
@@ -117,6 +144,7 @@
 | `chain.warnDepth` | 3 | 1~10(범위 밖이면 기본값) | 서브에이전트 호출 깊이가 이 값을 넘으면 `depth_warn` 이벤트를 남긴다(관측만) |
 | `tokens.warnAt` | `null` | 1 이상의 정수 또는 `null` | run의 서브에이전트 결과 토큰 합(근사)이 이 값에 처음 닿으면 `budget_warn` 이벤트 1줄. `null`이면 경고 없음 |
 | `freeze.action` | deny | deny\|ask | freeze 중(`.act/freeze.json`) 범위 밖 편집의 결정. ask는 신뢰한 config에서만 적용(아니면 deny 유지, 경고 `untrusted.freeze.action`). act 디렉터리 안 편집은 이 값과 무관하게 거부 |
+| `freeze.strict` | `false` | true\|false | freeze가 유효할 때 셸 쓰기 확인(G9s)과 보호 경로 확인(G1p)을 거부(deny)로 올린다. 강화 방향인 true는 신뢰하지 않은 config에서도 적용하고, 완화 방향인 false는 신뢰한 config에서만 적용한다(아니면 버리고 경고 `untrusted.freeze.strict`). bool이 아니면 기본값과 경고. 아래 "strict 모드" |
 | `claims.mode` | observe | observe\|ask | 다른 owner가 120초 안에 편집한 파일을 다시 편집하면 observe는 `claim_conflict` 이벤트만, ask는 확인(ask)도 한다. owner는 서브에이전트 편집이면 그 `agent_id`, 메인 세션 편집이면 세션 단위다(아래 "편집 claims") |
 | `gate.ruleActions` | `{}` | 키 `G1o` `G2o` `G4`~`G8` `G10`, 값 deny\|ask\|off | 조정 가능한 규칙의 결정을 바꾼다. `G0`~`G3`은 바꿀 수 없다. `G8`은 deny 또는 ask만 받는다(off 불가). off를 넣으면 무시하고 `hook-errors.log`에 경고를 남긴다 |
 
@@ -124,6 +152,7 @@
 `<act>/config.json`은 프로젝트 안에 있어서, 남이 만든 저장소를 클론하면 그 저장소가 정한 값이 따라온다. 그래서 안전에 영향을 주는 키는 **사용자가 그 config 내용을 신뢰한다고 표시했을 때만** 적용한다.
 
 - 대상 키: `gate.ruleActions`(규칙을 끄거나 약하게 하는 값), `gate.allowPaths`, `gate.escalateAskModes`, `signals.buildCommands`, `signals.lintCommands`, `signals.uiCommands`. 그 밖의 키(breaker·record·store·chain·tokens, `gate.maxUnwrapDepth`)는 신뢰 표시 없이 적용된다.
+- freeze·claims 키는 방향으로 나눈다. 강화 값(`freeze.strict` true, `claims.mode` ask)은 신뢰 표시 없이 적용하고, 완화 값(`freeze.action` ask, `freeze.strict` false)은 신뢰한 config에서만 적용한다.
 - 신뢰 표시 방법(모두 프로젝트 밖에서 한다):
   - config 파일의 sha256을 `~/.config/act/runguard-trusted.txt`에 한 줄에 하나씩 적는다. 확인 명령: `python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" .act/config.json`
   - 또는 환경변수 `RUNGUARD_TRUSTED_CONFIG`에 sha256을 적는다(쉼표·공백 구분).
@@ -166,7 +195,7 @@
 ## freeze (편집 범위 고정)
 - `/runguard:freeze <dir> [dir …]`(프로젝트 상대 경로 1~8개)가 `.act/freeze.json`을 쓴다. 마커가 있는 레포에서만 동작한다.
 - 켜져 있는 동안 편집 도구로 범위 밖 파일을 고치면 거부(G9)하고, 셸 쓰기·삭제 명령이 범위 밖을 가리키면 확인(G9s)한다. act 디렉터리 안 편집은 항상 거부하므로 편집으로 freeze를 바꿀 수 없다. worktree 안 경로는 `.claude/worktrees/<이름>/` 접두를 벗겨 같은 범위로 판정한다.
-- 해제는 `/runguard:unfreeze`다. 셸 `rm .act/freeze.json`으로 지우므로 G9s 확인을 사람이 승인해야 한다.
+- 해제는 `/runguard:unfreeze`다. 셸 `rm .act/freeze.json`으로 지우므로 G9s 확인을 사람이 승인해야 한다. strict 모드에서도 이 정확한 명령은 확인(ask)으로 남는다.
 - `freeze.json`이 깨졌거나 규칙(절대 경로·`..` 탈출·빈 값 등)을 어기면 freeze 전체가 꺼진다. 셸 명령을 막는 G0으로 번지지 않는다.
 - 범위 밖 삭제도 확인한다(빌드 정리 포함). 빌드 정리가 잦으면 `build` 같은 디렉터리를 freeze 경로에 함께 넣는다. 프로젝트 밖 임시 경로와 `/dev/null` 같은 장치는 보지 않는다.
 - **freeze는 샌드박스가 아니다.** 편집 도구와 G9s 표에 있는 셸 쓰기 명령만 본다. 스크립트 파일 안의 쓰기, 인라인 인터프리터, 표 밖 명령으로 쓰는 것은 막지 못한다(아래 "freeze·claims·worktree 한계").
@@ -174,7 +203,29 @@
 ### 헤드리스 실행에서 freeze
 - 편집 도구 경로(G9 거부)는 권한 모드와 상관없이 적용된다.
 - 셸 쓰기 확인(G9s)과 보호 경로 확인(G1p)은 ask라서, 기본값에서는 물어볼 사람이 없는 비대화형 실행에서 통과할 수 있다.
-- 무인 실행에서 막으려면 신뢰한 config에 그 실행의 권한 모드를 넣는다. 예: `{"gate": {"escalateAskModes": ["default"]}}`. 그 모드에서는 G8·G9s·G1p 확인이 거부로 바뀐다(강화 방향만 있다).
+- 무인 실행에서 막으려면 신뢰한 config에 그 실행의 권한 모드를 넣는다. 예: `{"gate": {"escalateAskModes": ["default"]}}`. 그 모드에서는 G8·G9s·G1p 확인이 거부로 바뀐다(강화 방향만 있다). 한 명령에 다른 규칙의 확인(G4·G5 등)이 앞에 있어도 이 세 규칙 중 하나가 있으면 그 규칙으로 판정한다.
+- 권한 모드와 상관없이 freeze 중 G9s·G1p를 막으려면 `freeze.strict`를 켠다(아래 "strict 모드"). G8은 strict 대상이 아니다.
+
+### strict 모드 (freeze.strict)
+0.6.0에서 더한 설정이다. 기본은 꺼져 있다(`false`).
+- 켜는 법: config에 `{"freeze": {"strict": true}}`를 둔다. 강화 방향이라 신뢰 표시가 없어도 적용된다.
+- 효과: freeze가 유효할 때(`.act/freeze.json`이 있고 규칙에 맞을 때)만 동작한다. 그때 셸 쓰기·삭제 확인(G9s)과 보호 경로 재귀 삭제 확인(G1p)이 거부(deny)로 바뀐다. 규칙 이름(G9s·G1p)은 그대로다. 한 명령에 다른 규칙의 확인이 앞에 있어도(`git reset --hard; echo x > out.txt`) G9s·G1p가 있으면 그 규칙으로 거부한다. 편집 도구 경로(G9)와 G8·G10 등 다른 규칙은 바뀌지 않는다.
+- freeze가 없거나 깨졌거나 `RUNGUARD_FREEZE=off`면 strict도 아무것도 하지 않는다.
+- 예외: `/runguard:unfreeze`가 실행하는 정확한 명령 `rm .act/freeze.json`(act 디렉터리 이름을 바꿨으면 `rm <이름>/freeze.json`)은 확인(ask)으로 남는다. 앞뒤 공백 말고는 글자가 하나라도 다르면(`rm -f`, `;`·`&&`로 이은 명령, 따옴표) 예외가 아니다. Windows에서는 대소문자를 구분하지 않는다.
+- strict 판정 중 내부 오류가 나면 원래 판정(ask)을 그대로 두고 `hook-errors.log`에 `StrictEscalate` 1줄을 남긴다. 셸 명령 전체를 막는 G0으로 번지지 않는다.
+
+### strict 모드 풀기 (Leaving strict mode)
+strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이전트는 `.act/config.json`도 고칠 수 없다(freeze 중 act 디렉터리 안 편집은 G9가 막는다). 아래 순서대로 시도한다.
+1. `/runguard:unfreeze`를 실행한다. 정확한 명령 `rm .act/freeze.json`은 예외라 확인(ask)이 나오고, 사용자가 승인하면 freeze가 풀린다.
+2. 사용자가 자기 터미널(Claude Code 밖)에서 `.act/freeze.json`을 지운다. 게이트는 에이전트의 도구 호출만 본다. strict는 freeze가 유효할 때만 동작하므로 파일이 없어지면 효과도 끝난다.
+3. settings `env`에 `RUNGUARD_FREEZE=off`를 넣고 세션을 다시 시작한다. freeze와 strict가 함께 꺼진다.
+4. strict를 신뢰한 config에서 켰다면 그 config에서 `false`로 바꾼다. 신뢰하지 않은 project config가 켠 경우에는 false가 무시되므로 2나 3을 쓴다.
+
+| 한계 | 내용 |
+|---|---|
+| 클론한 저장소의 strict 잠김 | 남이 만든 저장소가 `.act/freeze.json`과 `freeze.strict: true`를 함께 커밋해 두면 클론 직후부터 범위 밖 셸 쓰기가 거부된다. 막는 방향의 서비스 거부라 데이터 손실은 없고, 위 2번(파일 삭제)이나 3번으로 풀린다 |
+| 예외는 정확한 문자열만 | unfreeze 예외는 `rm .act/freeze.json` 한 가지 문자열만 본다. 같은 뜻의 다른 명령(`rm -f .act/freeze.json`, `Remove-Item .act/freeze.json`)은 strict에서 거부된다 |
+| 예외 명령과 작업 디렉터리 | 예외는 명령 문자열만 보고 상대 경로가 어디를 가리키는지는 보지 않는다. 훅 cwd가 루트 아래 다른 디렉터리면 같은 명령이 그 디렉터리의 `.act/freeze.json`을 지우는데도 확인(ask)으로 남는다. 거부가 아닌 확인이고 명령 원문이 그대로 보인다 |
 
 ## 편집 claims (동시 편집 관측)
 - 마커가 있는 레포에서 편집마다 `.act/claims.json`에 파일 경로 해시(16자)와 owner를 적는다. 경로 원문은 저장하지 않는다. 항목은 120초가 지나면 만료되고 최대 200개다. 비용은 편집 1회당 락 1회와 원자 쓰기 1회이고 출력은 없다.
@@ -192,6 +243,7 @@
 - G10은 실수 방지용 확인이며 보안 경계가 아니다. 아래 경로로 실행한 기준선 갱신은 판정하지 않는다.
 - 비대화형 실행(`claude -p`, CI)에서는 확인을 물어볼 사람이 없어 기본 ask가 사실상 거부처럼 동작할 수 있다. 비대화형에서 `--update-snapshots`는 신뢰한 config의 `{"gate": {"ruleActions": {"G10": "off"}}}` 또는 `RUNGUARD=off`로만 허용한다. config를 신뢰 표시하지 않았다면 먼저 위 "프로젝트 설정 신뢰" 절대로 sha256을 표시한다(신뢰하지 않은 config의 off는 무시되고 `untrusted.gate.ruleActions.G10` 경고가 남는다).
 - `signals.uiCommands`를 설정하지 않고 `breaker.requiredSignals`에 `uiTestsPass`를 넣지 않는다. 신호가 생기지 않아 종료 조건이 끝없이 unknown으로 남는다.
+- `uiTestsPass`는 일치한 실행의 종료 코드가 그 실행 자신의 것일 때만 센다. 앞에 `||`가 있거나, 앞에 `!`가 붙거나, 뒤에 `&&` 말고 다른 구분자(`|| true`, `| tee`, `;`, `&`)가 오면 신호를 만들지 않는다. `playwright test || true`나 `playwright test | tee log.txt`로 배선하면 신호가 생기지 않으므로, `uiTestsPass`를 `breaker.requiredSignals`에 넣었다면 시험 명령을 단독으로(또는 `&&`로만 이어) 실행한다. `--pass-with-no-tests`와 `u`가 든 짧은 옵션 묶음(`-xu`)도 세지 않는다(결정 기록: ADR-031).
 
 | 한계 | 내용 |
 |---|---|
@@ -212,7 +264,7 @@
 | T4 | 게이트 자체의 오류·자원 고갈 | 범위 안 | 파싱 불가·내부 예외는 G0 deny, 중첩 예산 소진은 G8 ask, 입력 길이에 선형인 시간 |
 
 ## 알려진 한계
-- **게이트는 심층 방어이지 샌드박스가 아니다.** 인라인 프로그램(`python -c`·`node -e`·`perl -e`·`ruby -e`)의 파괴 API·SQL과 실행 호출 인자는 확인(ask)으로 올리지만, 변수·문자열 조립·인코딩으로 만든 이름(`getattr(os, 'sys' + 'tem')` 등), 스크립트 파일 안의 명령(`python clean.py`, `./x.sh`), 다운로드한 뒤 별도 명령으로 실행하는 경우, 심볼릭 링크를 거친 치명 경로(`rm -rf ./link-to-root/`)는 막지 못한다. 아래 위협 모델의 T3(의도적 적대자)는 범위 밖이다.
+- **게이트는 심층 방어이지 샌드박스가 아니다.** 인라인 프로그램(`python -c`·`node -e`·`perl -e`·`ruby -e`)의 파괴 API·SQL과 실행 호출 인자는 확인(ask)으로 올리지만, 변수·문자열 조립·인코딩으로 만든 이름(`getattr(os, 'sys' + 'tem')` 등), 모듈 객체를 다른 이름에 담은 호출(`const f = require('fs'); f.rm(..)`, `import * as f from 'fs'`), 백스톱 대상이 아닌 실행기(`bun -e`, `deno eval`), 스크립트 파일 안의 명령(`python clean.py`, `./x.sh`), 다운로드한 뒤 별도 명령으로 실행하는 경우, 심볼릭 링크를 거친 치명 경로(`rm -rf ./link-to-root/`)는 막지 못한다. 아래 위협 모델의 T3(의도적 적대자)는 범위 밖이다.
 - Phase 1에서는 sdlc 워크플로 결과에서 종료 신호를 뽑지 않는다(Workflow 도구 응답은 접수 응답뿐이라 unit을 `launched`로만 기록): "sdlc workflow signals are not wired in Phase 1". 0.3.0부터는 알림 프롬프트의 inline `<result>`가 JSON 객체일 때만 신호를 읽고, 결과가 잘리거나 JSON이 아니면 unit은 기존 규칙대로 나중에 abandoned로 닫힌다.
 - worktree 격리 서브에이전트도 본 세션의 프로젝트 경로를 물려받아 본 레포의 act 디렉터리에 기록한다: "worktree subagents record into the main repository's .act/". 마커가 있는 루트의 act 디렉터리가 아니면 어디에도 쓰지 않는다.
 - 브레이커는 현재 턴에 갱신된 신호만 판정한다. 그래서 편집만 하고 검사를 다시 돌리지 않은 턴은 이전 턴의 실패 신호로 차단하지 않는다(`stale` 기록만 남긴다). 브레이커의 목적은 자율 반복 루프 차단이지 검사 강제가 아니다.
@@ -224,10 +276,29 @@
 | 한계 | 내용 |
 |---|---|
 | G9s 표 밖의 쓰기 명령 | `rsync`, `dd of=`, `curl -o`·`wget -O`, `tar -x`·`unzip`, `patch`, `git checkout`·`git restore`·`git apply`, `perl -i`, `awk -i inplace`, 인라인 인터프리터의 파일 쓰기(`python -c` 등), `robocopy`, `Rename-Item`, `xargs`를 거친 쓰기는 freeze 중에도 판정하지 않는다(시험 케이스 `p2.freeze.limit.*`로 고정). cmd의 `copy`·`move`는 PowerShell 별칭과 같은 규칙으로 확인(G9s)한다 |
-| 8.3 짧은 이름 | `CLAUDE~1` 같은 Windows 8.3 짧은 이름으로 보호 디렉터리나 freeze 범위 밖 경로를 가리키면 풀지 않는다. 게이트는 파일 시스템을 읽지 않는 어휘 분석이라 G1p·G9s가 나지 않을 수 있다 |
-| 비대화형 실행의 확인 | 기본값에서 G9s·G1p 확인(ask)은 비대화형 실행에서 통과할 수 있다. 막으려면 `gate.escalateAskModes`를 설정한다("헤드리스 실행에서 freeze") |
+| 8.3 짧은 이름 | 0.6.0부터 Windows 경로에서 성분 하나가 8.3 짧은 이름 꼴(`CLAUDE~1`, `PROGRA~2\x`, `DOCUME~1.TXT`처럼 이름 1~6자 + `~` + 숫자 1~6자리 + 확장자 0~3자, 대소문자 무관)이면 실제 대상을 알 수 없는 경로로 보고 확인(ask)한다. 재귀 삭제는 G1p, freeze 중 셸 쓰기는 G9s, freeze 중 편집은 G9 확인이다. 게이트는 파일 시스템을 읽지 않는 어휘 분석이라 짧은 이름을 긴 이름으로 풀지 않고, 거부가 아닌 확인에 그친다(strict 모드에서는 G1p·G9s가 거부). Win32가 떼는 끝의 점·공백(`"CLAUDE~1 "`, `CLAUDE~1..`)은 떼고 본다. 장치 접두(`\\?\C:\…`, `\\.\C:\…`, Git Bash의 `//?/C:/…`)도 떼고 판정하고, 드라이브나 UNC 공유를 가리키지 않는 장치 경로(`\\?\GLOBALROOT\…`)는 freeze 중 G9s 확인이다. `~/.config`, `a~b`, `file.txt~`, `x~1234567`(숫자 7자리)은 짧은 이름으로 보지 않는다. 비Windows 경로의 판정은 바뀌지 않는다 |
+| 비대화형 실행의 확인 | 기본값에서 G9s·G1p 확인(ask)은 비대화형 실행에서 통과할 수 있다. 막으려면 `gate.escalateAskModes`를 설정하거나("헤드리스 실행에서 freeze") freeze 중이면 `freeze.strict`(기본 `false`)를 켠다("strict 모드") |
 | claims owner | 서브에이전트 편집의 owner는 편집 PreToolUse의 `agent_id`다(`EDIT_PRE_AGENT_ID` True). 런타임이 이 값을 주지 않으면 서브에이전트 편집도 세션 단위 owner로 묶여, 같은 세션의 병렬 서브에이전트 사이 충돌은 검출하지 않고 다른 세션과의 충돌만 검출한다 |
 | worktree와 `CLAUDE_PROJECT_DIR` | worktree 격리 서브에이전트의 훅에 `CLAUDE_PROJECT_DIR`가 없으면 그 worktree를 프로젝트 루트로 보게 되어 마커를 찾지 못한다. 그때 기록·편집 훅(freeze·claims)은 동작하지 않는다 |
+
+### 8.3 짧은 이름 한계
+8.3 판정이 보지 못하는 경우다. 모두 Windows 경로에만 해당한다.
+
+| 한계 | 내용 |
+|---|---|
+| 8.3 와일드카드 | 짧은 이름에도 맞는 와일드카드(`CLAUDE~?`)는 짧은 이름으로 보지 않는다. Git Bash 글롭과 PowerShell `-Path` 와일드카드는 긴 이름에만 맞아 실제로 지워지지 않지만, cmd `for /d %d in (CLAUDE~?) do rd /s /q %d`처럼 짧은 이름까지 맞추는 cmd 반복문의 대상은 판정하지 않는다 |
+| 짧은 이름으로 연 프로젝트 | 프로젝트 루트 자체가 짧은 이름 꼴(`C:\PROGRA~1\proj`)이면 같은 폴더를 긴 이름(`C:\Program Files\proj\…`)으로 쓴 경로는 루트 밖으로 보아 freeze 판정(G9s·G9)을 하지 않는다. 루트의 짧은 이름 성분은 일부러 세지 않는다(모든 경로가 확인이 되지 않도록). 프로젝트는 긴 이름 경로에서 연다 |
+
+### 고치지 않는 과잉 확인
+아래 오탐은 안전한 방향(확인을 더 묻는 쪽)이라 고치지 않는다. 목록과 이유는 `docs/prd-ecosystem/DECISIONS.md`의 "Follow-ups (Phase 3)"에 있다.
+
+| 한계 | 내용 |
+|---|---|
+| 인터프리터의 모르는 긴 옵션 | `node`·`perl`·`ruby`에 게이트가 모르는 긴 옵션을 주면 프로그램 위치를 정할 수 없어 G8 확인(ask)이 난다 |
+| 파이프된 node 스크립트의 꼬리 인자 | 파이프로 받은 `node` 실행 뒤의 인자도 프로그램 후보로 보아 G8 확인이 난다 |
+| `pytest -c` | `python -m pytest -c <file>`의 `-c`를 인라인 프로그램 옵션으로 보아 G8 확인이 난다 |
+| PowerShell `Set-Content` 위치 인수 | 이름 없이 준 위치 인수를 쓰기 대상으로 보아 확인이 날 수 있다 |
+| `[[ a > b ]]` | bash 조건식 안의 `>`를 리다이렉션으로 읽어 쓰기 대상으로 볼 수 있다 |
 
 ## 끄기·제거·데이터 삭제 (L1~L4)
 | 단계 | 조치 | 효과 |

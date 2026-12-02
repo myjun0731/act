@@ -12,7 +12,7 @@ MAX_BYTES, gives result None.
 
 on_notify (caps WORKFLOW_RESULT_IN_NOTIFICATION must be True): the target is the one unit with kind "workflow",
 loopState "launched" and every MATCH_KEYS field equal to the notification (unitId <- toolUseId, taskId <- taskId).
-completed + dict result: rg_signals._workflow_signals -> rg_signals.apply_signals, unit done. Any other status: unit
+completed + dict result: rg_signals.workflow_signals -> rg_signals.apply_signals, unit done. Any other status: unit
 failed with exitReason "workflow_<status>". completed without a usable result: nothing changes (the abandoned rule
 closes the unit later). Only bool/int signal values, loopState, endedAt and exitReason are written.
 
@@ -112,7 +112,7 @@ def on_notify(state, x):
     if note["status"] == COMPLETED:
         if not isinstance(note["result"], dict):
             return None
-        sigs = rg_signals._workflow_signals(note["result"])
+        sigs = rg_signals.workflow_signals(note["result"])
         rg_signals.apply_signals(state, sigs, x.get("seq"))
         unit["loopState"], unit["endedAt"], unit["exitReason"] = "done", now, None
     else:

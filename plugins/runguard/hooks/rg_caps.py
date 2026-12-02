@@ -35,6 +35,15 @@ PRECOMPACT_STDOUT = True  # S2-02 favorable (CLI 2.1.331): the sentinel reached 
 # With False, claims owners are per session ("main:<sid12>"); with True a subagent edit is owned by its agent_id.
 EDIT_PRE_AGENT_ID = True  # S2-13 favorable (CLI 2.1.331): subagent Write Pre had the SubagentStart agent_id, main had none
 
+# Phase 3 observations (act-prd-phase3 W0). They are not in _NAMES yet: the Phase 3 spike verdict rows in
+# DECISIONS.md are added by the integration task, and as_dict() is checked against the "Spike results" table.
+# S3-01: a StopFailure hook fires on an API error turn. True = favorable, False = unfavorable,
+# None = unrunnable or deferred. With R19 tolerant the StopFailure entry is registered (switch "stopfail").
+STOPFAILURE_FIRES = True  # S3-01 favorable, R19 tolerant (CLI 2.1.322 and 2.1.331)
+# S3-02: a signal that tells an unattended run from an interactive one. None = deferred-conservative: no automatic
+# detection; freeze.strict is set by the user only.
+ENTRYPOINT_SIGNAL = None
+
 _NAMES = (
     "SUBAGENT_BLOCK_SUPPORTED",
     "BLOCK_MODE_SHIPPABLE",

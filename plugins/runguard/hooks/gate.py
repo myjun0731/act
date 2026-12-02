@@ -4,8 +4,8 @@ stdin: hook input JSON. stdout: empty, or one PreToolUse permission decision (de
 "[runguard] <rule id> <fixed label>" without any command text. Exit status is always 0.
 RUNGUARD=off or RUNGUARD_GATE=off makes the gate a no-op; that switch is read before any runguard module is imported
 so a broken install can still be bypassed. Unreadable input, a missing command or any internal error gives G0 deny.
-The only file writes are a ConfigWarning line and, when freeze.json cannot be loaded, a FreezeLoad error line through
-rg_log (owned act directory only). The hook input cwd, the act directory and freeze.json reach rg_gate as the reserved
+The only file writes are a ConfigWarning line and, when freeze.json cannot be loaded or the strict step fails, a
+FreezeLoad or StrictEscalate error line through rg_log (owned act directory only). The hook input cwd, the act directory and freeze.json reach rg_gate as the reserved
 cfg_gate keys rg_gate.RUNTIME_KEYS (design D-2c-04).
 """
 import json
@@ -50,11 +50,8 @@ def _default_allow(env):
 
 
 def _hook_cwd(rg_core, hook_input):
-    """The hook input cwd when it is a string of 1-4096 characters without NUL, else None."""
-    cwd = rg_core.get_typed(hook_input, "cwd", str)
-    if not isinstance(cwd, str) or cwd == "" or len(cwd) > 4096 or "\0" in cwd:
-        return None
-    return cwd
+    """The hook input cwd when rg_core.valid_path_str accepts it (1-4096 characters without NUL), else None."""
+    return rg_core.valid_path_str(rg_core.get_typed(hook_input, "cwd", str))
 
 
 def _act_rel(act, root):
@@ -70,6 +67,53 @@ def _act_rel(act, root):
     if rel in (os.curdir, os.pardir) or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
         return None
     return rel.replace(os.sep, "/")
+
+
+STRICT_RULES = ("G9s", "G1p")
+
+
+def _apply_strict(result, command, strict, freeze, act_rel):
+    """freeze.strict (act-prd-phase3 D-3-13): a G9s or G1p ask becomes deny while freeze is active.
+
+    Applies only when strict is True, freeze is a loaded freeze (a dict with a non-empty "raw") and result is an ask
+    of one of STRICT_RULES; the rule id is kept. Carve-out: the exact /runguard:unfreeze command
+    "rm <act_rel>/freeze.json" (after strip(); act_rel is the act directory relative to the root, so RUNGUARD_DIR is
+    honoured) keeps its ask so a strict lock can still be released. Any other result is returned unchanged.
+    """
+    if strict is not True or not isinstance(result, dict):
+        return result
+    if not isinstance(freeze, dict) or not freeze.get("raw"):
+        return result
+    rule = result.get("rule")
+    if result.get("decision") != "ask" or rule not in STRICT_RULES:
+        return result
+    if isinstance(act_rel, str) and act_rel and isinstance(command, str):
+        got, want = command.strip(), "rm " + act_rel + "/freeze.json"
+        # _act_rel case-folds on Windows (os.path.normcase), so compare without case there (3C-04 sec.3c.06)
+        if got == want or (os.name == "nt" and got.lower() == want.lower()):
+            return result
+    return {"decision": "deny", "rule": rule}
+
+
+def _strict_inputs(cfg, freeze, root, rg_gate):
+    """(strict flag, freeze) for _apply_strict: freeze is passed on only when rg_gate also accepts its paths, so a
+    semantically broken freeze.json turns strict off as it turns G9s off (README strict section; 3C-04 sec.3c.05)."""
+    strict = (cfg.get("freeze") or {}).get("strict")
+    if strict is not True or not isinstance(freeze, dict) or rg_gate._freeze_ctx(freeze, root) is None:
+        return strict, None
+    return strict, freeze
+
+
+def _prefer(strict, freeze, permission_mode, modes, rg_gate):
+    """Rules rg_gate.evaluate reports ahead of an earlier ask of another rule: the ones strict or escalateAskModes
+    will raise to deny (3C-04 sec.3c.01). () when neither applies, so the default decision is unchanged."""
+    out = ()
+    if strict is True and isinstance(freeze, dict):
+        out += STRICT_RULES
+    if isinstance(permission_mode, str) and isinstance(modes, (list, tuple)) and \
+            any(isinstance(m, str) and m == permission_mode for m in modes):
+        out += tuple(r for r in rg_gate.ESCALATE_RULES if r not in out)
+    return out
 
 
 def _run(raw):
@@ -127,11 +171,28 @@ def _run(raw):
             gate_cfg["freeze"] = None
             rg_log.error(act, "gate", "FreezeLoad", now)
 
+    mode = rg_core.get_typed(hook_input, "permission_mode", str)
+    modes = gate_cfg.get("escalateAskModes") or []
+    # act-prd-phase3 D-3-13 inputs and the rules to report first (3C-04 sec.3c.01). Their own try: an error falls back
+    # to strict off and the plain evaluate order (logged as StrictEscalate), never to G0.
+    strict, strict_freeze, prefer = None, None, ()
+    try:
+        strict, strict_freeze = _strict_inputs(cfg, gate_cfg["freeze"], root, rg_gate)
+        prefer = _prefer(strict, strict_freeze, mode, modes, rg_gate)
+    except Exception:
+        strict, strict_freeze, prefer = None, None, ()
+        rg_log.error(act, "gate", "StrictEscalate", now)
+    gate_cfg["prefer"] = list(prefer)
     res = rg_gate.evaluate(command, shell, root, home, gate_cfg)
     # design D-2b-13: a trusted gate.escalateAskModes raises a G8 ask to deny in the listed permission modes
     # (rg_core drops the key for an untrusted config). Inside the caller's try, so an error is still G0 deny.
-    res = rg_gate.escalate(res, rg_core.get_typed(hook_input, "permission_mode", str),
-                           gate_cfg.get("escalateAskModes") or [])
+    res = rg_gate.escalate(res, mode, modes)
+    # act-prd-phase3 D-3-13: freeze.strict raises a G9s/G1p ask to deny. Its own try: an error here keeps the
+    # decision above (logged as StrictEscalate) instead of reaching the caller's G0 deny.
+    try:
+        res = _apply_strict(res, command, strict, strict_freeze, gate_cfg["act"])
+    except Exception:
+        rg_log.error(act, "gate", "StrictEscalate", now)
     decision, rule = res.get("decision"), res.get("rule")
     if decision not in ("deny", "ask"):
         return

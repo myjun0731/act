@@ -12,12 +12,15 @@ Zero dependencies (Python stdlib); the runguard modules are loaded at call time 
           misses    commands ranked 0 (at most 50)
           falsePos  [command, rule] for the paired commands that add one inline program source to the same options
                     (`-c 'true'`, `-c 'print(1)'`, `-Command 'Get-Date'`, `-e '1'`): those must rank 0 (at most 50)
-          uncovered rg_gate._PIPE_SHELLS entries and rg_gate._INTERP_OPTS keys the generator does not cover
+          uncovered pipe_names() entries the generator does not cover
           checked   P5 commands evaluated; pairs  false-positive pair commands evaluated
           restored  the option tables read by the gate are unchanged after the run
         0..2 option tokens are enumerated per base verb (with every tail); name variants (upper case, .exe, a
         /usr/bin/ path, env and sudo wrappers, python version suffixes) multiply the 0..1 token combinations only;
         3..4 token combinations are drawn n_random times per family from random.Random(seed).
+  pipe_names()
+        sorted names the gate treats as pipe-fed programs: rg_gate._SH_FAMILY, _PS_FAMILY, _EXPR_CMDLETS and the
+        _INTERP_OPTS keys, read as plain attributes (no default), so a renamed list raises AttributeError.
   bindings(extra=None)
         {"missing": [..]}: every private name in BINDINGS (design D-17) exists with its assumed shape; extra lists
         further dotted names that must exist. An entry is "<name>" when absent, "<name>: <reason>" when misshapen.
@@ -45,7 +48,9 @@ BINDINGS = {
     "rg_gate._SH_SHORT_VALUED": ("dict", ("eq", ["bash", "dash", "ksh", "sh", "zsh"])),
     "rg_gate._LONG_OPTS": ("dict", ("ge", ["bash", "python", "zsh"])),
     "rg_gate._INTERP_OPTS": ("dict", ("ge", ["node", "perl", "python", "ruby"])),
-    "rg_gate._PIPE_SHELLS": ("set", None),
+    "rg_gate._SH_FAMILY": ("set", None),
+    "rg_gate._PS_FAMILY": ("set", None),
+    "rg_gate._EXPR_CMDLETS": ("tuple", None),
     "rg_gate.NO_OFF": ("tuple", None),
     "rg_shparse._WRAPPERS": ("dict", None),
     "rg_shparse._WRAPPER_POSITIONAL": ("dict", None),
@@ -92,7 +97,7 @@ FAMILIES = {
     "ruby": {"verbs": ["ruby"], "tails": [[], ["-"]], "program": ["-e", "'1'"],
              "neutral": [["-w"], ["-W0"], ["-d"], ["-v"]],
              "valued": [["-r", "json"], ["-rjson"], ["-I", "lib"], ["-C", "dir"]], "stdin": []},
-    # PowerShell expression cmdlets in _PIPE_SHELLS: no options, the piped text is the program
+    # PowerShell expression cmdlets (rg_gate._EXPR_CMDLETS): no options, the piped text is the program
     "iex": {"verbs": ["iex", "invoke-expression"], "tails": [[]], "program": None,
             "neutral": [], "valued": [], "stdin": []},
 }
@@ -198,10 +203,15 @@ def stdin_options(n_random=2000, seed=0):
     for fam in FAMILIES:
         for verb in FAMILIES[fam]["verbs"]:
             covered.update(_names(fam, verb))
-    tables = set(getattr(gate, "_PIPE_SHELLS", ()) or ()) | set(getattr(gate, "_INTERP_OPTS", {}) or {})
-    uncovered = sorted(n for n in tables if n not in covered)
+    uncovered = [n for n in pipe_names() if n not in covered]
     return {"misses": misses, "falsePos": false_pos, "uncovered": uncovered, "checked": checked, "pairs": pairs,
             "restored": _snapshot(gate) == before}
+
+
+def pipe_names():
+    """Sorted pipe-fed program names of the live gate lists; see the module docstring."""
+    gate = _mod("rg_gate")
+    return sorted(set(gate._SH_FAMILY) | set(gate._PS_FAMILY) | set(gate._EXPR_CMDLETS) | set(gate._INTERP_OPTS))
 
 
 def _shape(obj, typ, keys):

@@ -1,15 +1,22 @@
-"""runguard recorder entry point: `record.py post | fail | session | pre | start | compact` (design 2.7, 2.16; 2b design
-2.4(c)). Fail-open, observation only.
+"""runguard recorder entry point: `record.py post | fail | session | pre | start | compact | stopfail` (design 2.7, 2.16;
+2b design 2.4(c); Phase 3 design 2.3). Fail-open, observation only.
 
 post / fail  (PostToolUse / PostToolUseFailure): one rg_store.commit per event. stdout is always empty and no
              decision field is ever written (AC-007-3). The event line keeps a masked summary of at most
              record.summaryMaxChars characters; raw tool_input, tool_response and error text are never stored.
 session      (SessionStart): run lifecycle through rg_store.commit when the act directory is owned, then only the
              fixed T_SESSION_* templates as hookSpecificOutput.additionalContext (no output when none applies).
+             On source "startup" with an owned act directory and RUNGUARD_REGISTRY not off, <act>/registry.json is
+             compared with the enabled and installed plugins (rg_inventory, rg_registry; Phase 3 design 2.5): at most
+             six T_SESSION_REGISTRY_* lines after the other lines, names and versions only, nothing written.
 pre / start  (PreToolUse Agent|Task|Workflow / SubagentStart): one event line + the rg_feat features of that point
              inside the same commit. stdout is always empty.
 compact      (PreCompact): one event line + the compact feature. stdout carries the feature's plain text lines only
              when the session state existed and was readable before the commit (otherwise empty).
+stopfail     (StopFailure): one StopFailure event line (summary "stopfail <code>") and state stopFailure.counts/last in
+             one commit. Only the error code (STOPFAILURE_ERRORS, anything else "unknown") and the lengths of
+             error_details and last_assistant_message are kept, never their text (AC-039-3). A missing or non-string
+             error records nothing. RUNGUARD_STOPFAIL=off turns it off. stdout is always empty.
 Every event line is built by rg_events.build (v 2, promptId from the hook input's prompt_id when valid). Feature
 failures are isolated by rg_feat.run: one "<ts> record <ExceptionName>" line each, the base record is kept.
 
@@ -28,9 +35,9 @@ import sys
 import time
 
 HOOK = "record"
-MODES = ("post", "fail", "session", "pre", "start", "compact")
+MODES = ("post", "fail", "session", "pre", "start", "compact", "stopfail")
 EVENT_BY_MODE = {"post": "PostToolUse", "fail": "PostToolUseFailure", "session": "SessionStart",
-                 "pre": "PreToolUse", "start": "SubagentStart", "compact": "PreCompact"}
+                 "pre": "PreToolUse", "start": "SubagentStart", "compact": "PreCompact", "stopfail": "StopFailure"}
 FEATURE_MODES = ("pre", "start", "compact")
 COMPACT_TRIGGERS = ("manual", "auto")
 COMPACT_MAX_LINES = 60          # PreCompact stdout bound (REQ-014), also enforced by rg_compact.render
@@ -39,6 +46,10 @@ AGENT_TOOLS = ("Agent", "Task")
 SHELL_TOOLS = ("Bash", "PowerShell")
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 SOURCES = ("startup", "resume", "clear")
+# StopFailure hook input "error" values (CLI 2.1.331, Phase 3 analysis 2.5); any other string is counted as "unknown".
+STOPFAILURE_ERRORS = ("authentication_failed", "oauth_org_not_allowed", "account_on_hold", "verification_required",
+                      "billing_error", "rate_limit", "overloaded", "invalid_request", "model_not_found", "server_error",
+                      "unknown", "max_output_tokens", "cloud_credential_error")
 OPEN_STATUSES = ("running", "blocked")
 ZERO12 = "000000000000"
 MAX_FINGERPRINTS = 200          # progress.recentFingerprints (design 2.4.4)
@@ -261,16 +272,16 @@ def _sanitize_unit(unit):
     """Unit text fields come from tool input/response; keep only identifier-shaped values (R5: no free text)."""
     for k in ("name", "model", "runId", "taskId"):
         v = unit.get(k)
-        if v is not None and not (isinstance(v, str) and _NAME_RE.match(v)):
+        if v is not None and not (isinstance(v, str) and _NAME_RE.fullmatch(v)):
             if k == "name":
                 unit[k] = unit.get("kind") if unit.get("kind") in ("agent", "workflow") else "unit"
             elif k == "model":
                 unit[k] = None
             else:
                 del unit[k]
-    if not (isinstance(unit.get("unitId"), str) and _NAME_RE.match(unit["unitId"])):
+    if not (isinstance(unit.get("unitId"), str) and _NAME_RE.fullmatch(unit["unitId"])):
         unit["unitId"] = None
-    if "agentId" in unit and not (isinstance(unit["agentId"], str) and _AGENT_ID_RE.match(unit["agentId"])):
+    if "agentId" in unit and not (isinstance(unit["agentId"], str) and _AGENT_ID_RE.fullmatch(unit["agentId"])):
         unit["agentId"] = None
     return unit
 
@@ -395,10 +406,11 @@ def _owned_setup(rg_core, rg_log, hook_input, env, now):
     return root, act, state, cfg
 
 
-def _hook_cwd(hook_input):
-    """The hook input's cwd for x["cwd"] (design 2.3(m)): a string of at most 4,096 characters without NUL, else None."""
+def _hook_cwd(rg_core, hook_input):
+    """The hook input's cwd for x["cwd"] (design 2.3(m)): rg_core.valid_path_str (a non-empty string of at most 4,096
+    characters without NUL), else None."""
     v = hook_input.get("cwd") if isinstance(hook_input, dict) else None
-    return v if isinstance(v, str) and v and len(v) <= 4096 and "\x00" not in v else None
+    return rg_core.valid_path_str(v)
 
 
 def _session_id(rg_core, hook_input):
@@ -433,9 +445,9 @@ def _run_tool(mode, raw, env):
     ti = rg_core.get_typed(hook_input, "tool_input", dict) or {}
     error = rg_core.get_typed(hook_input, "error", str) if not post else None
     agent_id = rg_core.get_typed(hook_input, "agent_id", str)
-    agent_id = agent_id if agent_id and _AGENT_ID_RE.match(agent_id) else None
+    agent_id = agent_id if agent_id and _AGENT_ID_RE.fullmatch(agent_id) else None
     unit_id = rg_core.get_typed(hook_input, "tool_use_id", str)
-    unit_id = unit_id if unit_id and _NAME_RE.match(unit_id) else None
+    unit_id = unit_id if unit_id and _NAME_RE.fullmatch(unit_id) else None
     rec = _dict(cfg.get("record"))
     n, smode = rec.get("summaryMaxChars", 200), rec.get("summaryMode", "masked")
 
@@ -464,7 +476,7 @@ def _run_tool(mode, raw, env):
     x = rg_feat.make_x(mode, now=now, cfg=cfg, caps=caps, switches=rg_core.switches(env), tool=tool,
                        toolUseId=unit_id, agentId=agent_id, promptId=prompt_id,
                        response=resp if isinstance(resp, dict) else None, emit=rg_feat.emitter(extra))
-    x["cwd"], x["root"] = _hook_cwd(hook_input), root   # 2c keys, set after make_x (design 2.3(m), D-2c-10)
+    x["cwd"], x["root"] = _hook_cwd(rg_core, hook_input), root   # 2c keys, set after make_x (design 2.3(m), D-2c-10)
     m = {"tool": tool, "tool_input": ti, "hook_input": hook_input, "post": post, "agent_id": agent_id,
          "error": error, "sig": sig, "event": event_name, "point": mode, "x": x, "errors": errors}
     mutate = _tool_mutator(m, rg_signals, caps, cfg, root, now, rg_core.PHASES)
@@ -481,14 +493,14 @@ def _feature_event(mode, rg_core, hook_input):
     """(tool, kind, unit_id, summary) of the base pre / start / compact event: fixed words and identifiers only."""
     if mode == "pre":
         tool = rg_core.get_typed(hook_input, "tool_name", str)
-        tool = tool if tool and _NAME_RE.match(tool) else None
+        tool = tool if tool and _NAME_RE.fullmatch(tool) else None
         unit_id = rg_core.get_typed(hook_input, "tool_use_id", str)
-        unit_id = unit_id if unit_id and _NAME_RE.match(unit_id) else None
+        unit_id = unit_id if unit_id and _NAME_RE.fullmatch(unit_id) else None
         kind = "agent" if tool in AGENT_TOOLS else ("workflow" if tool == "Workflow" else None)
         return tool, kind, unit_id, "pre " + tool if tool else "pre"
     if mode == "start":
         atype = rg_core.get_typed(hook_input, "agent_type", str)
-        atype = atype if atype and _NAME_RE.match(atype) else None
+        atype = atype if atype and _NAME_RE.fullmatch(atype) else None
         return None, "agent", None, "start " + atype if atype else "start"
     trigger = rg_core.get_typed(hook_input, "trigger", str)
     return None, None, None, "compact " + trigger if trigger in COMPACT_TRIGGERS else "compact"
@@ -518,7 +530,7 @@ def _run_feature(mode, raw, env):
     event_name = EVENT_BY_MODE[mode]
     prompt_id = rg_events.prompt_id(hook_input)
     agent_id = rg_core.get_typed(hook_input, "agent_id", str)
-    agent_id = agent_id if agent_id and _AGENT_ID_RE.match(agent_id) else None
+    agent_id = agent_id if agent_id and _AGENT_ID_RE.fullmatch(agent_id) else None
     tool, kind, unit_id, summary = _feature_event(mode, rg_core, hook_input)
     event = rg_events.build(event_name, sid, agent_id, tool, now, prompt_id, unitId=unit_id, ok=None,
                             summary=summary, sig=None, kind=kind, action=None)
@@ -530,14 +542,14 @@ def _run_feature(mode, raw, env):
     if mode == "pre":
         ti = rg_core.get_typed(hook_input, "tool_input", dict) or {}
         stype = rg_core.get_typed(ti, "subagent_type", str)
-        values["subagentType"] = stype if stype and _NAME_RE.match(stype) else None
+        values["subagentType"] = stype if stype and _NAME_RE.fullmatch(stype) else None
         values["promptText"] = rg_core.get_typed(ti, "prompt", str)   # hashing only, never stored
         values["head"] = _git_head(root) if tool in AGENT_TOOLS else None
     elif mode == "start":
         atype = rg_core.get_typed(hook_input, "agent_type", str)
-        values["agentType"] = atype if atype and _NAME_RE.match(atype) else None
+        values["agentType"] = atype if atype and _NAME_RE.fullmatch(atype) else None
     x = rg_feat.make_x(mode, **values)
-    x["cwd"], x["root"] = _hook_cwd(hook_input), root   # 2c keys, set after make_x (design 2.3(m), D-2c-10)
+    x["cwd"], x["root"] = _hook_cwd(rg_core, hook_input), root   # 2c keys, set after make_x (design 2.3(m), D-2c-10)
 
     healthy = False
     if mode == "compact":   # stdout only from a state that existed and was readable before this commit
@@ -611,6 +623,7 @@ def _run_session(raw, env):
             freeze = rg_core.read_freeze(act)
             if isinstance(freeze, dict) and isinstance(freeze.get("raw"), list) and _freeze_enforced(freeze["raw"]):
                 lines["T_SESSION_FREEZE"] = rg_core.render("T_SESSION_FREEZE", {"n": len(freeze["raw"])})
+        _session_registry(rg_core, rg_log, act, root, env, hook_input, now, lines)
 
     plugin_root = env.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if not os.path.isfile(os.path.join(plugin_root, "hooks", "gate.py")):
@@ -618,12 +631,83 @@ def _run_session(raw, env):
 
     order = ("T_SESSION_RESUME", "T_SESSION_MIGRATED", "T_SESSION_WOULDBLOCK", "T_SESSION_ERRORS", "T_SESSION_FREEZE",
              "T_SESSION_FOREIGN", "T_SESSION_VERSION",
-             "T_SESSION_GITIGNORE", "T_SESSION_UNTRUSTED", "T_SESSION_BLOCKMODE", "T_SESSION_GATE_MISSING")
+             "T_SESSION_GITIGNORE", "T_SESSION_UNTRUSTED", "T_SESSION_BLOCKMODE", "T_SESSION_GATE_MISSING",
+             "T_SESSION_REGISTRY")
     text = "\n".join(lines[k] for k in order if lines.get(k))
     if text:
         out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
         sys.stdout.write(json.dumps(out) + "\n")
         sys.stdout.flush()
+
+
+def _config_dir(rg_core, env):
+    """Claude's config folder: CLAUDE_CONFIG_DIR (a leading ~ is the home directory), else <home>/.claude; None when
+    neither can be formed. Same rule as core session_check.config_dir(), re-implemented here (no import)."""
+    v = env.get("CLAUDE_CONFIG_DIR") if env is not None else None
+    home = rg_core.home_dir(env)
+    if isinstance(v, str) and v and "\x00" not in v:
+        if v == "~" or v.startswith("~/") or v.startswith("~\\"):
+            return home + v[1:] if home else None
+        return v
+    return os.path.join(home, ".claude") if home else None
+
+
+def _registry_line(rg_core, rg_mask, t):
+    """One rendered and masked line of a rg_registry result tuple ("" when the tuple has an unknown shape). A line
+    the masker changes is rendered again with ident "?" (D-3-02); the masker runs once more on the result."""
+    if not isinstance(t, tuple) or not t:
+        return ""
+    if t[0] == "more" and len(t) == 2:
+        return rg_mask.mask(rg_core.render("T_SESSION_REGISTRY_MORE", {"n": t[1]}))
+    if len(t) != 5:
+        return ""
+    verdict, name, mkt, want, have = t
+    ident = name + "@" + mkt if isinstance(name, str) and isinstance(mkt, str) else name
+    if verdict == "version":
+        tpl, slots = "T_SESSION_REGISTRY_VERSION", {"ident": ident, "ver": want, "ver2": have}
+    else:
+        tpl, slots = "T_SESSION_REGISTRY_ITEM", {"verdict": verdict, "ident": ident}
+    line = rg_core.render(tpl, slots)
+    if rg_mask.mask(line) != line:
+        slots["ident"] = None
+        line = rg_core.render(tpl, slots)
+    return rg_mask.mask(line)
+
+
+def _session_registry(rg_core, rg_log, act, root, env, hook_input, now, lines):
+    """Expected plugin registry diff (Phase 3 design 2.5): only for source "startup" with RUNGUARD_REGISTRY not off
+    (the caller already checked the owned act directory). Any failure is one "Registry<ExceptionName>" log line and no
+    registry line; the other session lines are kept (AC-054-1). Reads only; writes nothing else."""
+    try:
+        source = rg_core.get_typed(hook_input, "source", str)
+        # Only a real startup (or a CLI that sends no source) runs the diff; resume, clear, compact and any other
+        # source skip it. Unlike the core session check, an unknown source is not mapped to "startup" here.
+        if (source is not None and source != "startup") or not rg_core.switches(env).get("registry", True):
+            return
+        data = rg_core.read_act_file(act, "registry.json")
+        if data is None:
+            return
+        try:
+            doc = json.loads(data.decode("utf-8-sig"))
+        except ValueError:
+            return
+        import rg_feat
+        import rg_inventory
+        import rg_mask
+        cdir = _config_dir(rg_core, env)
+        inventory = {"enabled": rg_inventory.enabled_plugins(cdir, root),
+                     "installed": rg_inventory.installed_versions(cdir)}
+        out = []
+        x = rg_feat.make_x("session", now=now, switches=rg_core.switches(env), root=root, act=act, out=out,
+                           registry=doc, inventory=inventory)
+        for code in rg_feat.run("session", {}, x):
+            rg_log.error(act, HOOK, "Registry" + code, now)
+        text = [ln for ln in (_registry_line(rg_core, rg_mask, t) for t in out) if ln]
+        if text:
+            lines["T_SESSION_REGISTRY"] = "\n".join(text)
+    except Exception as e:  # fail-open: one log line, no registry line, the other session lines go on
+        lines.pop("T_SESSION_REGISTRY", None)
+        rg_log.error(act, HOOK, "Registry" + type(e).__name__, now)
 
 
 def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines):
@@ -675,6 +759,53 @@ def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines
     lines.update(found)
 
 
+def _run_stopfail(raw, env):
+    """StopFailure: error code + text lengths only (Phase 3 design 2.3, D-3-20). circuitBreaker and counters are not
+    touched (AC-039-6); nothing is written for a missing or non-string error (AC-039-4) or an unowned act directory."""
+    rg_caps, rg_core, rg_log = _load(env)
+    if rg_core.switches(env).get("stopfail") is False:
+        return
+    now = _now()
+    hook_input = rg_core.parse_stdin(raw)
+    if hook_input is None:
+        return
+    root, act, astate, cfg = _owned_setup(rg_core, rg_log, hook_input, env, now)
+    if astate != "owned":
+        return
+    err = hook_input.get("error")
+    if not isinstance(err, str):
+        return
+    sid = _session_id(rg_core, hook_input)
+    if sid is None:
+        rg_log.notice(act, HOOK, "NoSessionId", now)
+        return
+    code = err if err in STOPFAILURE_ERRORS else "unknown"
+    details, message = hook_input.get("error_details"), hook_input.get("last_assistant_message")
+    dlen = len(details) if isinstance(details, str) else None    # the text itself is never kept (R17)
+    mlen = len(message) if isinstance(message, str) else None
+
+    import rg_events
+    import rg_store
+    event = rg_events.build("StopFailure", sid, None, None, now, rg_events.prompt_id(hook_input), unitId=None,
+                            ok=None, summary="stopfail " + code, sig=None, kind=None, action=None)
+
+    def mutate(state, seq):
+        sf = state.get("stopFailure")
+        if not isinstance(sf, dict):
+            sf = state["stopFailure"] = {}
+        counts = sf.get("counts")
+        if not isinstance(counts, dict):
+            counts = sf["counts"] = {}
+        for k in [k for k in counts if k not in STOPFAILURE_ERRORS or not _is_int(counts[k]) or counts[k] < 0]:
+            del counts[k]
+        counts[code] = counts.get(code, 0) + 1
+        sf["last"] = {"code": code, "detailsLen": dlen, "messageLen": mlen, "at": now}
+        return state
+
+    ctx = {"event": "StopFailure", "source": None, "session_id": sid, "pid": os.getpid(), "hook": HOOK}
+    rg_store.commit(act, cfg, ctx, event, mutate, now)
+
+
 def main():
     try:
         try:
@@ -690,6 +821,8 @@ def main():
         raw = sys.stdin.buffer.read()
         if mode == "session":
             _run_session(raw, env)
+        elif mode == "stopfail":
+            _run_stopfail(raw, env)
         elif mode in FEATURE_MODES:
             _run_feature(mode, raw, env)
         else:

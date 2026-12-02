@@ -9,15 +9,13 @@ import datetime
 import hashlib
 
 SCHEMA_VERSION = 2
-WRITER = "runguard 0.5.0"  # meta.writer, stamped by rg_store.commit on every commit (D-2b-07)
+WRITER = "runguard 0.6.0"  # meta.writer, stamped by rg_store.commit on every commit (D-2b-07)
 OWNER = "runguard"
 ZERO12 = "000000000000"
 SIGNAL_IDS = ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs", "checkSkills", "uiTestsPass")
 # Signals that appear only once observed (D-2d-06): not pre-filled with null in new runs or agent scopes.
 OPTIONAL_SIGNALS = ("uiTestsPass",)
 RUN_STATUSES = ("running", "blocked", "partial", "completed", "escalated")
-RUN_PHASES = ("unknown", "implementation", "test", "review", "deliver")
-LOOP_STATES = ("running", "done", "failed", "blocked", "launched")
 OPEN_LOOP_STATES = ("running", "launched")
 OPEN_STATUSES = ("running", "blocked")
 NEW_RUN_SOURCES = ("startup", "clear")

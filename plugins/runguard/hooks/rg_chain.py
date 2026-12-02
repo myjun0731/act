@@ -38,8 +38,6 @@ WORKFLOW_AGENT_TYPE = "workflow-subagent"
 DEFAULT_AGENT_TYPE = "general-purpose"
 WORKFLOW_TYPE = "workflow"
 MAX_DEPTH = 64                       # chain.agents[].depth schema maximum
-WARN_DEPTH_DEFAULT = 3               # rg_core DEFAULTS chain.warnDepth
-WARN_DEPTH_RANGE = (1, 10)
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.:/@-]{1,128}$")
@@ -54,11 +52,11 @@ def _is_int(v):
 
 
 def _id(v):
-    return v if isinstance(v, str) and _ID_RE.match(v) else None
+    return v if isinstance(v, str) and _ID_RE.fullmatch(v) else None
 
 
 def _name(v):
-    return v if isinstance(v, str) and _NAME_RE.match(v) else None
+    return v if isinstance(v, str) and _NAME_RE.fullmatch(v) else None
 
 
 def _seconds(ts):
@@ -129,10 +127,11 @@ def _agent_link(agents, agent_id):
 
 
 def _warn_depth(cfg):
+    """chain.warnDepth of the effective config (rg_core owns its default and range); None when it is missing or not an
+    int in 1..MAX_DEPTH, which skips the depth check."""
     ch = cfg.get("chain") if isinstance(cfg, dict) else None
     v = ch.get("warnDepth") if isinstance(ch, dict) else None
-    lo, hi = WARN_DEPTH_RANGE
-    return v if _is_int(v) and lo <= v <= hi else WARN_DEPTH_DEFAULT
+    return v if _is_int(v) and 1 <= v <= MAX_DEPTH else None
 
 
 def _emit(x, action, summary):
@@ -264,7 +263,8 @@ def on_start(state, x):
         # a breaker escalation (sameError / noProgress / maxRetries) is kept; the event line is the record of record
         if not isinstance(esc, dict) or esc.get("reason") == "cycle":
             state["escalation"] = {"reason": "cycle", "at": now, "scope": "agent", "agentId": agent_id}
-    if depth is not None and depth > _warn_depth(x.get("cfg")):
+    warn_depth = _warn_depth(x.get("cfg"))
+    if depth is not None and warn_depth is not None and depth > warn_depth:
         _emit(x, "depth_warn", "depth_warn %d %s" % (depth, unit_id or agent_id))
     return None
 

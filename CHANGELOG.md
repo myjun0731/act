@@ -4,6 +4,16 @@
 
 ## [2.1.0] - 2026-11-29
 
+**runguard StopFailure 기록·레지스트리 비교·freeze strict·8.3 짧은 이름, sdlc HITL 템플릿·회고 스킬 (Phase 3).**
+- 동작 변경(StopFailure): `StopFailure` 훅을 등록한다(`record.py stopfail`). API 오류로 턴이 끝나면 이벤트 1줄과 세션 상태의 오류 코드별 횟수만 기록한다. 오류 본문과 마지막 응답 내용은 저장하지 않고 길이만 남긴다. 재시도·모델 전환·중단 차단은 하지 않는다. `RUNGUARD_STOPFAIL=off`로 끈다. 폴백 정책은 `docs/prd-ecosystem/FALLBACK.md`.
+- 동작 변경(레지스트리 비교): act 마커가 있고 세션 source가 `startup`일 때만, opt-in 파일 `<act>/registry.json`의 기대 플러그인 목록을 켜진 플러그인과 비교해 최대 5줄(`missing`·`version`, `exhaustive: true`면 `extra`)을 출력한다. 디스크에 쓰지 않는다. `RUNGUARD_REGISTRY=off`나 파일 삭제로 끈다(ADR-033).
+- 동작 변경(freeze strict): 새 설정 키 `freeze.strict`(기본 `false`). 켜면 freeze 중 셸 쓰기 확인(G9s)과 보호 경로 확인(G1p)이 거부가 된다. 정확한 해제 명령은 확인으로 남는다. 비대화형 자동 판별은 넣지 않았다(S3-02 보수적 보류).
+- 동작 변경(8.3 짧은 이름): `CLAUDE~1` 같은 Windows 8.3 경로 구성 요소를 알 수 없는 대상으로 보고 확인한다(재귀 삭제 G1p, freeze 중 셸 쓰기 G9s, freeze 중 편집 G9). Win32 장치 접두(`\\?\`, `//?/`) 경로도 일반 경로로 판정한다.
+- 동작 변경(node 백스톱·마스킹): 인라인 node 프로그램의 `fs.rm`·`fs.promises.rm`·구조 분해한 `rm`을 재귀 삭제 후보로 본다. `curl -b`·`--cookie` 값과 공백 포함 따옴표 쿠키 값을 가린다.
+- 동작 변경(sdlc): 선택형 HITL 관문 템플릿 `pipeline/hitl-gate.md`와 회고 스킬 `/sdlc:retro`(파일을 쓰지 않음, 도구 제한은 권고)를 더한다. 배치는 잠정(ADR-034).
+- 정리: Phase 2 리뷰 low 40건 처분(`.sdlc` 기록), 상태·이벤트 스키마와 `registry.v1.schema.json`, 0.4.0·0.5.0 호환 고정 자료. 기본값(`freeze.strict` false, `breaker.mode` observe)은 바뀌지 않는다.
+- 버전: runguard 0.5.0 → 0.6.0, sdlc 0.6.4 → 0.7.0. runguard 세부 기록은 `plugins/runguard/CHANGELOG.md`.
+
 **runguard 시각 기준선 갱신 확인(G10)·UI 시험 신호, 새 opt-in 플러그인 qa (Phase 2d).**
 - 동작 변경(G10): `playwright test -u`·`--update-snapshots[=…]`(직접 실행, `npx`·`bunx`·`pnpx`·`pnpm [exec|dlx]`·`yarn [exec|dlx]`·`npm exec|x` 경유)가 확인(ask)으로 바뀐다. 이전에는 판정이 없었다. 신뢰한 config의 `gate.ruleActions.G10`으로 off·deny를 고를 수 있고, `gate.escalateAskModes`의 승격 대상은 아니다. 비대화형 실행에서 기준선을 갱신하려면 신뢰한 config의 G10 off 또는 `RUNGUARD=off`를 쓴다.
 - 동작 변경(UI 시험 신호): 새 설정 키 `signals.uiCommands`(기본 `[]`, 신뢰 대상)와 신호 `uiTestsPass`. `breaker.requiredSignals`는 1~7개를 받는다. 설정하지 않으면 동작 변화가 없다. 설정하면 실패한 UI 시험도 다른 신호처럼 미충족(unmet) 판정에 들어간다. 목록·도움말·버전·기준선 갱신 실행은 신호로 세지 않는다. 신호는 관측될 때만 상태에 생기며 state `schemaVersion`은 2 그대로다.

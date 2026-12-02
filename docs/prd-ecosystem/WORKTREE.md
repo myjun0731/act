@@ -55,6 +55,14 @@ not overlap, and the orchestrator (the main session) runs the build and the chec
 - If worktree creation fails for a task, the task is reported `failed` with the reason in `notes`, and the wave goes
   on like any other task failure. The workflow does not fall back to editing the main checkout for that task.
 
+## Automatic rollback (definition)
+
+Automatic rollback means discarding an isolated worktree through a plan that a person runs. "Automatic" covers only
+the plan: runguard writes it when the agent's worktree is recorded and `/runguard:rollback` shows it. Nothing runs
+the plan by itself, no hook or workflow removes a worktree, and no command resets or cleans the main checkout. Phase 3
+keeps this definition without code changes: `implement.js`, the worktree record and `hooks.json` stay as they are,
+and the roadmap row for worktree rollback stays partial until spikes S2-01 and S2-11 report.
+
 ## Spike S2-11
 
 | item | value |

@@ -428,13 +428,22 @@
               "plan": {
                 "type": "array",
                 "maxItems": 2,
-                "description": "Empty, or [git -C <rel> status --porcelain] and [git worktree remove <rel>].",
+                "anyOf": [
+                  {
+                    "maxItems": 0
+                  },
+                  {
+                    "minItems": 2
+                  }
+                ],
+                "description": "Empty, or exactly two argv lists: [git -C <rel> status --porcelain] and [git worktree remove <rel>]. One list alone is invalid (anyOf: 0 items, or 2 items with maxItems 2).",
                 "items": {
                   "type": "array",
                   "minItems": 1,
                   "maxItems": 6,
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                   }
                 }
               }
@@ -632,6 +641,14 @@
                 "minimum": 1,
                 "maximum": 64
               },
+              "caller": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_-]{1,128}$",
+                "description": "agent_id of the calling subagent, copied from the paired chain.pending item; null for the main session (optional; written since runguard 0.3.0)."
+              },
               "approx": {
                 "enum": [
                   "paired",
@@ -708,6 +725,121 @@
           "type": "integer",
           "minimum": 0,
           "description": "Breaker decisions that would have blocked in observe mode."
+        }
+      }
+    },
+    "stopFailure": {
+      "type": "object",
+      "description": "StopFailure hook records (optional, v2; runguard 0.6.0, D-3-20). Only the error code and the lengths of error_details and last_assistant_message are kept, never their text. An error value outside the known set is counted as unknown.",
+      "properties": {
+        "counts": {
+          "type": "object",
+          "description": "StopFailure turns per error code (keys limited to the known error codes; an unknown error value is counted under unknown).",
+          "additionalProperties": false,
+          "properties": {
+            "authentication_failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "oauth_org_not_allowed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "account_on_hold": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "verification_required": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "billing_error": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rate_limit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "overloaded": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "invalid_request": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "model_not_found": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "server_error": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_output_tokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cloud_credential_error": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "last": {
+          "type": "object",
+          "required": [
+            "code",
+            "detailsLen",
+            "messageLen",
+            "at"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "authentication_failed",
+                "oauth_org_not_allowed",
+                "account_on_hold",
+                "verification_required",
+                "billing_error",
+                "rate_limit",
+                "overloaded",
+                "invalid_request",
+                "model_not_found",
+                "server_error",
+                "unknown",
+                "max_output_tokens",
+                "cloud_credential_error"
+              ]
+            },
+            "detailsLen": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Length of error_details in characters; null when it was missing or not a string."
+            },
+            "messageLen": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "description": "Length of last_assistant_message in characters; null when it was missing or not a string."
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1,
+              "description": "ISO 8601 timestamp of the hook call."
+            }
+          }
         }
       }
     }

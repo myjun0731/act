@@ -188,6 +188,10 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Alternatives rejected: allow undecidable input (bypass by malformed input), deny every undecidable part (blocks
   normal nested commands that only exceed the budget).
 - Consequences: cases `p2.gate.backstop.undecidable.{unparsable,budget,openliteral}` pin the three outcomes.
+- Parser changes of Phase 2a recorded here (local decision D-26, made outside the 2a design scope):
+  `rg_shparse._strip_prefix` drops a run of group brackets in one step, so a long `((((…` prefix takes linear time
+  (T4); `rg_gate._ps_param` resolves a PowerShell host parameter prefix that only plain switches share to the shortest
+  one (`-NoProf` is `-NoProfile`), while every other ambiguous prefix stays unknown and is handled as above.
 
 ### ADR-014 G8 cannot be turned off
 
@@ -304,6 +308,12 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Input (user): accepted number of false positives (healthy turns that would have been blocked): not decided.
 - Risks: `testsPass` is filled only once workflow signals are wired, and the runtime limit of 8 consecutive Stop
   blocks is shared with other Stop hooks.
+- Evidence collection: in observe mode the breaker counts, per run, every decision that block mode would have
+  blocked in `counters.wouldBlock` and writes a `would_block` event line for it. SessionStart (resume) shows
+  `T_SESSION_WOULDBLOCK` while the count is above 0. The counter only says that a block would have happened:
+  a person judges each would_block as a false positive or not, using the event lines of that run, and the two inputs
+  above are filled from those judgements. runguard does not judge, aggregate or switch the default by itself; Phase 3 keeps the
+  default at observe and changes no code for this ADR.
 
 ### ADR-021 PreCompact summary output follows a caps constant
 
@@ -452,6 +462,15 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
   Phases table; both are outside the 2d scope.
 - Basis: the 2d run was unattended, so no approval could be given; (a) widens the supply-chain trust boundary of a
   public repository; (d) brings in no outside text and therefore depends on no licence.
+- Preconditions for D4 (a):
+  1. Spike S2-05 has run and reported a verdict on allowlist resolution and ref pinning.
+  2. The source text is re-read at the pinned SHA `3f673f05`, not at a moving branch.
+  3. The LICENSE files of the three skills are checked.
+  4. Roadmap risk R13 (outside marketplace trust boundary, upstream changes, install resolution failure) is
+     re-evaluated with the S2-05 result, and the user approves widening the allowlist.
+- qa-process (Phase 3): whether `plugins/qa/docs/` gets a concept note on the smoke gate and the definition of done is
+  not decided; the row stays concept reference, and any such note is written in act's own words with no outside text
+  copied.
 - Alternatives rejected: (a) without approval; (b) vendoring while the LICENSE files are unconfirmed; (c) selective
   copy, no gain for three skills; keeping freeze as port (not what was done); excluding the context rows (no
   comparison supports it).
@@ -499,10 +518,76 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
   signal.
 - Handoff: the handoff `signals` object is closed over the six base signals; `uiTestsPass` is not carried in a
   handoff.
+- Own exit code (runguard 0.5.0 code, documented in Phase 3): a match counts only when the exit code is that run's
+  own: no `||` before its segment, no `!` in front of it, and only `&&` after it. `playwright test || true`,
+  `playwright test | tee log.txt`, `playwright test; echo done` and `playwright test &` therefore give no signal. The
+  skip list also holds `--pass-with-no-tests` (a run that may execute no test) and a short option cluster holding
+  `u` (`-xu`). The rule is conservative (no false pass); with `uiTestsPass` in `breaker.requiredSignals`, wire the
+  test command so its exit code reaches the hook, or the exit condition stays unknown.
 - Basis: 0.4.0 and 0.5.0 states stay valid for each other without a migration.
 - Alternatives rejected: built-in default patterns (an untrusted repository would get the signal), required
   initialisation or a state schema v3 (breaks mutual validity), excluding by the whole command (`playwright test &&
   git commit -h` would lose a real result).
+
+### ADR-032 Event consumer contract
+
+- Status: accepted (Phase 3).
+- Context: the `event` and `action` enums of `event.v2.schema.json` are closed, and ADR-026 already grew `action`
+  within v2 (`claim_conflict`). A consumer that validates lines against an older copy of the schema rejects such a
+  line, and no rule told consumers what to expect. Phase 3 may add one more `event` value (`StopFailure`).
+- Decision: Consumers must ignore unknown `event` and `action` values. A line with a value the consumer does not
+  know is skipped or treated as opaque, never a reason to reject the file. Consumers branch on `v` first.
+- A v2 revision (same `v`, schema updated in place) may only:
+  - add a value to the `event` or `action` enum;
+  - add an optional field, provided the shape of a built line (`rg_events.KEYS`, its keys and their order) does not
+    change.
+- `v` must be raised for:
+  - a new required field;
+  - a change in the meaning or type of an existing field;
+  - a change in the order of the line keys;
+  - removing a key.
+- Portability: the `workspace.rel` pattern of `state.schema.json` uses a negative lookahead, which RE2-based
+  validators (Go, Rust) cannot compile; such consumers check that pattern in code or skip it.
+- Consequences: `event.v2.schema.json` names this ADR in its top-level description, and `rg_events.VERSION` stays 2
+  for enum additions. The hooks never read event files back, so the contract binds outside readers only.
+- Alternatives rejected: an open `action` string (loses the closed list that the harness syncs with
+  `rg_events.ACTIONS`), raising `v` for every enum value (a v3 for one new value and a third `oneOf` branch).
+
+### ADR-033 Registry entry contract
+
+- Status: accepted (Phase 3, contract only; the comparison ships later in the same phase).
+- Context: the opt-in expected-plugin registry (`<act>/registry.json`) is compared with the enabled plugins at
+  session start. Other registries of installed components may be designed later, and two entry shapes would drift.
+- Decision: an entry has the fields `kind` (`plugin`, `skill` or `mcp`), `name`, `marketplace` (optional) and
+  `version` (optional). The top-level flag `exhaustive` (default false) allows `extra` findings: only when it is true
+  is an enabled plugin missing from the list reported. The comparison covers `kind` `plugin` only; `skill` and `mcp`
+  entries are valid but not compared, because their real lists cannot be read statically without false findings.
+- registry.v1 is the canonical entry contract; other registries must use a superset of its field names.
+- Consequences: the schema file is `schemas/registry.v1.schema.json` with two examples. A registry that later lists
+  skills, agents or workflows keeps these four field names and may add its own.
+- Alternatives rejected: comparing `skill` and `mcp` entries now (no static source of truth), reporting extra plugins
+  by default (noise for a partial list).
+
+### ADR-034 HITL gate template and existing gates
+
+- Status: accepted (Phase 3, provisional placement in the sdlc plugin).
+- Context: PRD 19 asks for optional human-in-the-loop gate templates. The sdlc family already has three gate points:
+  the analysis approval and the design approval of `/sdlc:pipeline`, and GATE 1 (design approval after Plan) and
+  GATE 2 (before commit) of `/sdlc:orch-pipeline`. A template that added its own gates would ask twice at the same
+  point.
+- Decision: the three points are existing gates and the template adds none.
+  - The analysis approval exists only in `/sdlc:pipeline`.
+  - The design approval of `/sdlc:pipeline` and GATE 1 of `/sdlc:orch-pipeline` are the same point; it is asked once.
+  - The confirmation before commit exists only in GATE 2 of `/sdlc:orch-pipeline`; the pipeline alone has no commit
+    gate.
+  - The template (`plugins/sdlc/skills/pipeline/hitl-gate.md`) fixes only the question format of these three points.
+    Points after implement, test and review are opt-in insertion points that ask only when the user requested them.
+- Consequences: the template is a supporting file of the `pipeline` skill, not a new skill, so the skill count does
+  not change. Both pipeline skills reference it and keep their gate wording. The template is a prompt format for
+  Claude and is separate from the runtime PreToolUse ask of runguard. This is the overlap ruling asked for by the
+  plugin taxonomy work (AC-028-4).
+- Alternatives rejected: a separate gate skill (a second set of gates at the same points), moving GATE 2 into
+  `/sdlc:pipeline` (adds a commit gate the pipeline does not have; out of scope).
 
 ## Configuration keys
 
@@ -520,6 +605,8 @@ config falls back to the default or the clamped value and logs one ConfigWarning
 | `RUNGUARD_FREEZE` | on | on, off | switch for freeze alone: the edit hook freeze decision and gate `G9s` (ADR-025) | env |
 | `RUNGUARD_CLAIMS` | on | on, off | switch for edit claims and `claim_conflict` alone (ADR-023) | env |
 | `RUNGUARD_GATE_CWD` | on | on, off | off makes the gate ignore the hook input cwd and resolve from the root (ADR-028) | env |
+| `RUNGUARD_REGISTRY` | on | on, off | switch for the session start comparison with `<act>/registry.json` alone (ADR-033) | env |
+| `RUNGUARD_STOPFAIL` | on | on, off | switch for the StopFailure record alone (Phase 3 spike verdicts, S3-01) | env |
 | `breaker.maxRetries` | 3 | 1 to 7 | one more than the default deliver cycle count of 2; 7 stays under the runtime 8 | config |
 | `breaker.sameErrorThreshold` | 3 | 2 to 7 | same as maxRetries so repeated errors are not caught later than exhausted retries | config |
 | `breaker.noProgressCycles` | 2 | 1 to 5 | the baseline is the run start, so the second Stop without edits reaches it | config |
@@ -542,6 +629,7 @@ config falls back to the default or the clamped value and logs one ConfigWarning
 | `chain.warnDepth` | 3 | 1 to 10; out of range keeps the default with a warning | `depth_warn` above the recommended subagent depth of 3 (observation only) | config |
 | `tokens.warnAt` | `null` | null or an integer of at least 1 | one `budget_warn` per run when the approximate subagent token total reaches it; null means no warning | config |
 | `freeze.action` | deny | deny, ask; ask only from a trusted config (an untrusted ask keeps deny with the warning `untrusted.freeze.action`) | decision for an edit outside the frozen paths while `<act>/freeze.json` is active; edits inside the act directory are always denied | config |
+| `freeze.strict` | `false` | true, false | turns the shell ask of G9s and G1p into deny while freeze is active; untrusted config may only set true | config |
 | `claims.mode` | observe | observe, ask | observe records `claim_conflict` when another owner edited the same file within 120 s; ask also asks (stricter, so accepted without trust) | config |
 | hook timeout | 10 s | - | same as core hooks | hooks.json |
 | performance | per hook, (median - B) at most max(150 ms, 3 x (C - B)); (p95 - B) at most 400 ms as a warning | - | B = `python -c pass` start-up, C = start-up importing the allowed stdlib modules, both measured in the same run; 20 runs after 3 warm-up runs | test case file only |
@@ -634,10 +722,27 @@ sha256 of the cleaned probe dump.
 
 | spike | date | claude version | runs | evidence hash | verdict | reason | caps and docs effect |
 |---|---|---|---|---|---|---|---|
-| S2-01 | 2026-12-01 | 2.1.331 | 0 | - | deferred-conservative | - | WorktreeCreate stays unregistered |
+| S2-01 | 2026-12-02 | 2.1.331 | 0 | - | deferred-conservative | not run: unattended run, not approved | WorktreeCreate stays unregistered; rechecked in Phase 3, no worktree code change |
 | S2-08 | 2026-12-01 | 2.1.331 | 1 | 5f1339d1a568b8f4 | unfavorable | - | only the exit-2 hook's message was shown when two hooks blocked one Write; the runguard message is the only basis (ADR-027), no caps change |
-| S2-11 | 2026-12-01 | 2.1.331 | 0 | - | deferred-conservative | - | the Workflow worktree option is assumed absent |
+| S2-11 | 2026-12-02 | 2.1.331 | 0 | - | deferred-conservative | not run: unattended run, not approved | the Workflow worktree option is assumed absent; implement gets no worktree option |
 | S2-13 | 2026-12-01 | 2.1.331 | 1 | 5f1339d1a568b8f4 | favorable | - | `EDIT_PRE_AGENT_ID` is True (ADR-023) |
+
+## Phase 3 spike verdicts
+
+Phase 3 spikes ran with a throw-away probe plugin outside the repository and an allow-listed environment (no inherited
+`CLAUDE*` or `ANTHROPIC*` variables). The trigger was a request for a model that does not exist, so the API answered
+with an error and no tokens were used; the four probe runs cost $0. The probe kept only key names, the event name, the
+error code and text lengths. Columns, verdict words and the evidence hash rule are the same as in the Phase 2 table.
+The two constants live in `plugins/runguard/hooks/rg_caps.py` as module constants outside the Spike results list.
+The machine-readable verdicts are in `phase3-spike-verdicts.json` next to this file; the hook tests compare them with
+the `rg_caps` constants and `FALLBACK.md`.
+
+| spike | date | claude version | runs | evidence hash | verdict | reason | caps and docs effect |
+|---|---|---|---|---|---|---|---|
+| S3-01 | 2026-12-02 | 2.1.331 | 2 | 314dcc5c9284aad9 | favorable | - | both runs fired the StopFailure hook with `error` `model_not_found`; `STOPFAILURE_FIRES` is True and the recorder registers the hook (FALLBACK.md) |
+| S3-02 | 2026-12-02 | 2.1.331 | 2 | 45440fbadcd00e24 | deferred-conservative | no interactive run was observed (unattended run) | `ENTRYPOINT_SIGNAL` is None; no automatic non-interactive detection is added, and `freeze.strict` is a config switch |
+| S3-03 | 2026-12-02 | 2.1.331 | 0 | - | deferred-conservative | not run: unattended run, not approved | the tool restriction of the retro skill is advisory (sdlc README) |
+| R19 | 2026-12-02 | 2.1.331 | 2 | 3d02c36b889f750a | favorable | - | tolerant: 2.1.322 and 2.1.331 both loaded a hooks file with an unknown event key and still recorded SessionStart; `plugin validate` warns about an unknown key and accepts StopFailure; older CLIs were not checked |
 
 ## Block mode
 
@@ -675,6 +780,12 @@ Acceptance criteria from the analysis that the design judges by a narrower or mo
 | AC-007-2 | state is per session | deterministic tests use the same session id; resume behaviour comes from Q-16 |
 | AC-009-2 | "every signal with a value passes" is too lenient | required signals plus all other valued signals pass; ADR-003 |
 | AC-027-1 | events may go to spill instead of being dropped | events plus spill lines total 1,000, all JSON, no duplicate non-null seq |
+| PRD 16 | the original criterion extended the core `session_check` with a registry diff | the registry diff ships as a runguard SessionStart feature; the core session check is not extended (ADR-033) |
+| AC-038-3 | "each line starts with missing, extra or version" conflicts with the `[runguard] registry` prefix counted by AC-038-2 | "starts with" means the first token after the prefix `[runguard] registry ` |
+| AC-042-3 | the listed fields `rule` and `at` do not exist in v2 event lines, and events live under `sessions/*/runs/*/` | the retro skill reads `seq`, `ts`, `event` and `action` from `sessions/*/runs/*/events.jsonl`; `at` is `ts`, `rule` has no key; the limits are unchanged and `summary` is not read |
+| AC-049-4 | the gate may import only `rg_shparse` (ADR-001, ADR-025), so it cannot call `rg_core.valid_path_str` | one canonical rule in `rg_core` and one gate copy tied by an equivalence test; inline `len(...) > 4096` checks stay at 0 |
+| AC-044-4 | "the same decision" could mean the final ask or deny, which differs by hook context | the short-name predicate (`short` or `plain`) of `rg_scope` and the gate copy is equal; final decisions are checked per rule |
+| AC-052-4 | the plugin taxonomy registry schema does not exist yet | excluded from the 3d exit criteria; a tripwire case fails when such a schema appears, and taxonomy AC-012-5 carries the superset check |
 
 ## Follow-ups (Phase 2)
 
@@ -686,3 +797,21 @@ Acceptance criteria from the analysis that the design judges by a narrower or mo
 - Explicit `tools` for the six agents without a declaration if delegation is observed: deferred until delegation is
   observed.
 - Decisions D4 and D5 before the Phase 2 design: decided in Phase 2d (REQ-025, REQ-026; ADR-029, ADR-030).
+
+## Follow-ups (Phase 3)
+
+Phase 2 review findings of low severity that Phase 3 leaves as they are on purpose. Each line names its source
+(review of phase 2a, 2b or 2c, finding number) and the reason. Over-asks point in the safe direction; costs stay
+inside the measured limits; harness duplication does not reach users.
+
+- 2a #6 unknown long options of `node`, `perl` and `ruby` get the G8 ask: not fixed (safe-direction over-ask).
+- 2a #7 trailing arguments of a piped `node` script get the G8 ask: not fixed (safe-direction over-ask).
+- 2a #11 one interpreter segment is parsed twice: not fixed (cost inside the gate time limit, no wrong decision).
+- 2a #13 the `_mod` import helper is repeated in five harness files: not fixed (harness only).
+- 2b #9 a background agent is recorded as done when it starts: not fixed (the record feeds `cache_hit` only).
+- 2b #10 `python -m pytest -c <file>` gets the G8 ask: not fixed (safe-direction over-ask).
+- 2b #18 the section helper is repeated in `p2_docs_b.jsonl` cases: not fixed (harness only).
+- 2c #5 a positional path of PowerShell `Set-Content` is asked as a write target: not fixed (safe-direction over-ask).
+- 2c #6 `[[ a > b ]]` is parsed as a redirect: not fixed (safe-direction over-ask).
+- 2c #7 the PostToolUse snapshot costs about 3.5 ms: not fixed (inside the hook time limit).
+- 2c #13 the `workspace.rel` pattern is not RE2 compatible: not changed; the portability note is in ADR-032.

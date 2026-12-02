@@ -9,7 +9,20 @@ scripts/hook_tests/data/compat_0_2_0 (loaded from its file path, or run in a chi
   project_v1(state, schema=None)
                     state with every key the frozen v1 schema (state.v1.schema.json) does not define removed,
                     recursively (objects with "properties", arrays with "items"; maps without "properties" are kept
-                    whole), and schemaVersion set to the v1 const. This is the D-2b-07 projection.
+                    whole), and schemaVersion set to the v1 const. This is the D-2b-07 projection. Values outside
+                    a v1 enum are converted (2b review #12): escalation.reason "cycle" -> "noProgress", array items
+                    such as requiredSignals "uiTestsPass" are dropped.
+  schema_errors(path, schema=None)
+                    {"errors": [...]} for the JSON at path against state.schema.json (or the given schema).
+  v1_projection_check(path, overrides=None)
+                    {"v2Ok", "v1Ok", "errors", "reason", "requiredSignals"}: the state at path (dotted-key overrides
+                    applied first) passes state.schema.json, and project_v1 of it passes state.v1.schema.json.
+  registry_tripwire()
+                    {"count", "files"}: registry/capability schema files other than registry.v1.schema.json under
+                    docs/prd-ecosystem/schemas and plugins/*/schemas (act-prd-phase3 D-3-06; expected 0).
+  compat_source(name)
+                    {"bad", "files", "version"}: scripts/hook_tests/data/<name>/README.md sha1 lines against the
+                    copied files (both ways) and the copied plugin.json version.
   consts()          {"stateSchemaVersion", "schemaConst", "v1SchemaConst", "markerVersion", "coreHasSchemaVersion",
                      "writer"}: rg_runs.SCHEMA_VERSION, the state.schema.json and state.v1.schema.json schemaVersion
                     consts, rg_core.MARKER_VERSION, hasattr(rg_core, "SCHEMA_VERSION") and rg_runs.WRITER.
@@ -46,6 +59,7 @@ scripts/hook_tests/data/compat_0_2_0 (loaded from its file path, or run in a chi
 Relative file paths resolve against the repository root.
 """
 import copy
+import glob
 import hashlib
 import importlib
 import importlib.util
@@ -118,16 +132,37 @@ def _rg_runs_020():
 
 # ---------------------------------------------------------------- projection and constants
 
+# v2 enum values the frozen v1 schema does not know, mapped to the v1 value a v1 reader acts on the same way
+# (2b review #12). "cycle" (D-2b-10 chain cycle) is a run that stopped making progress.
+_V1_VALUE_MAP = {("escalation", "reason"): {"cycle": "noProgress"}}
+
+
+def _in_enum(v, node):
+    return not (isinstance(node, dict) and isinstance(node.get("enum"), list)) or any(
+        _json_eq(v, e) for e in node["enum"])
+
+
 def project_v1(state, schema=None):
-    """D-2b-07 projection: keys the frozen v1 schema does not define are removed recursively."""
+    """D-2b-07 projection: keys the frozen v1 schema does not define are removed recursively, and values outside a
+    v1 enum are converted (2b review #12): an object value is mapped through _V1_VALUE_MAP, an array item is
+    dropped. A value with no mapping is kept, so the v1 check still reports it."""
     doc = schema if isinstance(schema, dict) else _load(schema or STATE_V1_SCHEMA)
 
-    def walk(v, node):
+    def walk(v, node, path=()):
         if isinstance(v, dict) and isinstance(node, dict) and isinstance(node.get("properties"), dict):
             props = node["properties"]
-            return {k: walk(x, props[k]) for k, x in v.items() if k in props}
+            out = {}
+            for k, x in v.items():
+                if k not in props:
+                    continue
+                y = walk(x, props[k], path + (k,))
+                if not _in_enum(y, props[k]):
+                    y = _V1_VALUE_MAP.get(path + (k,), {}).get(y, y) if isinstance(y, str) else y
+                out[k] = y
+            return out
         if isinstance(v, list) and isinstance(node, dict) and isinstance(node.get("items"), dict):
-            return [walk(x, node["items"]) for x in v]
+            item = node["items"]
+            return [walk(x, item, path) for x in v if _in_enum(x, item)]
         return copy.deepcopy(v)
 
     out = walk(state, doc)
@@ -154,6 +189,81 @@ def text_count(path, needle):
 def file_sha1(path):
     with open(_path(path), "rb") as f:
         return {"sha1": hashlib.sha1(f.read()).hexdigest()}
+
+
+def schema_errors(path, schema=None):
+    """{"errors": [...]} for the JSON at path against state.schema.json (or the schema file given)."""
+    return {"errors": _schema_errors(_load(path), schema or STATE_SCHEMA)}
+
+
+def _set_dotted(doc, dotted, value):
+    keys = dotted.split(".")
+    cur = doc
+    for k in keys[:-1]:
+        cur = cur.setdefault(k, {})
+    cur[keys[-1]] = value
+
+
+def v1_projection_check(path, overrides=None):
+    """project_v1 of a v2 state (dotted-key overrides applied first) against the frozen v1 schema:
+    {"v2Ok", "v1Ok", "errors" (v1 errors), "reason" (projected escalation.reason), "requiredSignals" (projected)}."""
+    x = _load(path)
+    for k, v in (overrides or {}).items():
+        _set_dotted(x, k, copy.deepcopy(v))
+    p = project_v1(x)
+    errs = _schema_errors(p, STATE_V1_SCHEMA)
+    esc = p.get("escalation") if isinstance(p.get("escalation"), dict) else {}
+    return {"v2Ok": not _schema_errors(x), "v1Ok": not errs, "errors": errs[:3], "reason": esc.get("reason"),
+            "requiredSignals": (p.get("circuitBreaker") or {}).get("requiredSignals")}
+
+
+# Fixed globs of D-3-06: a registry or capability schema other than registry.v1 means the taxonomy schema arrived.
+_TRIPWIRE_GLOBS = (("docs", "prd-ecosystem", "schemas", "*.schema.json"), ("plugins", "*", "schemas", "*.schema.json"))
+
+
+def registry_tripwire():
+    """{"count", "files"}: schema files under the D-3-06 globs whose name holds "registry" or "capabilit" and is not
+    registry.v1.schema.json. Expected 0. When it turns non-zero, replace this check with the field-name superset
+    check (taxonomy AC-012-5, Phase 3 AC-052-4)."""
+    found = set()
+    for parts in _TRIPWIRE_GLOBS:
+        for p in glob.glob(os.path.join(REPO, *parts)):
+            name = os.path.basename(p).lower()
+            if name != "registry.v1.schema.json" and ("registry" in name or "capabilit" in name):
+                found.add(os.path.relpath(p, REPO).replace(os.sep, "/"))
+    return {"count": len(found), "files": sorted(found)}
+
+
+_SHA1_LINE = re.compile(r"^([0-9a-f]{40})  (plugins/\S+)$")
+
+
+def compat_source(name):
+    """{"bad", "files", "version"} for scripts/hook_tests/data/<name>: every "<sha1>  <path>" line of its README.md
+    matches the copied file, every copied file under plugins/ is listed, and version is the plugin.json version."""
+    base = os.path.join(SCRIPTS, "hook_tests", "data", name)
+    listed, bad = {}, []
+    with open(os.path.join(base, "README.md"), encoding="utf-8") as f:
+        for line in f:
+            m = _SHA1_LINE.match(line.rstrip("\n"))
+            if m:
+                listed[m.group(2)] = m.group(1)
+    on_disk = set()
+    for d, dirs, files in os.walk(os.path.join(base, "plugins")):
+        dirs[:] = [x for x in dirs if x != "__pycache__"]
+        for fn in files:
+            on_disk.add(os.path.relpath(os.path.join(d, fn), base).replace(os.sep, "/"))
+    for rel in sorted(on_disk | set(listed)):
+        if rel not in listed or rel not in on_disk:
+            bad.append(rel)
+            continue
+        with open(os.path.join(base, rel), "rb") as f:
+            if hashlib.sha1(f.read()).hexdigest() != listed[rel]:
+                bad.append(rel)
+    try:
+        version = _load(os.path.join(base, "plugins", "runguard", ".claude-plugin", "plugin.json")).get("version")
+    except (OSError, ValueError):
+        version = None
+    return {"bad": bad, "files": len(listed), "version": version}
 
 
 # ---------------------------------------------------------------- migrate

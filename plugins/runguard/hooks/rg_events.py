@@ -1,7 +1,8 @@
 """Event line contract v2: the one place that shapes an events.jsonl line.
 
 Pure module: no file, clock, environment or stdin access. Time arrives as the `now` argument
-(ISO 8601 string). Imports no other rg_* module and no hook imports it yet (wiring: TASK-06).
+(ISO 8601 string). Imports no other rg_* module. Imported by rg_feat and rg_store at module level and by
+breaker.py, edit.py and record.py inside their event-building functions.
 Contract: act-prd-phase2b design 2.3 (event v2), D-2b-01; act-prd-phase2c D-2c-07 (VERSION changes only when the line
 shape changes; adding an enum value is a v2 revision); schema docs/prd-ecosystem/schemas/event.v2.schema.json.
 The constants below must equal that schema (scripts/hooktest_events.py enum_sync, case p2.ver.event.enum).
@@ -11,9 +12,10 @@ import re
 
 VERSION = 2
 
-# v1 events + PreToolUse, SubagentStart, PreCompact (event.v2.schema.json "event" enum, same order).
+# v1 events + PreToolUse, SubagentStart, PreCompact + StopFailure (Phase 3, D-3-20: an enum value added within v2,
+# "v" unchanged) (event.v2.schema.json "event" enum, same order).
 EVENTS = ("PostToolUse", "PostToolUseFailure", "SessionStart", "Stop", "SubagentStop", "UserPromptSubmit", "Breaker",
-          "PreToolUse", "SubagentStart", "PreCompact")
+          "PreToolUse", "SubagentStart", "PreCompact", "StopFailure")
 
 # v1 breaker actions (null included) + derived actions cycle, depth_warn, budget_warn, cache_hit
 # + claim_conflict (2c, D-2c-07: an enum value added within v2, "v" unchanged)

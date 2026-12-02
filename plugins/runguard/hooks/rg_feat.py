@@ -23,6 +23,10 @@ session state is not touched (owned keys ()). decide never raises: a failure of 
 
 Feature modules are pure (no files, time, environment): everything arrives through x. Contract keys of x are X_KEYS
 (missing ones are None). Imports no rg_* module except rg_events (derived action names).
+
+x["out"] carries plain text lines (str). The session point (act-prd-phase3 design 2.5) also carries result tuples:
+rg_registry appends (verdict, ...) tuples that record.py renders with the fixed rg_core templates, so a feature never
+builds the text of those lines. Anything else appended to out is dropped.
 """
 import json
 
@@ -39,18 +43,22 @@ FEATURES = (
     ("freeze", "rg_freeze", ("edit",), "freeze", ()),
     ("claims", "rg_claims", ("edit",), "claims", ()),
     ("workspace", "rg_wt", ("start", "post"), "chain", ("chain", "units")),
+    # act-prd-phase3 (design 2.5): expected plugin registry diff at SessionStart; result tuples only, state untouched
+    ("registry", "rg_registry", ("session",), "registry", ()),
 )
 
-POINTS = ("pre", "start", "post", "fail", "compact", "notify")
+POINTS = ("pre", "start", "post", "fail", "compact", "notify", "session")
 DECIDE_POINTS = ("edit",)
 DECISIONS = ("deny", "ask")
 _RANK = {None: 0, "ask": 1, "deny": 2}
 
 # x keys (design 2.4(a)); "switches" carries rg_core.switches(env) for the switch check (probe xinputs gap R-02).
-# edit point keys and cwd / root (act-prd-phase2c design 2.3(j), probe-2b D2) follow the 2b keys.
+# edit point keys and cwd / root (act-prd-phase2c design 2.3(j), probe-2b D2) follow the 2b keys; registry / inventory
+# (act-prd-phase3 design 2.5) are the session point keys.
 X_KEYS = ("point", "now", "seq", "cfg", "caps", "switches", "tool", "toolUseId", "agentId", "promptId", "agentType",
           "subagentType", "promptText", "head", "response", "noteText", "emit", "out",
-          "nowEpoch", "root", "act", "nt", "path", "base", "sessionId", "freeze", "claimsIO", "cwd")
+          "nowEpoch", "root", "act", "nt", "path", "base", "sessionId", "freeze", "claimsIO", "cwd",
+          "registry", "inventory")
 
 _MISSING = object()
 
@@ -127,6 +135,9 @@ def _module(name):
     if name == "rg_wt":
         import rg_wt
         return rg_wt
+    if name == "rg_registry":
+        import rg_registry
+        return rg_registry
     raise ImportError(name)
 
 
@@ -167,7 +178,7 @@ def run(point, state, x):
                 for action, summary in emits:
                     emit(action, summary)
             if isinstance(out, list):
-                out.extend(s for s in lines if isinstance(s, str))
+                out.extend(s for s in lines if isinstance(s, (str, tuple)))
     except Exception as e:  # the runner itself failed: remaining features skipped, the base record goes on
         errors.append(type(e).__name__)
     return errors

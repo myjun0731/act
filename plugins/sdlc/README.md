@@ -15,6 +15,7 @@ claude plugin install sdlc@act
   끝나면 점수·이력·남은 지적을 보여 주고 승인/피드백 재실행/기준 조정을 사용자에게 받는다.
 - **구현 이후 = Claude 자동.** 설계 승인 뒤 implement → test → review → report 를 묻지 않고 호출하며,
   결과에 따라 재시도·재사이클한다(게이트 규칙은 `skills/pipeline/SKILL.md`).
+- 회고(`/sdlc:retro`)는 모델이 스스로 부르지 않는다(`disable-model-invocation: true`). 프런트매터는 `allowed-tools: Read, Grep, Glob`, `disallowed-tools: Edit, MultiEdit, NotebookEdit, Write`다. In the retro skill the tool restriction is advisory: it was not verified in a run (S3-03 not run). 그래서 쓰기 방지는 모델 자동 호출 금지와 본문 규칙(승인 전 쓰기 없음, Read·Grep·Glob만 사용)에 기댄다.
 - 산출물은 대상 레포의 `.sdlc/<slug>/`에 쌓이고, `state.json`으로 중단 후 재개한다. 어떤 단계도 커밋하지 않는다.
 
 ## 구성
@@ -29,6 +30,7 @@ claude plugin install sdlc@act
 | `/sdlc:review` | 워크플로 | **2계층 리뷰** → 지적별 반박 검증 → 확정 지적 수정·재테스트 → `05-review.md` |
 | `/sdlc:report` | 워크플로 | 산출물 종합 → 요구 추적 매트릭스 포함 `REPORT.md` |
 | `/sdlc:deliver` | 오케스트레이터 | implement → (test ↔ review 최대 N사이클) → report 를 `workflow()`로 한 번에 |
+| `/sdlc:retro` | 스킬(사용자 직접 호출, 읽기 전용) | 보고서 뒤 선택 단계. `.sdlc/<slug>/` 1개와 runguard 이벤트(있으면 최근 세션 5개·세션당 마지막 2,000줄)를 읽고 회고와 규칙 변경안을 응답으로만 낸다 |
 
 ## dev-toolkit 전문성 연계
 
@@ -99,7 +101,7 @@ args.quality = {
 ## 스킬·에이전트 목록
 
 <!-- inventory:begin -->
-### 스킬 (18)
+### 스킬 (19)
 
 | 스킬 | 설명 |
 |---|---|
@@ -119,6 +121,7 @@ args.quality = {
 | `pipeline` | SDLC pipeline protocol that chains analysis → design → implementation → test → review → completion report as sdlc dynamic workflow units. |
 | `product-capability` | Translate PRD intent, roadmap asks, or product discussions into an implementation-ready capability plan that exposes constraints, invariants, interfa… |
 | `production-audit` | Local-evidence production readiness audit for shipped apps, pre-launch reviews, post-merge checks, and "what breaks in prod?" questions without sendi… |
+| `retro` | User-invoked, read-only retrospective of one finished sdlc run (one `.sdlc/<slug>/` folder, plus optional runguard events) that reports what went wel… |
 | `search-first` | Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, … |
 | `story-lifecycle` | Manage a file-based epic → story → sprint development loop without requiring an external project management tool. |
 <!-- inventory:end -->

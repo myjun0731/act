@@ -2,7 +2,8 @@
 
 Pure module: no file, clock, environment or stdin access, stdlib only, imports no other rg_* module.
 This is the canonical copy of the path logic (act-prd-phase2c D-2c-18, design 2.3(a)). rg_gate keeps its own
-copies (`_is_nt`, `_norm`, `_under`, `_resolve`, `_cwd_base`, `_worktree_of`, `_freeze_paths`) so the gate
+copies (`_is_nt`, `_norm`, `_under`, `_resolve`, `_cwd_base`, `_worktree_of`, `_freeze_paths`, `_SHORT_NAME_RE`,
+`_has_short_name`) so the gate
 imports stay isolated; scripts/hooktest_scope.py holds the equivalence tests (2.3(o)).
 
 Conventions
@@ -27,6 +28,10 @@ _WT_NAME = re.compile(WT_NAME_RE)
 _DRIVE_ONLY_RE = re.compile(r"^[A-Za-z]:$")
 _GITBASH_DRIVE_RE = re.compile(r"^/([A-Za-z])(/.*)?$")
 _DRIVE_ANY_RE = re.compile(r"^[A-Za-z]:")
+# Windows 8.3 short name component (act-prd-phase3 REQ-044, D-3-04): 1-6 name characters, "~", 1-6 digits and an
+# optional extension of up to 3 characters. Lexical only: the file system is never asked which long name it aliases.
+SHORT_NAME_RE = re.compile(r"^[^~\\/.]{1,6}~[0-9]{1,6}(\.[^\\/.]{0,3})?$", re.IGNORECASE)
+_SEP_RE = re.compile(r"[\\/]")
 
 
 # ---------------------------------------------------------------- copies of the gate path functions (0.1.x)
@@ -220,6 +225,18 @@ def path_key(rel, nt):
     """sha256 of rel (case-folded when nt) as 16 hex characters; claims.json stores this instead of the path."""
     s = rel.lower() if nt else rel
     return hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def has_short_name(path):
+    """True when one component of path ("/" and "\\" both separate) is a Windows 8.3 short name (SHORT_NAME_RE).
+
+    A short name may alias any long name (for example CLAUDE~1 -> .claude), so callers treat such a path as one they
+    cannot place (nt paths only, act-prd-phase3 REQ-044). A component is matched without the trailing dots and spaces
+    Win32 drops ("CLAUDE~1 " and "CLAUDE~1.." name CLAUDE~1; 3C-04 sec.3c.03). Not a string: False. rg_gate keeps the
+    copy _has_short_name; scripts/hooktest_scope.shortname holds the equivalence test (D-3-04)."""
+    if not isinstance(path, str):
+        return False
+    return any(SHORT_NAME_RE.fullmatch(c.rstrip(". ") or c) is not None for c in _SEP_RE.split(path))
 
 
 def freeze_paths(raw, nt):

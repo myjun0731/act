@@ -62,6 +62,7 @@ Inside the workflow, `write → judge-panel scoring → revise starting from the
 
 Show the result to the user: score/target, per-criterion scores, round history (`history`), remaining findings (summary of `gaps`), document path.
 Then get a decision with `AskUserQuestion`.
+Gate questions follow `hitl-gate.md` in this skill folder.
 
 - **Passed (`passed`)**: approve / rewrite incorporating feedback / raise the bar and re-run
 - **Below target (`stagnated`·`maxRounds`)**: run more rounds / answer the open questions and re-run with them as feedback / adjust the criteria / approve at the current level
@@ -109,6 +110,8 @@ report `{ outcome:{status:"partial", blocker} }` even when the cycle is otherwis
 
 When calling report, pass `args = { dir, baseRef, outcome, history: state.history }`. When it finishes, briefly convey the result summary from `REPORT.md`,
 the unmet items in the requirement traceability matrix, and the remaining risks, and give the path. Set `stage:"done"`.
+
+Optional: run the retrospective skill (`/sdlc:retro`) after the report; it never runs by itself.
 
 **When the report file was not written**: depending on the environment, agents inside a workflow are denied writing the report file ("Subagents should
 return findings as text…" etc.). In that case report returns `path: null`·`error`·`report` (the body), and deliver returns `reportPath: null`·

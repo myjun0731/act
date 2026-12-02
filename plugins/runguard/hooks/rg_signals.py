@@ -58,7 +58,7 @@ def _dict(v):
 
 # ---------------------------------------------------------------- Workflow results
 
-def _workflow_signals(d):
+def workflow_signals(d):
     out = {}
     phase = d.get("phase")
     if phase == "test" and "passed" in d:
@@ -212,7 +212,7 @@ def extract(tool_name, event, tool_input, payload, cfg, caps):
         if event != POST or caps.get("WORKFLOW_RESPONSE_STRUCTURED") is not True:
             return {}
         d = _structured(payload)
-        return _workflow_signals(d) if d is not None else {}
+        return workflow_signals(d) if d is not None else {}
     if tool_name in SHELL_TOOLS:
         command = tool_input.get("command")
         if not isinstance(command, str) or not command.strip():

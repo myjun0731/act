@@ -57,15 +57,11 @@ def _fast_off(env):
     return _off(env, "RUNGUARD") or (_off(env, "RUNGUARD_FREEZE") and _off(env, "RUNGUARD_CLAIMS"))
 
 
-def _text(v, limit=MAX_PATH):
-    return v if isinstance(v, str) and v and len(v) <= limit and "\x00" not in v else None
-
-
-def _edit_path(tool_input):
+def _edit_path(rg_core, tool_input):
     if not isinstance(tool_input, dict):
         return None
     for k in PATH_KEYS:
-        p = _text(tool_input.get(k))
+        p = rg_core.valid_path_str(tool_input.get(k), MAX_PATH)
         if p is not None:
             return p
     return None
@@ -129,7 +125,7 @@ def _run(raw, env):
     tool = rg_core.get_typed(hook_input, "tool_name", str)
     if tool not in EDIT_TOOLS:
         return
-    path = _edit_path(rg_core.get_typed(hook_input, "tool_input", dict))
+    path = _edit_path(rg_core, rg_core.get_typed(hook_input, "tool_input", dict))
     if path is None:
         return
 
@@ -148,9 +144,9 @@ def _run(raw, env):
 
     import rg_caps
     import rg_feat
-    sid = _text(rg_core.get_typed(hook_input, "session_id", str), 1024)
+    sid = rg_core.valid_path_str(rg_core.get_typed(hook_input, "session_id", str), 1024)
     agent_id = rg_core.get_typed(hook_input, "agent_id", str)
-    agent_id = agent_id if agent_id and _AGENT_ID_RE.match(agent_id) else None
+    agent_id = agent_id if agent_id and _AGENT_ID_RE.fullmatch(agent_id) else None
     nt = _is_nt(root)
     emits, notices = [], []
 
@@ -166,10 +162,10 @@ def _run(raw, env):
             notices.append(code)
         return res
 
+    cwd = rg_core.valid_path_str(hook_input.get("cwd"), MAX_PATH)
     x = rg_feat.make_x("edit", now=now, nowEpoch=epoch, cfg=cfg, caps=rg_caps.as_dict(), switches=sw, root=root,
-                       act=act, nt=nt, tool=tool, path=path, base=_base(_text(hook_input.get("cwd")), root, nt),
-                       agentId=agent_id, sessionId=sid, freeze=freeze, emit=emit, claimsIO=claims_io,
-                       cwd=_text(hook_input.get("cwd")))
+                       act=act, nt=nt, tool=tool, path=path, base=_base(cwd, root, nt),
+                       agentId=agent_id, sessionId=sid, freeze=freeze, emit=emit, claimsIO=claims_io, cwd=cwd)
     res = rg_feat.decide("edit", x)
 
     try:

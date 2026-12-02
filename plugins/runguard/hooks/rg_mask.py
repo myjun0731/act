@@ -1,10 +1,10 @@
 """Secret masking, summaries and error signatures for runguard records (pure: no files, time, env or stdin).
 
-mask(text)                       replace secret values with *** (17 patterns, names and header names kept)
+mask(text)                       replace secret values with *** (18 patterns, names and header names kept)
 summarize(text, n, mode)         "masked": mask -> collapse whitespace -> cut to n (n <= 200)
                                  "verb":   mask -> verb of the first segment + basename of its first non-flag arg
 signature(tool, command, error)  12 hex: sha1(tool + NUL + command key + NUL + normalized first 3 error lines)
-detect(text)                     True when mask changes the first SCAN_CHARS chars of text (a secret was found)
+detect(text)                     test-only (no hook calls it): True when mask changes the first SCAN_CHARS chars
 
 Raw input is never returned or stored by this module; callers store only these results.
 Imports no other rg_* module.
@@ -17,14 +17,40 @@ MASK = "***"
 
 _SECRET_WORDS = r"password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|credential"
 
-# 17 Cookie / Set-Cookie header. The header value runs to a single quote or line end; every name=value pair in it has
-# its value masked (a double-quoted value as a whole, RFC 6265). Attribute values (Path=/) are masked too (accepted).
-_COOKIE = re.compile(r"(?i)\b(?:set-)?cookie\s*:\s*[^\n']{0,4096}")
-_COOKIE_PAIR = re.compile(r"([A-Za-z0-9_.!#$%&*+^`|~-]{1,256}=)(?:\"[^\"\n;]{0,4096}\"|[^;\s\"',]{1,4096})")
+# 17 Cookie / Set-Cookie header. The header value runs to a closing single quote (one followed by whitespace, another
+# quote or line end) or to line end; an apostrophe inside a value (a=it's) does not end it. Every name=value pair in
+# it has its value masked: a double-quoted value as a whole (RFC 6265), otherwise up to ';', a double quote, a closing
+# single quote or line end, so a comma or a space inside the value is masked with it. Attribute values (Path=/) are
+# masked too, and an unquoted header line is masked up to the next ';' (both accepted: over-masking never leaks).
+_COOKIE = re.compile(r"(?i)\b(?:set-)?cookie\s*:\s*(?:[^\n']|'(?=[^\s'])){0,4096}")
+_COOKIE_PAIR = re.compile(r"([A-Za-z0-9_.!#$%&*+^`|~-]{1,256}=)"
+                          r"(?:\"[^\"\n;]{0,4096}\"|(?:[^;\"'\n]|'(?=[^\s;'\"])){1,4096})")
 
 
 def _mask_cookie(m):
     return _COOKIE_PAIR.sub(r"\1" + MASK, m.group(0))
+
+
+# 18 curl cookie arguments: -b / --cookie on a line that holds curl (separated, attached -bVALUE or --cookie=VALUE).
+# A value is a quoted string or a run to whitespace. A value without '=' is a cookie file name and is kept; otherwise
+# each name=value pair in it is masked up to the next ';' (spaces inside a quoted value included). --cookie-jar and
+# -c are not matched. One match per curl runs to line end, which keeps the scan linear and covers every later -b.
+_CURL = re.compile(r"(?i:\bcurl(?:\.exe)?\b)[^\n]*")
+_CURL_COOKIE = re.compile(r"((?<!\S)(?:-b|--cookie(?=[\s=]))=?\s*)(\"[^\"\n]*\"|'[^'\n]*'|\S+)")
+_CURL_PAIR = re.compile(r"([^;=\s\"']{1,256}=)[^;\"']*")
+
+
+def _mask_curl_value(m):
+    v = m.group(2)
+    if "=" not in v:
+        return m.group(0)
+    q = v[0] if len(v) > 1 and v[0] in "\"'" and v[-1] == v[0] else ""
+    inner = v[1:-1] if q else v
+    return m.group(1) + q + _CURL_PAIR.sub(r"\1" + MASK, inner) + q
+
+
+def _mask_curl(m):
+    return _CURL_COOKIE.sub(_mask_curl_value, m.group(0))
 
 
 # 14 upper-case KEY=value in mid-line (after start, whitespace, ;&|( , a quote ' " ` or '='). Quotes cover the
@@ -64,11 +90,12 @@ def _mask_upper_kv(text):
 # and not only the scheme word.
 # #17 (cookie header) runs right after #5: placed before #5, #5 would drop the ';' after a quoted value
 # ("token=*** b=***"); after #5 it stays ("token=***; b=***"). Neither order leaks; only readability differs.
+# #18 (curl -b / --cookie) runs right after #17; it re-masks a pair that #5 already masked, which is idempotent.
 # #14 (mid-line upper-case KEY=value) runs before #7; a KEY=value at line start is still handled by #7.
 # #8 (URL credentials) keeps its slot and now masks up to the last '@' before the first '/'.
 # #15 (sshpass) and #16 (registry login) run after #11 and before #12. Every other pattern keeps the 2.11 order.
 # Each pattern holds at most one capped gap ({0,300}) between its anchor word and the flag, to keep the scan linear.
-_PEM =re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)")
+_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)")
 _RULES = [
     # 6 PEM private key block (whole block, so a later pattern cannot leave body lines behind)
     (_PEM, MASK),
@@ -88,6 +115,8 @@ _RULES = [
     (None, None),
     # 17 Cookie / Set-Cookie header values (callback, see _mask_cookie above)
     (_COOKIE, _mask_cookie),
+    # 18 curl -b / --cookie values (callback, see _mask_curl above)
+    (_CURL, _mask_curl),
     # 14 mid-line upper-case KEY=value whose key ends in a secret suffix: _mask_upper_kv above (rescanning form)
     (_UPPER_KV, None),
     # 7 .env lines: KEY=value at line start (over-masking of non-secret values is accepted)
@@ -166,7 +195,8 @@ def mask(text):
 
 
 def detect(text):
-    """True when text[:SCAN_CHARS] holds something mask() would replace (D-2b-09). Non-str input gives False."""
+    """Test-only: no hook calls it; the test harness uses it as a mask() oracle (low #21).
+    True when text[:SCAN_CHARS] holds something mask() would replace (D-2b-09). Non-str input gives False."""
     if not isinstance(text, str):
         return False
     head = text[:SCAN_CHARS]

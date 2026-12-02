@@ -80,7 +80,7 @@ def _py(argv):
 
 SCHEMA_KEYWORDS = {"$schema", "$id", "title", "description", "type", "required", "properties", "additionalProperties",
                    "enum", "const", "pattern", "minLength", "maxLength", "minimum", "maximum", "items", "minItems",
-                   "maxItems"}
+                   "maxItems", "anyOf"}
 SCHEMA_TYPES = {"object", "array", "string", "number", "integer", "boolean", "null"}
 
 
@@ -125,6 +125,13 @@ def schema_problems(schema, where="#"):
                 out += schema_problems(sub, f"{where}/properties/{name}")
     if "items" in schema:
         out += schema_problems(schema["items"], f"{where}/items")
+    if "anyOf" in schema:
+        alts = schema["anyOf"]
+        if not isinstance(alts, list) or not alts:
+            out.append(f"{where}/anyOf: must be a non-empty list")
+        else:
+            for i, sub in enumerate(alts):
+                out += schema_problems(sub, f"{where}/anyOf/{i}")
     return out
 
 
@@ -203,6 +210,10 @@ def validate(inst, schema, where="$"):
         if "items" in schema:
             for i, v in enumerate(inst):
                 errs += validate(v, schema["items"], f"{where}[{i}]")
+    if "anyOf" in schema:
+        alt_errs = [validate(inst, sub, where) for sub in schema["anyOf"]]
+        if all(alt_errs):
+            errs.append(f"{where}: matches no anyOf branch ({'; '.join(e[0] for e in alt_errs)})")
     return errs
 
 

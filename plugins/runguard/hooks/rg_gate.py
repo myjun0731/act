@@ -36,8 +36,6 @@ _SYSTEM_NT = ("c:\\windows", "c:\\program files", "c:\\program files (x86)", "c:
 _SQL_CLIENTS = {"psql", "mysql", "mariadb", "sqlite3", "sqlcmd", "duckdb"}
 _SQL_RE = re.compile(r"\b(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE)\b", re.I)
 _DOWNLOADERS = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"}
-_PIPE_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "iex", "invoke-expression", "python", "python3", "pwsh",
-                "powershell"}
 _SOURCE_VERBS = {"source", "."}
 _PS_LAUNCHERS = {"start-process", "saps", "start", "invoke-command", "icm", "start-job", "start-threadjob"}
 _LAUNCH_DESTRUCTIVE_RE = re.compile(r"(^|[\s'\"/;&|(,])(rd|rmdir|del|erase|rm|remove-item|ri|format|format-volume|"
@@ -48,8 +46,8 @@ _DOTNET_DESTRUCTIVE_RE = re.compile(r"\]::(delete|move|replace|remove|writeall|a
 _INSTANCE_DESTRUCTIVE_RE = re.compile(r"\.(delete|moveto|replace|encrypt|decrypt)$", re.I)
 _STDIN_OPERANDS = {"-", "/dev/stdin", "/proc/self/fd/0", "/dev/fd/0"}
 _SH_FAMILY = {"sh", "bash", "zsh", "dash", "ksh"}
-_PY_FAMILY = {"python", "python3"}
 _PS_FAMILY = {"pwsh", "powershell"}
+_EXPR_CMDLETS = ("iex", "invoke-expression")  # PowerShell cmdlets that run their (piped) input as a program
 # Long options known per interpreter: name -> takes a separate value. Any other long option fails closed (stdin).
 _LONG_OPTS = {
     "bash": {"--rcfile": True, "--init-file": True, "--login": False, "--noprofile": False, "--norc": False,
@@ -60,7 +58,6 @@ _LONG_OPTS = {
     "python": {"--check-hash-based-pycs": True, "--version": False, "--help": False, "--help-env": False,
                "--help-xoptions": False, "--help-all": False},
 }
-_LONG_OPTS["python3"] = _LONG_OPTS["python"]
 # short option letters that take a value, per shell (o/O everywhere; ksh -R file)
 _SH_SHORT_VALUED = {"sh": "oO", "bash": "oO", "dash": "oO", "zsh": "oO", "ksh": "oOR"}
 # PowerShell host parameters: name -> "program" | "valued" | "switch". Aliases are matched exactly, other spellings
@@ -79,6 +76,14 @@ _PS_ALIASES = {"c": "command", "f": "file", "e": "encodedcommand", "ec": "encode
                "wd": "workingdirectory", "o": "outputformat", "of": "outputformat", "i": "inputformat",
                "if": "inputformat", "config": "configurationname", "settings": "settingsfile", "v": "version",
                "nop": "noprofile", "nol": "nologo", "noni": "noninteractive", "l": "login", "h": "help", "?": "help"}
+
+
+def _valid_path_str(v, limit=4096):
+    """v when it is a non-empty str of at most limit characters without NUL, else None. Copy of
+    rg_core.valid_path_str (this module may import only rg_shparse); hooktest_scope.validpath keeps the two equal."""
+    if not isinstance(v, str) or not v or len(v) > limit or "\x00" in v:
+        return None
+    return v
 
 
 def _ps_param(arg):
@@ -409,6 +414,63 @@ def _under(child, parent, nt):
     return child.startswith(base)
 
 
+# Copy of rg_scope.SHORT_NAME_RE (act-prd-phase3 REQ-044, D-3-04): a Windows 8.3 short name component.
+_SHORT_NAME_RE = re.compile(r"^[^~\\/.]{1,6}~[0-9]{1,6}(\.[^\\/.]{0,3})?$", re.IGNORECASE)
+
+
+def _has_short_name(p):
+    """Copy of rg_scope.has_short_name: one "/"- or "\\"-separated component of p, without the trailing dots and spaces
+    Win32 drops, is an 8.3 short name; not a string is False. scripts/hooktest_scope.shortname keeps the two equal."""
+    if not isinstance(p, str):
+        return False
+    return any(_SHORT_NAME_RE.fullmatch(c.rstrip(". ") or c) is not None for c in re.split(r"[\\/]", p))
+
+
+# Win32 device prefixes \\?\ and \\.\ (also spelled with "/": Git Bash accepts //?/C:/..). Copy of rg_freeze's rule
+# (3C-04 sec.3c.02/04): \\?\C:\a -> C:\a, \\?\UNC\srv\sh -> \\srv\sh; other device paths cannot be placed.
+_DEVICE_RE = re.compile(r"^[\\/]{2}[?.][\\/]")
+_DEVICE_DRIVE_RE = re.compile(r"^[A-Za-z]:([\\/]|$)")
+_DEVICE_UNC_RE = re.compile(r"^UNC(?:[\\/](.*))?$", re.IGNORECASE)
+
+
+def _undevice(p):
+    """(p without a Win32 device prefix, True), or (p, False) for a device path naming no drive or UNC share.
+    Anything without the prefix is (p, True) unchanged. Callers apply it for an nt root only."""
+    if not isinstance(p, str) or not _DEVICE_RE.match(p):
+        return p, True
+    rest = p[4:]
+    if _DEVICE_DRIVE_RE.match(rest):
+        return rest, True
+    m = _DEVICE_UNC_RE.match(rest)
+    if m and m.group(1):
+        return "\\\\" + m.group(1), True
+    return p, False
+
+
+def _short_any(comps):
+    """One of comps (path components or paths) holds an 8.3 short name. Each item is checked in its own try: an
+    error counts as a short name, so the caller asks instead of falling through to G0 (AC-054-2)."""
+    for c in comps:
+        try:
+            if _has_short_name(c):
+                return True
+        except Exception:
+            return True
+    return False
+
+
+def _short_in_root(n, nt, ctx):
+    """An nt target n inside root names an 8.3 short name below the root (brace alternatives included). The root's
+    own components do not count: a root under C:\\Users\\RUNNER~1 does not make every target a short name."""
+    if not nt:
+        return False
+    try:
+        r = _norm(ctx["root"], nt)
+        return any(_short_any(_rel_parts(cand, r, nt) or []) for cand in _alts(n, nt))
+    except Exception:
+        return True
+
+
 def _fs_root(n, nt):
     if nt:
         return re.match(r"^[a-z]:\\$", n) is not None or re.match(r"^\\\\[^\\]+(\\[^\\]+)?\\?$", n) is not None
@@ -504,7 +566,7 @@ def _cwd_relative(p):
 
 # cfg_gate keys the gate adapter (gate.py) always overwrites after the config merge (design D-2c-04); a config file
 # cannot set them because rg_core drops unknown gate keys with a warning.
-RUNTIME_KEYS = ("cwd", "freeze", "act")
+RUNTIME_KEYS = ("cwd", "freeze", "act", "prefer")
 # Root-relative directories whose recursive delete is asked about (G1p, design D-2c-03), plus cfg_gate["act"].
 PROTECTED_REL = (".claude", ".claude/worktrees", ".act")
 
@@ -515,7 +577,7 @@ def _cwd_base(cwd, root):
     Copy of rg_scope.rel_of plus the "not root itself" rule (design 2.3(o)): the path is nt when either side is, so a
     "/" root and a "\\\\" cwd (observed in hook input) compare after nt normalization. Never raises."""
     try:
-        if not isinstance(cwd, str) or cwd == "" or len(cwd) > 4096 or "\0" in cwd:
+        if _valid_path_str(cwd) is None:
             return None
         if not isinstance(root, str) or root == "" or "\0" in root:
             return None
@@ -676,7 +738,7 @@ def _protected_class(n, nt, ctx):
     r = _norm(root, nt)
     rels = list(PROTECTED_REL)
     act = ctx.get("act")
-    if isinstance(act, str) and act and len(act) <= 4096 and "\0" not in act:
+    if _valid_path_str(act) is not None:
         rels.append(act)
     prots = []
     for rel in rels:
@@ -729,7 +791,8 @@ def _cwd_guard(n, nt, ctx):
 
 def _targets_class(targets, ctx):
     """("crit" | "out" | "prot" | None, opaque) for delete targets: crit = any C1/C4 (or a guarded session directory,
-    _cwd_guard), out = any C5, prot = an in-root protected path (_protected_class); worst is crit > out > prot.
+    _cwd_guard), out = any C5, prot = an in-root protected path (_protected_class) or an nt in-root path with an 8.3
+    short name below the root (_short_in_root, it may alias one); worst is crit > out > prot.
 
     ctx["bases"] lists the possible working directories after earlier cd/pushd segments (None = unknown); a relative
     target is classified against each and the worst class wins. When it is None the working directory is the root.
@@ -743,6 +806,8 @@ def _targets_class(targets, ctx):
         if x is None:
             opaque = True
             continue
+        if _is_nt(ctx["root"] or ""):
+            x = _undevice(x)[0]  # \\?\C:\a is C:\a (3C-04 sec.3c.04); an unplaceable device path stays C5
         if bases is not None and _cwd_relative(x):
             cands = []
             for b in bases:
@@ -762,8 +827,8 @@ def _targets_class(targets, ctx):
                 n, nt = _resolve(y, ctx["root"])
                 if _cwd_guard(n, nt, ctx):
                     worst = "crit"
-                elif _protected_class(n, nt, ctx) and worst is None:
-                    worst = "prot"
+                elif (_protected_class(n, nt, ctx) or _short_in_root(n, nt, ctx)) and worst is None:
+                    worst = "prot"  # an 8.3 short name may alias a protected directory (REQ-044)
     return worst, opaque
 
 
@@ -802,6 +867,8 @@ def _dir_arg(seg):
 def _new_bases(arg, bases, ctx):
     """Working directories after changing to arg from each of bases (None entries stay unknown)."""
     x = _expand(arg, ctx["home"]) if arg is not None else None
+    if x is not None and _is_nt(ctx["root"] or ""):
+        x = _undevice(x)[0]  # cd \\?\C:\a is cd C:\a (3C-04 sec.3c.02)
     out = []
     for b in bases:
         if x is None or b is None:
@@ -1031,12 +1098,12 @@ def _segment_rule(segs, idx, ctx):
 
     # G7 / encoded pipelines
     fam = _interp_family(verb)
-    if fam is not None or verb in ("iex", "invoke-expression"):
+    if fam is not None or verb in _EXPR_CMDLETS:
         chain = _pipe_chain(segs, idx)
         if any(_is_decode(s) for s in chain):
             return "G8"
         downloaded = any((s.get("verb") or "").lower() in _DOWNLOADERS for s in chain)
-        # shell / PowerShell / iex / python fed by a downloader keep the unconditional G7 (the 0.1.5 _PIPE_SHELLS set)
+        # shell / PowerShell / iex / python fed by a downloader keep the unconditional G7 (the 0.1.5 pipe-shell rule)
         if downloaded and fam not in ("node", "perl", "ruby"):
             return "G7"
         # an interpreter reading its program from a pipe runs text the gate cannot see
@@ -1251,7 +1318,7 @@ def _freeze_ctx(spec, root):
         if not paths:
             return None
         act = spec.get("act")
-        if not isinstance(act, str) or not act or len(act) > 4096 or "\0" in act:
+        if _valid_path_str(act) is None:
             act = ".act"
         a, ant = _resolve(act, root)
         return {"paths": paths, "act": a, "actnt": ant, "nt": nt, "root": _norm(root, nt)}
@@ -1344,7 +1411,10 @@ def _g9s(seg, ctx):
     Per target, first match: (1) a device (/dev/null, NUL, $null, ..) is ignored; (2) an unresolved variable or an
     unknown working directory is G9s; (3) a path in the act directory (freeze.json itself) is G9s; (4) a path outside
     root is ignored; (5) a root-relative path (worktree prefix stripped, as rg_scope.in_scope) outside the frozen
-    paths is G9s. An internal error is G9s, never G0."""
+    paths is G9s. With an nt root a Windows 8.3 short name (act-prd-phase3 REQ-044) is G9s before (4) and (5): in the
+    whole path outside root, in the root-relative part below it. With an nt root a Win32 device prefix (\\\\?\\, \\\\.\\,
+    also with "/") is removed first; a device path naming no drive or UNC share is G9s (\\\\.\\NUL is a device).
+    An internal error is G9s, never G0."""
     try:
         fz = ctx.get("freeze")
         if not fz:
@@ -1366,6 +1436,12 @@ def _g9s(seg, ctx):
             x = _expand(t, ctx["home"])
             if not x:
                 return ["G9s"]
+            if fz["nt"]:
+                x, placed = _undevice(x)  # (1a) \\?\C:\a is C:\a (3C-04 sec.3c.02)
+                if not placed:
+                    if x[4:].lower() in ("nul", "con"):
+                        continue
+                    return ["G9s"]  # (1b) a device path that may name the act directory (fail-closed, as rg_freeze)
             if bases is not None and _cwd_relative(x):
                 if any(b is None for b in bases):
                     return ["G9s"]
@@ -1377,9 +1453,13 @@ def _g9s(seg, ctx):
                     return ["G9s"]
                 r = fz["root"]
                 if nt != fz["nt"] or not _under(n, r, nt):
+                    if nt and fz["nt"] and _short_any([n]):
+                        return ["G9s"]  # (4a) an 8.3 short name outside root may alias root itself
                     continue
                 sep = "\\" if nt else "/"
                 rel = "" if n == r else n[len(r) if r.endswith(sep) else len(r) + 1:].replace("\\", "/")
+                if nt and _short_any([rel]):
+                    return ["G9s"]  # (5a) an 8.3 short name below root cannot be placed in or out of the paths
                 rels, parts = [rel], rel.split("/")
                 if len(parts) >= 3 and tuple(parts[:2]) == (".claude", "worktrees") and parts[2] not in (".", "..") \
                         and re.match(r"^[A-Za-z0-9._-]{1,64}$", parts[2]):
@@ -1636,6 +1716,16 @@ def _nested_texts(seg, kind):
 _INLINE_API = ("rmtree", "remove_tree", "unlink", "rmdir", "removedirs", "os.remove", "rmSync", "rmdirSync",
                "unlinkSync", "fs.rm", "rm_rf", "rm_r", "FileUtils.rm", "remove_dir", "remove_entry", "remove_file",
                "File.delete")                                    # case-insensitive, identifier boundaries
+# node fs.rm spellings the token list misses (act-prd-phase2 2a #8, phase3 D-3-17): require('fs').rm,
+# require("fs/promises").rm, (fs.)promises.rm, fs . rm, fs['rm'], each "." also as "?." (3C-04 sec.3c.11). All linear
+# (no nested quantifiers).
+_INLINE_API_RE = (re.compile(r"\??\.\s*promises\s*\??\.\s*rm(?![\w$])", re.I),
+                  re.compile(r"require\s*\(\s*['\"`](?:node:)?fs(?:/promises)?['\"`]\s*\)\s*\??\.\s*rm(?![\w$])", re.I),
+                  re.compile(r"(?<![\w$])fs\s*\??\.\s*rm(?![\w$])", re.I),
+                  re.compile(r"\[\s*['\"`]rm['\"`]\s*\]"))
+# a destructuring pattern binding rm: const {rm} = require('fs'), ({ rm }) => .., import { rm } from 'fs'
+_INLINE_DESTRUCT_RE = re.compile(r"\{([^{}]*)\}(?=\s*(?:=(?![=>])|\)\s*=>|from\b))")
+_INLINE_RM_NAME_RE = re.compile(r"(?<![\w$.])rm(?![\w$])")
 _INLINE_SQL = (re.compile(r"\bDROP\s+(TABLE|DATABASE|SCHEMA)\b", re.I), re.compile(r"\bTRUNCATE\s+TABLE\b", re.I),
                re.compile(r"\bTRUNCATE\s+[A-Za-z_\"\[`]"))          # the last one: upper-case TRUNCATE only
 # exec calls whose string arguments run as shell commands; bare python names cover `from os import system`
@@ -1654,7 +1744,9 @@ def _inline_hits(prog):
     """True when an inline program names a destructive file API (_INLINE_API, case-insensitive) or carries a
     destructive SQL statement (_INLINE_SQL, also after \\t \\n \\r escapes become blanks). A token whose first (last)
     character is an identifier character must not follow (precede) one: p.unlink() and os.unlink(x) hit, rmtreex does
-    not. The raw text is read, so an imported alias (`from shutil import rmtree as r`) still hits."""
+    not. The raw text is read, so an imported alias (`from shutil import rmtree as r`) still hits. The node fs.rm
+    spellings of _INLINE_API_RE and a destructuring pattern that binds rm ({rm} = .., ({ rm }) =>, import { rm } from)
+    hit too (2a #8)."""
     if not isinstance(prog, str) or not prog:
         return False
     low, n = prog.lower(), len(prog)
@@ -1667,6 +1759,10 @@ def _inline_hits(prog):
                     not ((t[-1].isalnum() or t[-1] == "_") and end < n and (low[end].isalnum() or low[end] == "_")):
                 return True
             k = low.find(t, k + 1)
+    if any(p.search(prog) for p in _INLINE_API_RE):
+        return True
+    if any(_INLINE_RM_NAME_RE.search(m.group(1)) for m in _INLINE_DESTRUCT_RE.finditer(prog)):
+        return True
     flat = re.sub(r"\\[tnr]", " ", prog)
     return any(p.search(prog) or p.search(flat) for p in _INLINE_SQL)
 
@@ -2037,7 +2133,10 @@ def _rules(command, kind, ctx, depth, budget, bases):
 def evaluate(command, shell, root, home, cfg_gate):
     """{"decision": "deny"|"ask"|None, "rule": rule id | None} for one Bash/PowerShell command line.
 
-    Segment results combine as deny > ask > None; on a tie the first rule seen wins. Any internal error is G0 deny.
+    Segment results combine as deny > ask > None; on a tie the first rule seen wins, except that a rule listed in the
+    runtime key cfg_gate["prefer"] beats an earlier rule outside it (the adapter lists the rules freeze.strict or
+    gate.escalateAskModes will raise to deny, so another ask such as G4 cannot hide them; 3C-04 sec.3c.01). Any
+    internal error is G0 deny.
     Bodies of command substitutions ($(...), backticks, <(...), PowerShell $(...)/@(...)/(...)) and bash case arms
     run as commands, so they are evaluated like plain segments even under a non-destructive verb.
     """
@@ -2048,6 +2147,8 @@ def evaluate(command, shell, root, home, cfg_gate):
             depth = 2
         allow = [a for a in (cfg.get("allowPaths") or []) if isinstance(a, str) and a]
         actions = cfg.get("ruleActions") if isinstance(cfg.get("ruleActions"), dict) else {}
+        prefer = cfg.get("prefer")
+        pref = tuple(x for x in prefer if isinstance(x, str)) if isinstance(prefer, (list, tuple)) else ()
         ctx = {"root": root if isinstance(root, str) else "", "home": home if isinstance(home, str) else "",
                "allow": allow, "act": cfg.get("act")}
         # R5 (design D-2c-04): relative targets resolve against the hook cwd when it lies strictly below root
@@ -2065,7 +2166,8 @@ def evaluate(command, shell, root, home, cfg_gate):
             d = _action(r, actions)
             if d is None:
                 continue
-            if best["decision"] is None or _RANK[d] > _RANK[best["decision"]]:
+            if best["decision"] is None or _RANK[d] > _RANK[best["decision"]] or \
+                    (d == best["decision"] and r in pref and best["rule"] not in pref):
                 best = {"decision": d, "rule": r}
         return best
     except Exception:
