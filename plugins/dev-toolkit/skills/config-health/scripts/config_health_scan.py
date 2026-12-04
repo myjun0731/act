@@ -150,7 +150,7 @@ def _is_separator(word):
 # program body is not a script path (a shell's -c payload is scanned again,
 # a node/python payload is skipped); and a backslash only escapes what a
 # shell would let it escape (treating every backslash as an escape mangles
-# C:\Users\me\guard.py).
+# C:\Tools\hooks\guard.py).
 def scan_command(command, depth=0):
     """Return (tokens, unparsed, bodies, too_deep) for `command`."""
     words = _split_shell_words(command)

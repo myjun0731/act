@@ -59,7 +59,7 @@ checked, so a normal plugin install does not report every hook as missing:
   is not cut at the space, and `;` `|` `&` inside quotes are part of the name
   rather than separators. One deliberate exception to shell quoting: a
   backslash escapes only whitespace, quotes and shell metacharacters — never
-  another backslash, `$` or a backtick. So `C:\Users\me\guard.py`,
+  another backslash, `$` or a backtick. So `C:\Tools\hooks\guard.py`,
   `\\server\share\x.py` and `C:\$Recycle.Bin\x.py` survive intact, which a
   POSIX escaper would mangle into paths that do not exist.
 - An interpreter's program body is not a script path, and the two kinds are
