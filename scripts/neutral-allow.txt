@@ -1,0 +1,19 @@
+# check_neutral allow list. Format: <rule> <path> max=<n>  # <reason>
+# Only private-ip and home-path can be allowed; private terms never. max is the current count: a new hit above it
+# fails the check again, so raise it only after reading the new line. Review each entry when its file changes.
+
+# Home-lab and cloud network guides: RFC 1918 ranges are the subject (LAN, VLAN, VPN, VPC addressing).
+private-ip plugins/infra-devops/skills/homelab-network-setup/SKILL.md max=7  # home LAN addressing plan
+private-ip plugins/infra-devops/skills/homelab-pihole-dns/SKILL.md max=8  # LAN DNS server and gateway examples
+private-ip plugins/infra-devops/skills/homelab-vlan-segmentation/SKILL.md max=32  # VLAN subnet plan
+private-ip plugins/infra-devops/skills/homelab-wireguard-vpn/SKILL.md max=14  # VPN tunnel and LAN subnets
+private-ip plugins/infra-devops/skills/terraform-patterns/SKILL.md max=1  # VPC CIDR example
+private-ip plugins/infra-devops/skills/uncloud/SKILL.md max=2  # documented default overlay network range
+private-ip plugins/lang-toolkit/skills/laravel-security/SKILL.md max=2  # trusted proxy ranges (RFC 1918 list)
+private-ip plugins/security/skills/security-review/cloud-infrastructure-security.md max=1  # internal-only VPC CIDR example
+
+# Home-path redaction and sanitizing: home paths are the input being tested or described.
+home-path plugins/agentic/skills/skill-comply/tests/test_runner.py max=8  # fixtures for the home-path redaction tests
+home-path plugins/sdlc/skills/opensource-pipeline/references/sanitizer-protocol.md max=2  # home-path detection pattern and placeholder example
+home-path plugins/sdlc/skills/opensource-pipeline/references/forker-protocol.md max=3  # generic home-directory placeholder convention
+home-path plugins/sdlc/skills/opensource-pipeline/references/packager-protocol.md max=1  # generic home-directory placeholder convention

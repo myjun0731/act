@@ -1,18 +1,18 @@
 export const meta = {
   name: 'sql-db-audit',
-  description: 'SQL·MyBatis 매퍼·마이그레이션/DDL을 수집해 정확성·5방언 일관성·PG 이관함정·최적화·스키마설계 차원으로 감사하고, 각 지적을 검증한 뒤 심각도순 리포트로 합친다',
-  whenToUse: 'SQL/매퍼/스키마 변경(또는 특정 경로)을 DB 품질·이관 관점으로 집중 감사할 때. 입력(args)으로 경로·글롭·PR·브랜치를 넘기면 그 범위, 없으면 현재 작업 트리의 SQL/매퍼/DDL.',
+  description: 'Collects SQL, MyBatis mappers and migration/DDL, audits them along the correctness, 5-dialect consistency, PG migration trap, optimization and schema design dimensions, verifies each finding, then merges them into a report ordered by severity',
+  whenToUse: 'When running a focused audit of SQL/mapper/schema changes (or a specific path) for DB quality and migration concerns. Pass a path, glob, PR or branch as input (args) to limit the scope; with none, the SQL/mapper/DDL in the current working tree.',
   phases: [
-    { title: '수집', detail: 'SQL/매퍼/DDL 파일 수집·분류' },
-    { title: '감사', detail: '파일별 다차원(정확성·방언·이관함정·최적화/스키마) 병렬 감사' },
-    { title: '검증', detail: '각 지적을 독립 반박으로 검증' },
-    { title: '리포트', detail: '확인된 지적을 심각도순 단일 리포트로' },
+    { title: 'Collect', detail: 'Collect and classify SQL/mapper/DDL files' },
+    { title: 'Audit', detail: 'Parallel multi-dimension audit per file (correctness, dialect, migration traps, optimization/schema)' },
+    { title: 'Verify', detail: 'Verify each finding by independent refutation' },
+    { title: 'Report', detail: 'Confirmed findings into a single report ordered by severity' },
   ],
 }
 
-// dev-toolkit에 함께 설치되는 DB 에이전트(sql-pro, database-optimizer, database-architect)를
-// 전용 차원의 워커로 디스패치하고, 전용 에이전트가 없는 차원(5방언 일관성·PG 이관함정)은
-// 기본 워커에 스킬(mybatis-patterns·postgres-patterns·mysql-patterns)과 핵심 점검을 프롬프트로 지시한다.
+// Dispatches the DB agents installed alongside dev-toolkit (sql-pro, database-optimizer, database-architect)
+// as workers for their dedicated dimensions; for dimensions without a dedicated agent (5-dialect consistency, PG migration traps)
+// the default worker is told the skills (mybatis-patterns, postgres-patterns, mysql-patterns) and the key checks in the prompt.
 
 const COLLECT_SCHEMA = {
   type: 'object',
@@ -59,6 +59,8 @@ const VERDICT_SCHEMA = {
   required: ['real'],
   properties: {
     real: { type: 'boolean' },
+    // true when the file could not be opened so no verdict was possible — distinct from real=false (false positive); the finding is kept as 'unverified'
+    unreadable: { type: 'boolean' },
     reason: { type: 'string' },
   },
 }
@@ -67,71 +69,71 @@ const target = (typeof args === 'string' && args.trim())
   ? args.trim()
   : (args && typeof args === 'object' && args.target) ? String(args.target).trim() : ''
 
-// 1) 수집 -----------------------------------------------------------------
-phase('수집')
+// 1) Collect ----------------------------------------------------------------
+phase('Collect')
 const scope = target
-  ? `대상: ${target} — 경로/글롭이면 그 안을, PR·브랜치면 그 범위의 변경을 본다.`
-  : '대상: 현재 작업 트리의 변경(git diff HEAD) 중 SQL/매퍼/DDL 파일.'
+  ? `Target: ${target} — for a path/glob, look inside it; for a PR or branch, look at the changes in that range.`
+  : 'Target: the SQL/mapper/DDL files among the current working tree changes (git diff HEAD).'
 const collected = await agent(
   `${scope}\n` +
-    'MyBatis 매퍼 XML, .sql, 마이그레이션/DDL 스크립트를 찾아 나열하고 종류(mapper/sql/ddl)로 분류하라. ' +
-    '생성물·백업·벤더 폴더는 제외하라.',
-  { schema: COLLECT_SCHEMA, model: 'haiku', effort: 'low', label: '파일 수집' },
+    'Find and list MyBatis mapper XML, .sql and migration/DDL scripts and classify them by kind (mapper/sql/ddl). ' +
+    'Exclude generated artifacts, backups and vendor folders.',
+  { schema: COLLECT_SCHEMA, model: 'haiku', effort: 'low', label: 'Collect files' },
 )
 const files = (collected && Array.isArray(collected.files)) ? collected.files : []
-log(`SQL/매퍼/DDL ${files.length}건 수집`)
-if (!files.length) return { findings: [], note: '감사 대상 SQL/매퍼/DDL이 없습니다.' }
+log(`Collected ${files.length} SQL/mapper/DDL files`)
+if (!files.length) return { findings: [], note: 'There is no SQL/mapper/DDL to audit.' }
 
-// 파일 종류 → 감사 차원
+// File kind → audit dimensions
 function dimensionsFor(kind) {
   const dims = [
     {
       key: 'correctness',
       agentType: 'dev-toolkit:sql-pro',
-      ask: 'SQL 정확성과 인덱스·실행계획(EXPLAIN) 최적화를 점검하라. sql-optimization-patterns 스킬 지침이 있으면 적용하라',
+      ask: 'check SQL correctness and index/execution-plan (EXPLAIN) optimization. Apply the sql-optimization-patterns skill guidance if available',
     },
     {
       key: 'dialect',
       ask:
-        '5방언(postgresql·tibero·oracle·mysql·mariadb) 매퍼 일관성을 점검하라: 같은 쿼리 ID가 방언별로 존재하고 동작·결과가 일치하는지, ' +
-        '누락·불일치·방언 특화 문법 오남용이 없는지. mybatis-patterns 스킬 지침이 있으면 적용하라',
+        'check mapper consistency across the 5 dialects (postgresql, tibero, oracle, mysql, mariadb): that the same query ID exists for each dialect with matching behavior and results, ' +
+        'and that nothing is missing, inconsistent or misusing dialect-specific syntax. Apply the mybatis-patterns skill guidance if available',
     },
     {
       key: 'pg_trap',
       ask:
-        'MariaDB→PostgreSQL 이관 함정을 점검하라: 정수 컬럼 setString 타입오류, varchar(n) 일시 컬럼 캐스트, ' +
-        'LIMIT/OFFSET·문자열 함수·date_format 등 함수/문법 차이, 대소문자·식별자 처리. postgres-patterns·mysql-patterns 스킬 지침이 있으면 적용하라',
+        'check MariaDB→PostgreSQL migration traps: setString type errors on integer columns, casts on varchar(n) datetime columns, ' +
+        'function/syntax differences such as LIMIT/OFFSET, string functions and date_format, and case/identifier handling. Apply the postgres-patterns and mysql-patterns skill guidance if available',
     },
   ]
   if (kind === 'ddl') {
     dims.push({
       key: 'schema',
       agentType: 'dev-toolkit:database-architect',
-      ask: '스키마 설계·제약·인덱스·이관 안전성을 점검하라. postgresql-table-design 스킬 지침이 있으면 적용하라',
+      ask: 'check schema design, constraints, indexes and migration safety. Apply the postgresql-table-design skill guidance if available',
     })
   } else {
     dims.push({
       key: 'optimize',
       agentType: 'dev-toolkit:database-optimizer',
-      ask: '느린 쿼리·N+1·인덱스 공백·불필요한 풀스캔 관점으로 최적화를 점검하라',
+      ask: 'check optimization for slow queries, N+1, index gaps and unnecessary full scans',
     })
   }
   return dims
 }
 
-// 2) 감사 → 3) 검증 (파이프라인) -----------------------------------------
+// 2) Audit → 3) Verify (pipeline) -------------------------------------------
 const perFile = await pipeline(
   files,
-  // 감사: 파일별 차원들을 동시에
+  // Audit: all dimensions of a file concurrently
   async (file) => {
     const dims = dimensionsFor(file.kind)
     const results = await parallel(
       dims.map((d) => async () => {
-        const opts = { schema: FINDINGS_SCHEMA, phase: '감사', label: `감사:${d.key}:${file.path}` }
+        const opts = { schema: FINDINGS_SCHEMA, phase: 'Audit', label: `Audit:${d.key}:${file.path}` }
         if (d.agentType) opts.agentType = d.agentType
         const out = await agent(
-          `파일 ${file.path} 를 다음 관점으로 감사하라: ${d.ask}. ` +
-            `발견한 문제만 findings로 반환하고(category에 '${d.key}' 표기), 없으면 빈 배열을 반환하라.`,
+          `Audit file ${file.path} from this perspective: ${d.ask}. ` +
+            `Return only the problems you found as findings (with '${d.key}' as category); if there are none, return an empty array.`,
           opts,
         )
         return (out && Array.isArray(out.findings)) ? out.findings : []
@@ -139,33 +141,83 @@ const perFile = await pipeline(
     )
     return { file: file, findings: results.filter(Boolean).flat() }
   },
-  // 검증
+  // Verify
   async (audited) => {
     const fs = audited.findings
     if (!fs.length) return []
     const verified = await parallel(
       fs.map((f) => async () => {
+        // Pass the path from the collect stage too, so the verifier opens the same file even if the audit agent wrote only a relative path or bare file name
+        const path = audited.file.path || f.file
         const v = await agent(
-          '다음 DB 감사 지적을 반박하라. 재현되지 않거나 근거가 약하면 real=false. 확신이 없으면 real=false로 기운다.\n' +
-            `파일: ${f.file}${f.line ? ':' + f.line : ''}\n분류: ${f.category || ''}\n심각도: ${f.severity}\n지적: ${f.summary}\n상세: ${f.detail || ''}`,
-          { schema: VERDICT_SCHEMA, model: 'sonnet', effort: 'low', phase: '검증', label: `검증:${f.file}` },
+          `${scope}\nFile under audit (collect-stage path): ${path}\n` +
+            'Try to refute the following DB audit finding. Open the file at the path above and check it yourself. If it does not reproduce or the evidence is weak, answer real=false. When unsure, lean toward real=false. ' +
+            'However, if you could not find or open the file and so could not reach a verdict at all, answer unreadable=true instead of real (distinct from a false-positive verdict).\n' +
+            `File: ${f.file}${f.line ? ':' + f.line : ''}\nCategory: ${f.category || ''}\nSeverity: ${f.severity}\nFinding: ${f.summary}\nDetail: ${f.detail || ''}`,
+          { schema: VERDICT_SCHEMA, model: 'sonnet', effort: 'low', phase: 'Verify', label: `Verify:${path}` },
         )
-        return (v && v.real) ? f : null
+        // A failed verification agent (null) or a file-read failure is not discarded but kept as 'unverified' (prevents silent drops).
+        if (!v) return Object.assign({}, f, { file: path, verifyNote: '⚠ verifier agent failed — unverified' })
+        if (v.unreadable) return Object.assign({}, f, { file: path, verifyNote: '⚠ verifier could not open the file — unverified' })
+        return v.real ? Object.assign({}, f, { file: path }) : null
       }),
     )
     return verified.filter(Boolean)
   },
 )
 
-const confirmed = perFile.flat().filter(Boolean)
-log(`확인된 지적 ${confirmed.length}건`)
 
-// 4) 리포트 ---------------------------------------------------------------
-phase('리포트')
+// Several audit dimensions each report the same root defect (e.g. LIMIT a,b flagged by correctness, dialect and PG trap alike — in a real run one defect appeared up to 13 times).
+// An agent groups identical defects by number; if the groups do not contain every number exactly once, or the call fails, nothing is merged (fail-safe: no finding is lost).
+const _SEV = Object.assign(Object.create(null), { critical: 0, high: 1, medium: 2, low: 3 })
+const _rk = (s) => (typeof _SEV[s] === 'number' ? _SEV[s] : 9)
+const GROUP_SCHEMA = { type: 'object', required: ['groups'], properties: { groups: { type: 'array', items: { type: 'array', items: { type: 'integer' } } } } }
+async function consolidate(list) {
+  if (list.length < 2) return list
+  let g = null
+  try {
+    g = await agent(
+      'In the audit finding list below, group by number the items that point to "the same root defect in the same file". ' +
+        'If it is the same defect, it is one group even when line numbers differ slightly or the wording, language or category differs. Never group different defects (same line but different cause → separate). ' +
+        'Every number must appear in exactly one group, exactly once (a standalone item is a one-element group [n]).\n' +
+        JSON.stringify(list.map((f, i) => ({ n: i, file: f.file, line: f.line, category: f.category, severity: f.severity, summary: f.summary }))),
+      { schema: GROUP_SCHEMA, model: 'sonnet', effort: 'low', phase: 'Verify', label: 'Merge semantic duplicates' },
+    )
+  } catch (e) { log('Semantic dedup merge skipped (exception) — using the original list as is'); return list }
+  const groups = (g && Array.isArray(g.groups)) ? g.groups : null
+  const flat = groups ? groups.flat() : []
+  const valid = groups && flat.length === list.length && flat.every((n) => Number.isInteger(n) && n >= 0 && n < list.length) &&
+    new Set(flat).size === list.length && groups.every((x) => Array.isArray(x) && x.length > 0)
+  if (!valid) { log('Semantic dedup merge result invalid — using the original list as is (prevents losing findings)'); return list }
+  const warn = (f) => (f.verifyNote ? 1 : 0)
+  return groups.map((ix) => {
+    const members = ix.map((n) => list[n]).sort((a, b) => (_rk(a.severity) - _rk(b.severity)) || (warn(a) - warn(b)))
+    const rep = members[0]
+    if (members.length === 1) return rep
+    return Object.assign({}, rep, {
+      mergedCount: members.length,
+      mergedCategories: Array.from(new Set(members.map((m) => m.category).filter(Boolean))),
+      alsoReportedAs: members.slice(1, 4).map((m) => m.summary),
+    })
+  }).sort((a, b) => _rk(a.severity) - _rk(b.severity))
+}
+const confirmed = await consolidate(perFile.flat().filter(Boolean))
+log(`${confirmed.length} confirmed findings (after semantic dedup merge), ${confirmed.filter((f) => f.verifyNote).length} kept as unverified`)
+
+// 4) Report -----------------------------------------------------------------
+phase('Report')
 const report = await agent(
-  '다음은 검증을 통과한 DB 감사 지적 목록(JSON)이다. 심각도(high→medium→low)·차원(category)·파일별로 묶어 한국어 마크다운 리포트를 작성하라. ' +
-    '각 항목은 `파일:라인` · 분류 · 심각도 · 요약 · 권고를 포함하고, 지적이 없으면 통과(PASS)임을 명시하라.\n\n' +
+  'Below is the list of DB audit findings that passed verification (JSON). Group them by severity (high→medium→low), dimension (category) and file, and write a Markdown report in the user\'s language (Korean if unknown). ' +
+    'Each item includes `file:line`, category, severity, summary and recommendation; if there are no findings, state explicitly that it passes (PASS). ' +
+    'Items with a mergedCount are the same defect reported by several dimensions: write them as one item and list their mergedCategories. ' +
+    'Items with a verifyNote did not pass adversarial verification: collect them in a separate "unverified" section that says so, and do not write PASS if there is any unverified high.\n\n' +
     JSON.stringify(confirmed),
-  { model: 'sonnet', label: '리포트 작성' },
+  { model: 'sonnet', label: 'Write report' },
 )
-return report
+// The report agent occasionally leaks its tool call into the body (`SubagentHandback({message: `…`})` + a trailer — observed in a real run). Keep only the body.
+function cleanReport(s) {
+  if (typeof s !== 'string') return s
+  const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
+  return m ? m[1].replace(/\\`/g, '`').trim() : s
+}
+return cleanReport(report)

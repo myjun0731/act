@@ -114,16 +114,37 @@ For each design decision, document:
 
 ## Architecture Decision Records (ADRs)
 
-For significant architectural decisions, create ADRs:
+For significant architectural decisions, propose ADRs in the `architecture-decision-records` skill format (ADR-NNNN, `docs/adr/`):
 
 ```markdown
-# ADR-001: Use Redis for Semantic Search Vector Storage
+# ADR-0001: Use Redis for Semantic Search Vector Storage
+
+**Date**: 2025-01-15
+**Status**: accepted
+**Deciders**: [who was involved]
 
 ## Context
 Need to store and query 1536-dimensional embeddings for semantic market search.
 
 ## Decision
 Use Redis Stack with vector search capability.
+
+## Alternatives Considered
+
+### Alternative 1: PostgreSQL pgvector
+- **Pros**: Persistent storage, no new datastore
+- **Cons**: Slower similarity search
+- **Why not**: Query latency target not met
+
+### Alternative 2: Pinecone
+- **Pros**: Managed service
+- **Cons**: Higher cost
+- **Why not**: Cost at the expected volume
+
+### Alternative 3: Weaviate
+- **Pros**: More features
+- **Cons**: More complex setup
+- **Why not**: Operational complexity outweighs the extra features
 
 ## Consequences
 
@@ -136,18 +157,7 @@ Use Redis Stack with vector search capability.
 ### Negative
 - In-memory storage (expensive for large datasets)
 - Single point of failure without clustering
-- Limited to cosine similarity
-
-### Alternatives Considered
-- **PostgreSQL pgvector**: Slower, but persistent storage
-- **Pinecone**: Managed service, higher cost
-- **Weaviate**: More features, more complex setup
-
-## Status
-Accepted
-
-## Date
-2025-01-15
+- Index memory grows with vector count (HNSW graph overhead)
 ```
 
 ## System Design Checklist

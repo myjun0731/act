@@ -176,5 +176,5 @@ proposed → accepted → [deprecated | superseded by ADR-NNNN]
 
 ## Integration with Other Skills
 
-- **Planner agent**: when the planner proposes architecture changes, suggest creating an ADR
-- **Code reviewer agent**: flag PRs that introduce architectural changes without a corresponding ADR
+- **`architect` agent** (dev-toolkit): when it proposes architecture changes, suggest creating an ADR in this skill's format
+- **Reviewer agents** (`java-reviewer`, `typescript-reviewer`, …): flag PRs that introduce architectural changes without a corresponding ADR

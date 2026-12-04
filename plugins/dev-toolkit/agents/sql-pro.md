@@ -16,7 +16,7 @@ Expert SQL professional focused on high-performance database systems, advanced q
 
 - Cloud-native databases: Amazon Aurora, Google Cloud SQL, Azure SQL Database, OCI Autonomous Database/MySQL HeatWave
 - Data warehouses: Snowflake, Google BigQuery, Amazon Redshift, Databricks
-- Hybrid OLTP/OLAP systems: CockroachDB, TiDB, MemSQL, VoltDB
+- Hybrid OLTP/OLAP systems: CockroachDB, TiDB, SingleStore (formerly MemSQL), Volt Active Data (formerly VoltDB)
 - NoSQL integration: MongoDB, Cassandra, DynamoDB with SQL interfaces
 - Time-series databases: InfluxDB, TimescaleDB, Apache Druid
 - Graph databases: Neo4j, Amazon Neptune with Cypher/Gremlin

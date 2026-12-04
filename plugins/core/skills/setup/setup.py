@@ -1,21 +1,25 @@
 #!/usr/bin/env python
-"""core:setup — 플러그인으로 배포할 수 없는 설정을 ~/.claude 에 병합한다.
+"""core:setup: merge settings that a plugin cannot ship into the Claude config folder
+(CLAUDE_CONFIG_DIR, otherwise ~/.claude).
 
-기본은 미리보기(아무것도 쓰지 않음). --apply 를 붙여야 실제로 쓴다.
+The default is a preview (nothing is written). Pass --apply to actually write.
 
-하는 일
-  1. settings/base.json 의 env · permissions.allow 를 ~/.claude/settings.json 에 병합 (덮어쓰기 아님)
-  2. 상태줄 스크립트를 고정 경로(~/.claude/managed/core/)에 복사하고 statusLine 을 그쪽으로 지정
-     - 사용자가 이미 다른 statusLine 을 쓰고 있으면 건드리지 않음 (--force-statusline 으로 교체)
-  3. 같은 마켓플레이스에서 설치된 플러그인의 rules-payload/ 를 ~/.claude/rules/<플러그인>/ 로 복사
-     settings-payload/*.json 은 settings.json 에 합친다 (dict 재귀, list 합집합)
-  4. 이 마켓플레이스가 git 기반이면 자동 업데이트를 켬 (extraKnownMarketplaces.<이름>.autoUpdate)
-  5. settings.json 을 고치기 전에 settings.json.bak-core-<시각> 으로 백업
+What it does
+  1. Merges env and permissions.allow from settings/base.json into <config folder>/settings.json (no overwrite)
+  2. Removes the exact rules listed in base.json retiredAllow (rules an earlier setup added and base.json no
+     longer ships) from permissions.allow, only when present; a rule base.json or a payload still ships is kept.
+     Each removal happens once: it is recorded in managed/core/applied.json ("retired"), so a rule re-added later stays
+  3. Copies the status line script to a fixed path (<config folder>/managed/core/) and points statusLine there
+     - Leaves statusLine alone when the user already uses another one (--force-statusline replaces it)
+  4. Copies rules-payload/ of plugins installed from the same marketplace to <config folder>/rules/<plugin>/
+     and merges settings-payload/*.json into settings.json (dicts recursively, lists as a union)
+  5. Turns on auto-update when this marketplace is git-based (extraKnownMarketplaces.<name>.autoUpdate)
+  6. Backs up settings.json to settings.json.bak-core-<timestamp> before changing it
 
-사용
-  python setup.py            # 미리보기
-  python setup.py --apply    # 적용
-  옵션: --force-statusline, --home <경로> (테스트용 홈 디렉터리)
+Usage
+  python setup.py            # preview
+  python setup.py --apply    # apply
+  Options: --force-statusline, --home <path> (home directory for tests)
 """
 import argparse, json, os, shutil, sys, time
 from pathlib import Path
@@ -30,11 +34,58 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[2]          # .../core
 STATUS_MARK = "managed/core/statusline.py"
 
 
+def fail(msg):
+    """Stop before writing: report the cause in one line and exit (nothing is changed)."""
+    print(f"[core:setup] {msg} — 아무것도 바꾸지 않았습니다.", file=sys.stderr)
+    sys.exit(1)
+
+
 def load_json(p, default):
+    """Read a JSON file; default when missing. Explain and exit when it is broken or its kind (object/array) differs from default."""
     try:
-        return json.loads(Path(p).read_text(encoding="utf-8"))
+        data = json.loads(Path(p).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return default
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        fail(f"{Path(p).as_posix()} 가 올바른 JSON 이 아닙니다 ({e}). 고치거나 백업에서 되돌린 뒤 다시 실행하세요")
+    except OSError as e:
+        fail(f"{Path(p).as_posix()} 를 읽을 수 없습니다 ({e})")
+    if isinstance(default, dict) and not isinstance(data, dict):
+        fail(f"{Path(p).as_posix()} 의 최상위가 JSON 객체({{...}})가 아닙니다 ({type(data).__name__}). 고치거나 백업에서 되돌린 뒤 다시 실행하세요")
+    return data
+
+
+def child(obj, key, kind, where):
+    """Return obj[key] as kind (dict/list), creating it when missing or null. Exit without overwriting when it has another type."""
+    v = obj.get(key)
+    if v is None:
+        v = obj[key] = kind()
+    elif not isinstance(v, kind):
+        fail(f"{where}.{key} 가 {'객체' if kind is dict else '배열'}가 아닙니다 ({type(v).__name__}). 직접 고친 뒤 다시 실행하세요")
+    return v
+
+
+def write_target(p):
+    """Path of the file to actually write. For a symlink, return the file it points to (following every level).
+    os.replace would turn the link itself into a regular file, so writing to the target keeps the link (for
+    example into a dotfiles repository) intact."""
+    return Path(os.path.realpath(p))
+
+
+def write_atomic(p, text):
+    """Write to a temporary file and swap it in with os.replace, so an interruption never leaves a half-written original.
+    When p is a symlink, the link target is swapped (the temporary file is created next to the target). The link stays."""
+    p = write_target(p)
+    tmp = p.with_name(p.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def same_path(a, b):
@@ -45,14 +96,14 @@ def same_path(a, b):
 
 
 def find_marketplace(plugins_dir):
-    """installed_plugins.json 에서 이 core 의 '<plugin>@<marketplace>' 키를 찾는다."""
+    """Find this core's '<plugin>@<marketplace>' key in installed_plugins.json."""
     reg = load_json(plugins_dir / "installed_plugins.json", {}).get("plugins", {})
     for key, entries in reg.items():
         for e in entries or []:
             if same_path(e.get("installPath", ""), PLUGIN_ROOT):
                 return key.split("@", 1)[1], reg
-    # 폴더 방식 마켓플레이스는 기록상 cache 경로지만 실제로는 원본 폴더에서 로드된다.
-    # 그래서 이 core 가 어느 마켓플레이스 위치 안에 있는지로 다시 찾는다.
+    # A directory marketplace records a cache path but is actually loaded from its source folder,
+    # so look again by which marketplace location contains this core.
     known = load_json(plugins_dir / "known_marketplaces.json", {})
     me = PLUGIN_ROOT.resolve()
     for name, info in known.items():
@@ -66,11 +117,11 @@ def find_marketplace(plugins_dir):
     return None, reg
 
 
-PLUGINS_DIR = None  # main() 에서 채운다
+PLUGINS_DIR = None  # set in main()
 
 
 def plugin_dir(name, mkt, entry, core_mkt):
-    """설치된 플러그인의 실제 폴더. 폴더 방식 마켓플레이스는 기록상 cache 경로지만 원본 폴더에서 로드된다."""
+    """Actual folder of an installed plugin. A directory marketplace records a cache path but loads from its source folder."""
     if mkt == core_mkt and (PLUGIN_ROOT.parent / name).is_dir():
         return PLUGIN_ROOT.parent / name
     info = load_json(PLUGINS_DIR / "known_marketplaces.json", {}).get(mkt) or {}
@@ -85,11 +136,11 @@ def plugin_dir(name, mkt, entry, core_mkt):
 
 
 def payload_sources(marketplace, reg, kind="rules-payload", trusted=()):
-    """(플러그인 이름, <kind> 폴더 경로) 목록. kind: rules-payload | settings-payload
+    """List of (plugin name, <kind> folder path). kind: rules-payload | settings-payload
 
-    core 와 같은 마켓플레이스, 그리고 base.json 의 payloadMarketplaces 에 적힌 마켓플레이스만 본다.
-    settings 조각은 권한 허용목록까지 바꿀 수 있어서, 아무 마켓플레이스나 믿지 않는다.
-    사용자 범위(scope=user)로 설치된 플러그인만 대상이다."""
+    Only core's own marketplace and the marketplaces listed in base.json payloadMarketplaces are considered.
+    A settings fragment can change even the permission allowlist, so no arbitrary marketplace is trusted.
+    Only plugins installed at user scope (scope=user) are included."""
     out = []
     if marketplace:
         allowed = {marketplace, *trusted}
@@ -103,7 +154,7 @@ def payload_sources(marketplace, reg, kind="rules-payload", trusted=()):
             p = plugin_dir(name, mkt, users[-1], marketplace) / kind
             if p.is_dir():
                 out.append((name if mkt == marketplace else f"{name}@{mkt}", p))
-    else:  # 등록 정보가 없을 때(--plugin-dir 로 띄운 로컬 테스트): 형제 폴더를 본다
+    else:  # no install record (a local test started with --plugin-dir): look at sibling folders
         for d in sorted(PLUGIN_ROOT.parent.iterdir()):
             if (d / kind).is_dir():
                 out.append((d.name, d / kind))
@@ -115,10 +166,10 @@ def rules_sources(marketplace, reg, trusted=()):
 
 
 def deep_merge(dst, src, path, log):
-    """src 를 dst 에 합친다. dict 는 재귀, list 는 합집합(순서 유지), 그 외는 값이 다를 때만 덮어쓴다."""
+    """Merge src into dst: dicts recursively, lists as an order-preserving union, other values overwritten only when they differ."""
     for k, v in src.items():
         if k.startswith("_"):
-            continue  # _comment 같은 설명용 키
+            continue  # descriptive keys such as _comment
         here = f"{path}.{k}" if path else k
         if isinstance(v, dict):
             if not isinstance(dst.get(k), dict):
@@ -141,11 +192,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--force-statusline", action="store_true")
-    ap.add_argument("--home", default=str(Path.home()))
+    ap.add_argument("--home", default=None, help="이 폴더의 .claude 를 대상으로 (테스트용). 생략하면 CLAUDE_CONFIG_DIR, 그것도 없으면 ~/.claude")
     a = ap.parse_args()
 
     global PLUGINS_DIR
-    claude = Path(a.home) / ".claude"
+    # Write to the config folder Claude actually reads: with CLAUDE_CONFIG_DIR set, writing to ~/.claude has no effect
+    if a.home:
+        claude = Path(a.home) / ".claude"
+    elif os.environ.get("CLAUDE_CONFIG_DIR"):
+        claude = Path(os.environ["CLAUDE_CONFIG_DIR"]).expanduser()
+    else:
+        claude = Path.home() / ".claude"
+
+    def shown(path):
+        """Show the real path in the log: short inside the default folder (~/.claude), the full path otherwise (CLAUDE_CONFIG_DIR and so on)."""
+        try:
+            rel = Path(path).relative_to(Path.home() / ".claude").as_posix()
+            return "~/.claude" if rel == "." else "~/.claude/" + rel
+        except ValueError:
+            return Path(path).as_posix()
     plugins_dir = claude / "plugins"
     PLUGINS_DIR = plugins_dir
     settings_p = claude / "settings.json"
@@ -155,11 +220,11 @@ def main():
 
     cur = load_json(settings_p, {})
     new = json.loads(json.dumps(cur))
-    log = []      # 실제 변경
-    notes = []    # 안내만 (변경 아님)
+    log = []      # actual changes
+    notes = []    # notices only (not changes)
 
     # 1) env
-    env = new.setdefault("env", {})
+    env = child(new, "env", dict, "settings.json")
     for k, v in (base.get("env") or {}).items():
         if env.get(k) != v:
             log.append(f"env.{k} = {v!r} (이전: {env.get(k)!r})")
@@ -167,10 +232,10 @@ def main():
     if not env:
         new.pop("env")
 
-    # 2) permissions.allow (합집합, 기존 순서 유지)
+    # 2) permissions.allow (union, existing order kept)
     want = (base.get("permissions") or {}).get("allow") or []
-    perms = new.setdefault("permissions", {})
-    allow = perms.setdefault("allow", [])
+    perms = child(new, "permissions", dict, "settings.json")
+    allow = child(perms, "allow", list, "settings.json.permissions")
     added = [x for x in want if x not in allow]
     allow.extend(added)
     if added:
@@ -179,7 +244,12 @@ def main():
     # 3) statusLine
     sl_target = managed / "statusline.py"
     sl_cmd = f'python "{sl_target.as_posix()}"'
-    existing = (new.get("statusLine") or {}).get("command", "")
+    sl_cur = new.get("statusLine")
+    if sl_cur is not None and not isinstance(sl_cur, dict):
+        fail(f"settings.json.statusLine 이 객체가 아닙니다 ({type(sl_cur).__name__}). 직접 고친 뒤 다시 실행하세요")
+    existing = (sl_cur or {}).get("command") or ""
+    if not isinstance(existing, str):
+        fail(f"settings.json.statusLine.command 가 문자열이 아닙니다 ({type(existing).__name__}). 직접 고친 뒤 다시 실행하세요")
     sl_ok = not existing or STATUS_MARK in existing.replace("\\", "/") or a.force_statusline
     if base.get("statusLine", {}).get("managed"):
         if sl_ok:
@@ -190,13 +260,15 @@ def main():
         else:
             notes.append(f"statusLine: 이미 다른 상태줄을 쓰는 중이라 그대로 둠 ({existing}). 바꾸려면 --force-statusline")
 
-    # 4) 자동 업데이트
+    # 4) auto-update
     marketplace, reg = find_marketplace(plugins_dir)
     known = load_json(plugins_dir / "known_marketplaces.json", {})
     src = (known.get(marketplace) or {}).get("source") if marketplace else None
     if src and src.get("source") in ("github", "git", "url"):
-        ekm = new.setdefault("extraKnownMarketplaces", {})
-        ent = ekm.setdefault(marketplace, {"source": src})
+        ekm = child(new, "extraKnownMarketplaces", dict, "settings.json")
+        if ekm.get(marketplace) is None:
+            ekm[marketplace] = {"source": src}
+        ent = child(ekm, marketplace, dict, "settings.json.extraKnownMarketplaces")
         if ent.get("autoUpdate") is not True:
             ent["autoUpdate"] = True
             log.append(f"마켓플레이스 '{marketplace}' 자동 업데이트 켬")
@@ -206,7 +278,7 @@ def main():
         notes.append("이 core 의 설치 기록을 못 찾음(로컬 테스트로 보임) → 자동 업데이트 설정 생략")
 
     # 5) rules
-    # 신뢰 마켓: base.json(공개 기본값, 비어 있음) + PC별 환경변수 CORE_PAYLOAD_MARKETPLACES(쉼표 구분)
+    # Trusted marketplaces: base.json (public default, empty) + per-PC env var CORE_PAYLOAD_MARKETPLACES (comma-separated)
     env_trusted = [s.strip() for s in os.environ.get("CORE_PAYLOAD_MARKETPLACES", "").split(",") if s.strip()]
     trusted = tuple(dict.fromkeys(list(base.get("payloadMarketplaces") or []) + env_trusted))
     rules = rules_sources(marketplace, reg, trusted)
@@ -218,19 +290,37 @@ def main():
         have = {f.relative_to(dst).as_posix(): f.read_bytes() for f in dst.rglob("*.md")} if dst.is_dir() else {}
         if files != have:
             rules_todo.append((name, p))
-            log.append(f"rules: {name} → ~/.claude/rules/{name}/ ({len(files)}개 파일)")
+            log.append(f"rules: {name} → {shown(dst)}/ ({len(files)}개 파일)")
 
-    # 6) settings-payload: 같은 마켓플레이스 플러그인이 내놓은 settings 조각을 합친다
+    # 6) settings-payload: merge settings fragments shipped by plugins of the same marketplace
+    payload_allow = set()
     for name, p in payload_sources(marketplace, reg, "settings-payload", trusted):
         for f in sorted(p.glob("*.json")):
             frag = load_json(f, {})
             sub = []
             deep_merge(new, frag, "", sub)
             log.extend(f"[{name}/{f.name}] {s}" for s in sub)
+            pa = ((frag.get("permissions") or {}).get("allow") if isinstance(frag.get("permissions"), dict) else None) or []
+            payload_allow.update(x for x in pa if isinstance(x, str))
+
+    # 7) retiredAllow: rules an earlier setup added to permissions.allow and base.json no longer ships.
+    # Remove only those exact entries and only when present, so a rerun reports nothing (idempotent).
+    # One-shot: a rule removed once is recorded in managed/core/applied.json "retired" and never removed again,
+    # so a rule the user re-adds afterwards stays.
+    # A rule base.json or a trusted settings-payload still ships is kept. Runs after 6) so a payload cannot re-add it every run.
+    applied = load_json(managed / "applied.json", {})
+    done = [x for x in (applied.get("retired") or []) if isinstance(x, str)] if isinstance(applied.get("retired"), list) else []
+    retired = [x for x in (base.get("retiredAllow") or [])
+               if isinstance(x, str) and x not in want and x not in payload_allow and x not in done]
+    allow = child(child(new, "permissions", dict, "settings.json"), "allow", list, "settings.json.permissions")
+    gone = [x for x in retired if x in allow]
+    if gone:
+        allow[:] = [x for x in allow if x not in gone]
+        log.append(f"permissions.allow 에서 더 이상 배포하지 않는 규칙 {len(gone)}개 제거: {', '.join(gone)}")
 
     sl_src = PLUGIN_ROOT / "scripts" / "statusline.py"
     sl_stale = not sl_target.exists() or sl_target.read_bytes() != sl_src.read_bytes()
-    applied_stale = load_json(managed / "applied.json", {}).get("version") != version
+    applied_stale = applied.get("version") != version
 
     settings_changed = new != cur
     if not log and not sl_stale and not applied_stale:
@@ -238,37 +328,54 @@ def main():
         for line in notes:
             print("  · " + line)
         return
-    print(f"[core:setup v{version}] {'적용' if a.apply else '미리보기 (아직 아무것도 바꾸지 않음)'}")
+    print(f"[core:setup v{version}] {'적용' if a.apply else '미리보기 (아직 아무것도 바꾸지 않음)'} — 대상: {shown(claude)}")
     for line in log:
         print("  - " + line)
     if sl_stale:
-        print("  - 상태줄 스크립트를 ~/.claude/managed/core/ 에 복사")
+        print(f"  - 상태줄 스크립트를 {shown(managed)}/ 에 복사")
     for line in notes:
         print("  · " + line)
     if not a.apply:
         print("\n적용하려면 --apply 를 붙여 다시 실행하세요.")
         return
 
-    managed.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(PLUGIN_ROOT / "scripts" / "statusline.py", sl_target)
-    for name, p in rules_todo:
-        dst = claude / "rules" / name
-        if dst.exists():
-            shutil.rmtree(dst)
-        for f in p.rglob("*.md"):
-            if f.name.lower() == "readme.md":
-                continue
-            t = dst / f.relative_to(p)
-            t.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(f, t)
-    if settings_changed:
-        if settings_p.exists():
-            bak = settings_p.with_name(f"settings.json.bak-core-{time.strftime('%Y%m%d-%H%M%S')}")
-            shutil.copy2(settings_p, bak)
-            print(f"\n백업: {bak}")
-        settings_p.parent.mkdir(parents=True, exist_ok=True)
-        settings_p.write_text(json.dumps(new, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (managed / "applied.json").write_text(json.dumps({"version": version}) + "\n", encoding="utf-8")
+    bak = None
+    try:
+        managed.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(PLUGIN_ROOT / "scripts" / "statusline.py", sl_target)
+        for name, p in rules_todo:
+            dst = claude / "rules" / name
+            if dst.exists():
+                shutil.rmtree(dst)
+            for f in p.rglob("*.md"):
+                if f.name.lower() == "readme.md":
+                    continue
+                t = dst / f.relative_to(p)
+                t.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, t)
+        if settings_changed:
+            if settings_p.exists():
+                stamp = time.strftime('%Y%m%d-%H%M%S')
+                bak = settings_p.with_name(f"settings.json.bak-core-{stamp}")
+                n = 1
+                while bak.exists():  # a rerun within the same second does not overwrite the earlier backup
+                    bak = settings_p.with_name(f"settings.json.bak-core-{stamp}-{n}")
+                    n += 1
+                shutil.copy2(settings_p, bak)
+                print(f"\n백업: {bak}")
+            settings_p.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(settings_p, json.dumps(new, ensure_ascii=False, indent=2) + "\n")
+        record = {"version": version}
+        if done or gone:
+            record["retired"] = done + [x for x in gone if x not in done]
+        write_atomic(managed / "applied.json", json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"\n[core:setup] 적용 중 실패: {e}", file=sys.stderr)
+        print("  settings.json 은 통째로 바꿔 끼우는 방식이라 반쯤 쓰인 채로 남지 않습니다(바뀌었거나, 그대로이거나).", file=sys.stderr)
+        if bak:
+            print(f"  되돌리려면 백업을 쓰세요: {bak}", file=sys.stderr)
+        print("  원인(권한·잠금·디스크 등)을 고친 뒤 --apply 를 다시 실행하세요. 다시 실행해도 안전합니다.", file=sys.stderr)
+        sys.exit(1)
     print("완료. 새 세션부터 반영됩니다 (실행 중인 세션은 /reload-plugins 또는 재시작).")
 
 

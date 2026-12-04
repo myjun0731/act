@@ -11,15 +11,15 @@
 
 ## 1. Executive Summary
 
-This test plan uses Pairwise Independent Combinatorial Testing (PICT) to efficiently test the ATM system with comprehensive coverage while minimizing the number of test cases. The approach reduces test cases by approximately 85% compared to exhaustive testing while maintaining high coverage of parameter interactions.
+This test plan uses Pairwise Independent Combinatorial Testing (PICT) to efficiently test the ATM system with comprehensive coverage while minimizing the number of test cases. The approach reduces test cases by more than 99% compared to exhaustive testing while still covering every allowed pair of parameter values.
 
 **Key Statistics:**
-- **Total Test Cases Generated:** 31
+- **Total Test Cases Generated:** 46 (13 seed rows + 33 generated rows)
 - **Parameters Tested:** 8
-- **Total Possible Combinations:** 25,920 (exhaustive)
-- **Pairwise Test Cases:** 31 (99.88% reduction)
+- **Total Possible Combinations:** 19,440 (exhaustive); 1,785 of them satisfy the constraints
+- **Pairwise Test Cases:** 46 (99.76% reduction)
 - **Constraints Applied:** 16 business rules
-- **Coverage Level:** All 2-way (pairwise) parameter interactions
+- **Coverage Level:** All 302 2-way (pairwise) value pairs that the constraints allow
 
 ---
 
@@ -44,40 +44,40 @@ CardCondition: Good, Damaged, Expired
 # Constraints based on ATM business rules
 
 # Invalid cards cannot complete transactions
-IF [CardType] = "Invalid" THEN [TransactionType] = "Withdrawal"
-IF [CardType] = "Invalid" THEN [PINStatus] = "Valid"
+IF [CardType] = "Invalid" THEN [TransactionType] = "Withdrawal";
+IF [CardType] = "Invalid" THEN [PINStatus] = "Valid";
 
 # Balance inquiry doesn't need cash or specific amounts
-IF [TransactionType] = "BalanceInquiry" THEN [TransactionAmount] = "Within_Limit"
-IF [TransactionType] = "BalanceInquiry" THEN [CashAvailability] = "Sufficient"
+IF [TransactionType] = "BalanceInquiry" THEN [TransactionAmount] = "Within_Limit";
+IF [TransactionType] = "BalanceInquiry" THEN [CashAvailability] = "Sufficient";
 
 # PIN change doesn't need cash or specific amounts
-IF [TransactionType] = "PINChange" THEN [TransactionAmount] = "Within_Limit"
-IF [TransactionType] = "PINChange" THEN [CashAvailability] = "Sufficient"
+IF [TransactionType] = "PINChange" THEN [TransactionAmount] = "Within_Limit";
+IF [TransactionType] = "PINChange" THEN [CashAvailability] = "Sufficient";
 
 # Deposits don't check cash availability in dispenser
-IF [TransactionType] = "Deposit" THEN [CashAvailability] = "Sufficient"
+IF [TransactionType] = "Deposit" THEN [CashAvailability] = "Sufficient";
 
 # Transfer doesn't need cash from dispenser
-IF [TransactionType] = "Transfer" THEN [CashAvailability] = "Sufficient"
+IF [TransactionType] = "Transfer" THEN [CashAvailability] = "Sufficient";
 
 # Withdrawals require checking cash and transaction limits
-IF [TransactionType] = "Withdrawal" AND [CashAvailability] = "Empty" THEN [TransactionAmount] = "Within_Limit"
+IF [TransactionType] = "Withdrawal" AND [CashAvailability] = "Empty" THEN [TransactionAmount] = "Within_Limit";
 
 # After 3rd invalid PIN, card should be retained regardless of transaction
-IF [PINStatus] = "Invalid_3rd" THEN [TransactionType] = "Withdrawal"
+IF [PINStatus] = "Invalid_3rd" THEN [TransactionType] = "Withdrawal";
 
 # Damaged or expired cards should fail before PIN validation
-IF [CardCondition] = "Damaged" THEN [PINStatus] = "Valid"
-IF [CardCondition] = "Expired" THEN [PINStatus] = "Valid"
+IF [CardCondition] = "Damaged" THEN [PINStatus] = "Valid";
+IF [CardCondition] = "Expired" THEN [PINStatus] = "Valid";
 
 # Network disconnection affects all transaction types similarly
-IF [NetworkStatus] = "Disconnected" THEN [TransactionType] IN {Withdrawal, Deposit, Transfer}
+IF [NetworkStatus] = "Disconnected" THEN [TransactionType] IN {"Withdrawal", "Deposit", "Transfer"};
 
 # Amount constraints only apply to withdrawal and deposit
-IF [TransactionAmount] = "Exceeds_Daily" THEN [TransactionType] IN {Withdrawal, Deposit}
-IF [TransactionAmount] = "Exceeds_Transaction" THEN [TransactionType] IN {Withdrawal, Deposit}
-IF [TransactionAmount] = "At_Max_Transaction" THEN [TransactionType] IN {Withdrawal, Deposit}
+IF [TransactionAmount] = "Exceeds_Daily" THEN [TransactionType] IN {"Withdrawal", "Deposit"};
+IF [TransactionAmount] = "Exceeds_Transaction" THEN [TransactionType] IN {"Withdrawal", "Deposit"};
+IF [TransactionAmount] = "At_Max_Transaction" THEN [TransactionType] IN {"Withdrawal", "Deposit"};
 ```
 
 ---
@@ -132,55 +132,73 @@ IF [TransactionAmount] = "At_Max_Transaction" THEN [TransactionType] IN {Withdra
 
 ## 4. Generated Test Cases
 
+This table was produced from the model in Section 2 with a greedy pairwise generator, not with the PICT binary. Rows 1-13 are seed rows: a nominal success for each transaction type (rows 1-5, plus a backup-network withdrawal in row 6) and one row for each amount, cash and network/account business-rule error (rows 7-13); card and PIN errors come from the generated rows. They play the same role as a PICT `/e:` seeding file. Rows 14-46 complete the pairwise coverage. Every row satisfies all 16 constraints, and together the rows cover all 302 allowed value pairs. Running `pict` on the same model produces a different but equally valid suite, so the row count and order will differ.
+
+Expected outputs apply the checks in this order, and the first failing check decides the result: card type, card condition, PIN, network, account (a transfer needs `Both`), amount limits, cash in the dispenser. Pairwise packs several fault values into one row, so many generated rows stop at an early check (input masking). To keep only one fault value in each row, mark fault values with PICT's `~` negative-value prefix.
+
 | Test # | Transaction Type | Card Type | PIN Status | Account Type | Transaction Amount | Cash Availability | Network Status | Card Condition | Expected Output |
 |--------|-----------------|-----------|------------|--------------|-------------------|-------------------|----------------|---------------|-----------------|
 | 1 | Withdrawal | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Good | Success: Cash dispensed - Receipt printed |
-| 2 | Deposit | MagStripe | Valid | Savings | Within_Limit | Sufficient | Connected_Primary | Good | Success: Deposit accepted - Receipt printed |
-| 3 | BalanceInquiry | EMVChip | Valid | Both | Within_Limit | Sufficient | Connected_Primary | Good | Success: Balance displayed and printed |
+| 2 | Deposit | MagStripe | Valid | Savings | At_Max_Transaction | Sufficient | Connected_Backup | Good | Success: Deposit accepted - Receipt printed (Backup network) |
+| 3 | BalanceInquiry | EMVChip | Valid | Both | Within_Limit | Sufficient | Connected_Backup | Good | Success: Balance displayed and printed (Backup network) |
 | 4 | Transfer | MagStripe | Valid | Both | Within_Limit | Sufficient | Connected_Primary | Good | Success: Transfer completed - Receipt printed |
-| 5 | PINChange | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Good | Success: PIN changed successfully |
-| 6 | Withdrawal | EMVChip | Invalid_1st | Checking | Within_Limit | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 2 attempts remaining |
-| 7 | Withdrawal | MagStripe | Invalid_2nd | Savings | Within_Limit | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
-| 8 | Withdrawal | EMVChip | Invalid_3rd | Both | Within_Limit | Sufficient | Connected_Primary | Good | Error: Maximum PIN attempts exceeded - Card retained |
-| 9 | Withdrawal | Invalid | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Good | Error: Card not recognized - Transaction declined |
-| 10 | Withdrawal | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Damaged | Error: Card unreadable - Please use another card |
-| 11 | Deposit | MagStripe | Valid | Savings | Within_Limit | Sufficient | Connected_Primary | Expired | Error: Card expired - Please contact your bank |
-| 12 | Withdrawal | EMVChip | Valid | Checking | At_Max_Transaction | Sufficient | Connected_Primary | Good | Success: Cash dispensed - Receipt printed |
-| 13 | Withdrawal | MagStripe | Valid | Savings | Exceeds_Transaction | Sufficient | Connected_Primary | Good | Error: Transaction exceeds maximum withdrawal amount ($500) |
-| 14 | Withdrawal | EMVChip | Valid | Both | Exceeds_Daily | Sufficient | Connected_Primary | Good | Error: Transaction exceeds daily withdrawal limit ($1,000) |
-| 15 | Deposit | MagStripe | Valid | Checking | At_Max_Transaction | Sufficient | Connected_Primary | Good | Success: Deposit accepted - Receipt printed |
-| 16 | Deposit | EMVChip | Valid | Savings | Exceeds_Transaction | Sufficient | Connected_Primary | Good | Error: Deposit exceeds maximum amount ($5,000) |
-| 17 | Withdrawal | EMVChip | Valid | Checking | Within_Limit | Insufficient | Connected_Primary | Good | Error: Insufficient cash in ATM for this amount |
-| 18 | Withdrawal | MagStripe | Valid | Savings | Within_Limit | Empty | Connected_Primary | Good | Error: ATM out of cash - Please try another location |
-| 19 | Withdrawal | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Backup | Good | Success: Cash dispensed - Receipt printed (Backup network) |
-| 20 | Deposit | MagStripe | Valid | Savings | Within_Limit | Sufficient | Connected_Backup | Good | Success: Deposit accepted - Receipt printed (Backup network) |
-| 21 | Transfer | EMVChip | Valid | Both | Within_Limit | Sufficient | Connected_Backup | Good | Success: Transfer completed - Receipt printed (Backup network) |
-| 22 | Withdrawal | MagStripe | Valid | Checking | Within_Limit | Sufficient | Disconnected | Good | Error: Cannot connect to bank - Transaction unavailable |
-| 23 | Deposit | EMVChip | Valid | Savings | Within_Limit | Sufficient | Disconnected | Good | Error: Cannot connect to bank - Transaction unavailable |
-| 24 | Transfer | MagStripe | Valid | Both | Within_Limit | Sufficient | Disconnected | Good | Error: Cannot connect to bank - Transaction unavailable |
-| 25 | Transfer | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Good | Error: Transfer requires multiple accounts |
-| 26 | Withdrawal | MagStripe | Valid | Both | At_Max_Transaction | Sufficient | Connected_Backup | Good | Success: Cash dispensed - Receipt printed (Backup network) |
-| 27 | BalanceInquiry | MagStripe | Valid | Checking | Within_Limit | Sufficient | Connected_Backup | Good | Success: Balance displayed and printed (Backup network) |
-| 28 | PINChange | MagStripe | Valid | Savings | Within_Limit | Sufficient | Connected_Backup | Good | Success: PIN changed successfully (Backup network) |
-| 29 | Deposit | EMVChip | Valid | Both | At_Max_Transaction | Sufficient | Connected_Backup | Good | Success: Deposit accepted - Receipt printed (Backup network) |
-| 30 | Withdrawal | EMVChip | Invalid_1st | Savings | Exceeds_Transaction | Insufficient | Connected_Backup | Good | Error: Incorrect PIN - 2 attempts remaining |
-| 31 | BalanceInquiry | EMVChip | Invalid_2nd | Savings | Within_Limit | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 5 | PINChange | EMVChip | Valid | Savings | Within_Limit | Sufficient | Connected_Primary | Good | Success: PIN changed successfully |
+| 6 | Withdrawal | MagStripe | Valid | Both | At_Max_Transaction | Sufficient | Connected_Backup | Good | Success: Cash dispensed - Receipt printed (Backup network) |
+| 7 | Withdrawal | EMVChip | Valid | Savings | Exceeds_Transaction | Sufficient | Connected_Primary | Good | Error: Transaction exceeds maximum withdrawal amount ($500) |
+| 8 | Withdrawal | MagStripe | Valid | Checking | Exceeds_Daily | Sufficient | Connected_Backup | Good | Error: Transaction exceeds daily withdrawal limit ($1,000) |
+| 9 | Deposit | EMVChip | Valid | Both | Exceeds_Transaction | Sufficient | Connected_Primary | Good | Error: Deposit exceeds maximum amount ($5,000) |
+| 10 | Withdrawal | EMVChip | Valid | Both | Within_Limit | Insufficient | Connected_Primary | Good | Error: Insufficient cash in ATM for this amount |
+| 11 | Withdrawal | MagStripe | Valid | Savings | Within_Limit | Empty | Connected_Backup | Good | Error: ATM out of cash - Please try another location |
+| 12 | Deposit | MagStripe | Valid | Checking | Within_Limit | Sufficient | Disconnected | Good | Error: Cannot connect to bank - Transaction unavailable |
+| 13 | Transfer | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Backup | Good | Error: Transfer requires multiple accounts |
+| 14 | Withdrawal | EMVChip | Invalid_1st | Both | Within_Limit | Empty | Connected_Primary | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 15 | BalanceInquiry | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Expired | Error: Card expired - Please contact your bank |
+| 16 | Deposit | EMVChip | Invalid_2nd | Both | Exceeds_Daily | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 17 | Withdrawal | Invalid | Valid | Savings | Exceeds_Daily | Insufficient | Disconnected | Damaged | Error: Card not recognized - Transaction declined |
+| 18 | Withdrawal | EMVChip | Invalid_3rd | Checking | Exceeds_Transaction | Sufficient | Connected_Backup | Good | Error: Maximum PIN attempts exceeded - Card retained |
+| 19 | Withdrawal | Invalid | Valid | Checking | Within_Limit | Empty | Connected_Backup | Damaged | Error: Card not recognized - Transaction declined |
+| 20 | Withdrawal | Invalid | Valid | Checking | At_Max_Transaction | Insufficient | Connected_Primary | Expired | Error: Card not recognized - Transaction declined |
+| 21 | Deposit | EMVChip | Valid | Both | At_Max_Transaction | Sufficient | Connected_Primary | Damaged | Error: Card unreadable - Please use another card |
+| 22 | Withdrawal | EMVChip | Invalid_3rd | Savings | Within_Limit | Empty | Connected_Primary | Good | Error: Maximum PIN attempts exceeded - Card retained |
+| 23 | Deposit | EMVChip | Invalid_1st | Checking | At_Max_Transaction | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 24 | Withdrawal | EMVChip | Valid | Checking | Exceeds_Transaction | Sufficient | Connected_Primary | Damaged | Error: Card unreadable - Please use another card |
+| 25 | Transfer | EMVChip | Valid | Savings | Within_Limit | Sufficient | Connected_Primary | Damaged | Error: Card unreadable - Please use another card |
+| 26 | Withdrawal | MagStripe | Invalid_3rd | Both | At_Max_Transaction | Sufficient | Disconnected | Good | Error: Maximum PIN attempts exceeded - Card retained |
+| 27 | Withdrawal | Invalid | Valid | Both | Exceeds_Transaction | Sufficient | Connected_Primary | Good | Error: Card not recognized - Transaction declined |
+| 28 | Withdrawal | EMVChip | Invalid_2nd | Savings | Within_Limit | Empty | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 29 | Deposit | EMVChip | Valid | Both | Exceeds_Transaction | Sufficient | Connected_Primary | Expired | Error: Card expired - Please contact your bank |
+| 30 | PINChange | EMVChip | Valid | Both | Within_Limit | Sufficient | Connected_Primary | Expired | Error: Card expired - Please contact your bank |
+| 31 | BalanceInquiry | EMVChip | Invalid_1st | Savings | Within_Limit | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 32 | Transfer | EMVChip | Invalid_1st | Both | Within_Limit | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 33 | PINChange | MagStripe | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Damaged | Error: Card unreadable - Please use another card |
+| 34 | PINChange | EMVChip | Invalid_2nd | Checking | Within_Limit | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 35 | Withdrawal | MagStripe | Valid | Savings | Within_Limit | Empty | Disconnected | Expired | Error: Card expired - Please contact your bank |
+| 36 | Transfer | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Expired | Error: Card expired - Please contact your bank |
+| 37 | BalanceInquiry | EMVChip | Valid | Checking | Within_Limit | Sufficient | Connected_Primary | Damaged | Error: Card unreadable - Please use another card |
+| 38 | Transfer | EMVChip | Invalid_2nd | Both | Within_Limit | Sufficient | Disconnected | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 39 | Withdrawal | MagStripe | Invalid_1st | Savings | Exceeds_Transaction | Insufficient | Disconnected | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 40 | Deposit | EMVChip | Invalid_2nd | Both | At_Max_Transaction | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 41 | Deposit | EMVChip | Invalid_1st | Checking | Exceeds_Daily | Sufficient | Connected_Primary | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 42 | BalanceInquiry | MagStripe | Invalid_2nd | Checking | Within_Limit | Sufficient | Connected_Backup | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 43 | Withdrawal | EMVChip | Invalid_2nd | Both | Exceeds_Transaction | Insufficient | Connected_Primary | Good | Error: Incorrect PIN - 1 attempt remaining |
+| 44 | PINChange | EMVChip | Invalid_1st | Savings | Within_Limit | Sufficient | Connected_Backup | Good | Error: Incorrect PIN - 2 attempts remaining |
+| 45 | Withdrawal | EMVChip | Valid | Checking | Exceeds_Daily | Insufficient | Connected_Backup | Expired | Error: Card expired - Please contact your bank |
+| 46 | Withdrawal | EMVChip | Invalid_3rd | Checking | Exceeds_Daily | Insufficient | Connected_Primary | Good | Error: Maximum PIN attempts exceeded - Card retained |
 
 ---
 
 ## 5. Test Coverage Analysis
 
 ### 5.1 Coverage by Transaction Type
-- **Withdrawal:** 14 test cases (45%)
-- **Deposit:** 7 test cases (23%)
-- **BalanceInquiry:** 3 test cases (10%)
-- **Transfer:** 4 test cases (13%)
-- **PINChange:** 2 test cases (6%)
-- **Other (Card errors):** 1 test case (3%)
+- **Withdrawal:** 21 test cases (46%)
+- **Deposit:** 9 test cases (20%)
+- **BalanceInquiry:** 5 test cases (11%)
+- **Transfer:** 6 test cases (13%)
+- **PINChange:** 5 test cases (11%)
 
 ### 5.2 Coverage by Outcome Type
-- **Success Scenarios:** 17 test cases (55%)
-- **Error Scenarios:** 14 test cases (45%)
+- **Success Scenarios:** 6 test cases (13%)
+- **Error Scenarios:** 40 test cases (87%)
 
 ### 5.3 Critical Scenarios Covered
 ✅ All transaction types tested  
@@ -268,34 +286,36 @@ For each test case:
 ## 8. Risk-Based Testing Priorities
 
 ### Priority 1 (Critical) - Must Pass
-- Test Cases: 1, 2, 3, 8, 9, 13, 14, 18, 22
-- **Focus:** Core transactions, security (card retention), limit enforcement, critical error conditions
+- Test Cases: 1, 3, 7-8, 10-12, 17-20, 22, 26-27, 46
+- **Focus:** Core transactions, card retention, invalid card detection, withdrawal limits, cash availability, network failure
 
 ### Priority 2 (High) - Should Pass
-- Test Cases: 4, 5, 6, 7, 10, 11, 12, 16, 17, 19, 23, 24
-- **Focus:** All transaction types, error handling, network failover
+- Test Cases: 9, 13-16, 21, 23-25, 28-45
+- **Focus:** PIN retry handling, card condition, deposit limit, account validation
 
 ### Priority 3 (Medium) - Nice to Pass
-- Test Cases: 15, 20, 21, 25, 26, 27, 28, 29, 30, 31
-- **Focus:** Edge cases, combined scenarios, backup operations
+- Test Cases: 2, 4-6
+- **Focus:** Remaining success paths (PIN change, transfer, maximum amounts, backup network)
 
 ---
 
 ## 9. Traceability Matrix
 
+A test case is listed only where its expected output exercises the requirement (the first failing check, or a success on that path).
+
 | Requirement | Test Cases | Coverage |
 |-------------|------------|----------|
-| SEC-001: PIN Validation | 6, 7, 8, 30, 31 | ✅ Full |
-| SEC-002: Card Retention | 8 | ✅ Full |
-| SEC-003: Invalid Card Detection | 9, 10, 11 | ✅ Full |
-| TXN-001: Withdrawal Limits | 12, 13, 14 | ✅ Full |
-| TXN-002: Deposit Limits | 15, 16 | ✅ Full |
-| TXN-003: Cash Availability | 17, 18 | ✅ Full |
-| NET-001: Primary Network | 1-18, 25, 31 | ✅ Full |
-| NET-002: Backup Network | 19, 20, 21, 26, 27, 28, 29, 30 | ✅ Full |
-| NET-003: Network Failure | 22, 23, 24 | ✅ Full |
-| ACC-001: Account Validation | 25 | ✅ Full |
-| HW-001: All Transaction Types | 1, 2, 3, 4, 5 | ✅ Full |
+| SEC-001: PIN Validation | 14, 16, 18, 22-23, 26, 28, 31-32, 34, 38-44, 46 | ✅ Full |
+| SEC-002: Card Retention | 18, 22, 26, 46 | ✅ Full |
+| SEC-003: Invalid Card Detection | 15, 17, 19-21, 24-25, 27, 29-30, 33, 35-37, 45 | ✅ Full |
+| TXN-001: Withdrawal Limits | 6-8 | ✅ Full |
+| TXN-002: Deposit Limits | 2, 9 | ✅ Full |
+| TXN-003: Cash Availability | 10-11 | ✅ Full |
+| NET-001: Primary Network | 1, 4-5 | ✅ Full |
+| NET-002: Backup Network | 2-3, 6 | ✅ Full |
+| NET-003: Network Failure | 12 | ✅ Full |
+| ACC-001: Account Validation | 13 | ✅ Full |
+| HW-001: All Transaction Types | 1-6 | ✅ Full |
 
 ---
 
@@ -316,7 +336,7 @@ When logging defects, include:
 
 ## 11. Test Metrics to Track
 
-- **Total Test Cases:** 31
+- **Total Test Cases:** 46
 - **Test Cases Executed:** _____
 - **Test Cases Passed:** _____
 - **Test Cases Failed:** _____
@@ -341,6 +361,7 @@ If you need to generate additional test cases or modify the model:
 3. **Or install PICT locally:**
    - Download from: https://github.com/microsoft/pict
    - Run: `pict atm_model.txt`
+   - To force rows 1-13 into the output, save them as a seeding file (tab-separated, first line = parameter names) and run `pict atm_model.txt /e:atm_seed.txt`
 
 ### 12.2 Customizing for Your Environment
 
@@ -372,7 +393,7 @@ ParameterName: Value1, Value2, Value3
 **Constraints:**
 ```
 IF [Parameter1] = "Value" THEN [Parameter2] = "OtherValue";
-IF [Parameter1] <> "Value" THEN [Parameter2] IN {Value1, Value2};
+IF [Parameter1] <> "Value" THEN [Parameter2] IN {"Value1", "Value2"};
 ```
 
 **Operators:**

@@ -27,7 +27,7 @@ Measures real browser metrics via browser MCP:
 2. Measure Core Web Vitals:
    - LCP (Largest Contentful Paint) — target < 2.5s
    - CLS (Cumulative Layout Shift) — target < 0.1
-   - INP (Interaction to Next Paint) — target < 200ms
+   - INP (Interaction to Next Paint) — target < 200ms; requires scripted interactions (click/type) after load — otherwise report TBT as the lab proxy and say INP was not measured
    - FCP (First Contentful Paint) — target < 1.8s
    - TTFB (Time to First Byte) — target < 800ms
 3. Measure resource sizes:
@@ -42,15 +42,21 @@ Measures real browser metrics via browser MCP:
 
 ### Mode 2: API Performance
 
-Benchmarks API endpoints:
+Benchmarks API endpoints. This mode sends real traffic, so it is **safe by default**:
+
+- **Methods:** only `GET` and `HEAD` by default. Benchmark `POST`/`PUT`/`PATCH`/`DELETE` (or any endpoint with side effects such as writes, emails, or charges) only when the user explicitly opts in for that endpoint, and then only against a disposable or test environment.
+- **Target:** before sending anything, show the user the exact host list. Treat every host that is not `localhost`, `127.0.0.1`, `[::1]`, `*.localhost`, `*.test`, or clearly labelled `dev`/`staging`/`qa`/`preview`/`sandbox` as production-looking: do not run against it unless the user confirms that host in chat.
+- **Bounds:** at most 100 requests per endpoint, at most 10 concurrent, a 10 s per-request timeout, and stop the run at the first burst of 5xx or 429 responses. Raise these only when the user asks.
 
 ```
-1. Hit each endpoint 100 times
+0. Confirm the target hosts and methods with the user (rules above)
+1. Hit each endpoint up to 100 times (<= 10 concurrent, 10 s timeout)
 2. Measure: p50, p95, p99 latency
 3. Track: response size, status codes
-4. Test under load: 10 concurrent requests
-5. Compare against SLA targets
+4. Compare against SLA targets
 ```
+
+Use a load tool if one is installed — for example `hey -n 100 -c 10 -t 10 -m GET <url>` or `oha -n 100 -c 10 -t 10s -m GET <url>`; otherwise a short sequential loop with `curl -s -o /dev/null -w '%{http_code} %{size_download} %{time_total}\n' --max-time 10 <url>`. With `hey`/`oha`, run one endpoint at a time and check the status-code summary; stop before the next endpoint if it shows 5xx or 429. In the curl loop, break on the first 5xx/429. Do not install a load tool without asking.
 
 ### Mode 3: Build Performance
 

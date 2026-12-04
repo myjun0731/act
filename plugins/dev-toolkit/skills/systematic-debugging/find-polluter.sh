@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Bisection script to find which test creates unwanted files/state
 # Usage: ./find-polluter.sh <file_or_dir_to_check> <test_pattern>
-# Example: ./find-polluter.sh '.git' 'src/**/*.test.ts'
+# Example: ./find-polluter.sh 'packages/core/.git' 'src/**/*.test.ts'
+# Run it from the project root. Each test is judged by comparing the checked
+# path before and after it runs, so a path that already exists (for example
+# a leftover from an earlier run) does not stop the search: a test is blamed
+# when it creates, removes or changes that path.
 
 set -e
 
 if [ $# -ne 2 ]; then
   echo "Usage: $0 <file_to_check> <test_pattern>"
-  echo "Example: $0 '.git' 'src/**/*.test.ts'"
+  echo "Example: $0 'packages/core/.git' 'src/**/*.test.ts'"
   exit 1
 fi
 
@@ -34,31 +38,54 @@ fi
 echo "Found $TOTAL test files"
 echo ""
 
+# Print a fingerprint of the checked path: "absent", or every entry under it
+# plus a checksum of every file, so creation, removal and content changes all
+# show up as a different fingerprint.
+snapshot() {
+  if [ -e "$POLLUTION_CHECK" ] || [ -L "$POLLUTION_CHECK" ]; then
+    echo "present"
+    find "$POLLUTION_CHECK" -print 2>/dev/null | LC_ALL=C sort
+    find "$POLLUTION_CHECK" -type f -exec cksum {} + 2>/dev/null | LC_ALL=C sort
+  else
+    echo "absent"
+  fi
+}
+
+# A path that already exists is not blamed on any test. The search still
+# runs, but it can only catch a test that changes or removes the path.
+if [ -e "$POLLUTION_CHECK" ] || [ -L "$POLLUTION_CHECK" ]; then
+  echo "⚠️  $POLLUTION_CHECK already exists before any test ran."
+  echo "   Tests are judged by whether they change it. If it is a leftover, delete it and rerun"
+  echo "   to also catch a test that only creates it."
+  echo ""
+fi
+
 COUNT=0
 for TEST_FILE in $TEST_FILES; do
   COUNT=$((COUNT + 1))
 
-  # Skip if pollution already exists
-  if [ -e "$POLLUTION_CHECK" ]; then
-    echo "⚠️  Pollution already exists before test $COUNT/$TOTAL"
-    echo "   Skipping: $TEST_FILE"
-    continue
-  fi
-
   echo "[$COUNT/$TOTAL] Testing: $TEST_FILE"
+
+  BEFORE=$(snapshot)
 
   # Run the test
   npm test "$TEST_FILE" > /dev/null 2>&1 || true
 
-  # Check if pollution appeared
-  if [ -e "$POLLUTION_CHECK" ]; then
+  AFTER=$(snapshot)
+
+  # Check if this test created, removed or changed the checked path
+  if [ "$BEFORE" != "$AFTER" ]; then
     echo ""
     echo "🎯 FOUND POLLUTER!"
     echo "   Test: $TEST_FILE"
-    echo "   Created: $POLLUTION_CHECK"
+    if [ "${BEFORE%%$'\n'*}" = "absent" ]; then
+      echo "   Created: $POLLUTION_CHECK"
+    else
+      echo "   Changed: $POLLUTION_CHECK"
+    fi
     echo ""
     echo "Pollution details:"
-    ls -la "$POLLUTION_CHECK"
+    ls -la "$POLLUTION_CHECK" 2>/dev/null || echo "   ($POLLUTION_CHECK no longer exists)"
     echo ""
     echo "To investigate:"
     echo "  npm test $TEST_FILE    # Run just this test"

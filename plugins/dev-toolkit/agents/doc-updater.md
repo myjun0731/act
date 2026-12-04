@@ -1,6 +1,6 @@
 ---
 name: doc-updater
-description: Documentation and codemap specialist. Use PROACTIVELY for updating codemaps and documentation. Generates docs/CODEMAPS/*, updates READMEs and guides. Backs the /update-codemaps and /update-docs commands.
+description: Documentation and codemap specialist. Use PROACTIVELY for updating codemaps and documentation. Generates docs/CODEMAPS/*, updates READMEs and guides.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: haiku
 ---
@@ -29,9 +29,9 @@ You are a documentation specialist focused on keeping codemaps and documentation
 ## Analysis Commands
 
 ```bash
-npx tsx scripts/codemaps/generate.ts    # Generate codemaps
+npx tsx scripts/codemaps/generate.ts    # Only if the project has its own codemap generator (none ships with this agent); otherwise follow the Codemap Workflow below by hand
 npx madge --image graph.svg src/        # Dependency graph
-npx jsdoc2md src/**/*.ts                # Extract JSDoc
+npx typedoc --plugin typedoc-plugin-markdown src/index.ts   # Extract TSDoc to docs/ (jsdoc2md handles .js only)
 ```
 
 ## Codemap Workflow

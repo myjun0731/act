@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "ACT : Agentic Claude Toolkit. Claude Code 올인원 플러그인 마켓플레이스",
-    "version": "2.0.1-rc.1"
+    "version": "2.1.0-beta.2"
   },
   "plugins": [
     {
       "name": "allinone",
       "source": "./plugins/allinone",
-      "description": "개인용 올인원 (core·dev-toolkit + 공식 플러그인 7종)"
+      "description": "개인용 올인원 (core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research + 공식 플러그인 8종)"
     },
     {
       "name": "core",
@@ -21,22 +21,12 @@
     {
       "name": "dev-toolkit",
       "source": "./plugins/dev-toolkit",
-      "description": "Java·Spring·DB·레거시·설계·디버깅·TDD·PICT·MCP 스킬 28개, 테스트 커버리지 커맨드, 리뷰 에이전트"
+      "description": "Java·Spring·DB·레거시·설계·디버깅·TDD·PICT·MCP·코드 품질·외부 연동 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개, 테스트 커버리지 커맨드"
     },
     {
       "name": "design-eng",
       "source": "./plugins/design-eng",
-      "description": "디자인 엔지니어링·애니메이션 스킬 7종 + design-for-ai"
-    },
-    {
-      "name": "design-for-ai",
-      "source": {
-        "source": "github",
-        "repo": "ryanthedev/design-for-ai",
-        "ref": "main",
-        "sha": "37d7ae63d1afa45eb57ec90bc246cef6dd60c033"
-      },
-      "description": "디자인 조사·계획·목업·리뷰 (ryanthedev/design-for-ai, 외부 원본)"
+      "description": "디자인 엔지니어링·애니메이션 스킬 7종"
     },
     {
       "name": "obsidian",
@@ -45,33 +35,78 @@
     },
     {
       "name": "overkill",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/santiago-vargas-de-kruijf/claude-overkill.git",
-        "path": "plugins/overkill",
-        "sha": "60c7bbbab99669e3fc39e60cdf4f05d473ab194c"
-      },
-      "description": "더 고급·극대화된 대안을 복잡도 점수와 함께 제시 (외부 원본, MIT)"
+      "source": "./plugins/overkill",
+      "description": "더 고급·극대화된 대안을 복잡도 점수와 함께 제시"
     },
     {
       "name": "recursive-research",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/Anjos2/recursive-research.git",
-        "path": "plugins/recursive-research",
-        "sha": "15ed326ae7162c674d7a1e477724148fa4435528"
-      },
-      "description": "출처 등급·체크포인트를 갖춘 재귀 심층 조사 (외부 원본, MIT)"
+      "source": "./plugins/recursive-research",
+      "description": "출처 등급·체크포인트를 갖춘 재귀 심층 조사"
     },
     {
       "name": "agentic",
       "source": "./plugins/agentic",
-      "description": "에이전트 엔지니어링 + 멀티에이전트/병렬 오케스트레이션·자율 루프 (ECC/MIT 내재화)"
+      "description": "에이전트 엔지니어링 + 멀티에이전트/병렬 오케스트레이션·자율 루프"
     },
     {
       "name": "sdlc",
       "source": "./plugins/sdlc",
       "description": "SDLC 파이프라인: 분석→설계(사용자 지정 품질까지 반복)→구현→테스트→리뷰→보고서 동적 워크플로 연계"
+    },
+    {
+      "name": "lang-toolkit",
+      "source": "./plugins/lang-toolkit",
+      "description": "언어·백엔드 프레임워크 스킬 43개 + 언어별 리뷰어·빌드 해결 에이전트 17개 (opt-in)"
+    },
+    {
+      "name": "security",
+      "source": "./plugins/security",
+      "description": "보안 리뷰·진단 스킬 (opt-in)"
+    },
+    {
+      "name": "data-db",
+      "source": "./plugins/data-db",
+      "description": "ClickHouse·Redis 스킬 (opt-in)"
+    },
+    {
+      "name": "web-frontend",
+      "source": "./plugins/web-frontend",
+      "description": "웹 프론트엔드 스킬 22개 + react-build-resolver 에이전트 (opt-in)"
+    },
+    {
+      "name": "mobile",
+      "source": "./plugins/mobile",
+      "description": "모바일 스킬 5개 + Flutter 리뷰어·Dart 빌드 해결 에이전트 2개 (opt-in)"
+    },
+    {
+      "name": "infra-devops",
+      "source": "./plugins/infra-devops",
+      "description": "인프라·네트워크 스킬 (opt-in)"
+    },
+    {
+      "name": "web3",
+      "source": "./plugins/web3",
+      "description": "웹3 스킬 (opt-in)"
+    },
+    {
+      "name": "ml",
+      "source": "./plugins/ml",
+      "description": "머신러닝 스킬 5개 + pytorch-build-resolver 에이전트 (opt-in)"
+    },
+    {
+      "name": "media-docs",
+      "source": "./plugins/media-docs",
+      "description": "미디어·문서 스킬 (opt-in)"
+    },
+    {
+      "name": "runguard",
+      "source": "./plugins/runguard",
+      "description": "실행 기록·위험 셸 명령 게이트·반복 실패 서킷브레이커·서브에이전트 호출 체인 관측·편집 범위 freeze·동시 편집 claims 훅 (opt-in, 마커가 있는 레포에서만 기록)"
+    },
+    {
+      "name": "qa",
+      "source": "./plugins/qa",
+      "description": "QA 자동화·시각 회귀 안내 문서: 브라우저 시험 역할 표, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 안내 (opt-in)"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

@@ -1,0 +1,216 @@
+"""Secret masking, summaries and error signatures for runguard records (pure: no files, time, env or stdin).
+
+mask(text)                       replace secret values with *** (17 patterns, names and header names kept)
+summarize(text, n, mode)         "masked": mask -> collapse whitespace -> cut to n (n <= 200)
+                                 "verb":   mask -> verb of the first segment + basename of its first non-flag arg
+signature(tool, command, error)  12 hex: sha1(tool + NUL + command key + NUL + normalized first 3 error lines)
+
+Raw input is never returned or stored by this module; callers store only these results.
+Imports no other rg_* module.
+"""
+import hashlib, re
+
+MAX_SUMMARY = 200        # event schema summary maxLength (AC-011-1)
+SCAN_CHARS = 4096        # prefix of the raw text that summarize/signature look at (bounds regex cost)
+MASK = "***"
+
+_SECRET_WORDS = r"password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|credential"
+
+# 17 Cookie / Set-Cookie header. The header value runs to a single quote or line end; every name=value pair in it has
+# its value masked (a double-quoted value as a whole, RFC 6265). Attribute values (Path=/) are masked too (accepted).
+_COOKIE = re.compile(r"(?i)\b(?:set-)?cookie\s*:\s*[^\n']{0,4096}")
+_COOKIE_PAIR = re.compile(r"([A-Za-z0-9_.!#$%&*+^`|~-]{1,256}=)(?:\"[^\"\n;]{0,4096}\"|[^;\s\"',]{1,4096})")
+
+
+def _mask_cookie(m):
+    return _COOKIE_PAIR.sub(r"\1" + MASK, m.group(0))
+
+
+# 14 upper-case KEY=value in mid-line (after start, whitespace, ;&|( , a quote ' " ` or '='). Quotes cover the
+# sh -c "VAR=secret cmd" and -e "VAR=secret" forms; '=' covers --env=VAR=secret. The key token is matched first and
+# its suffix is checked in the callback, which keeps the scan linear. Keys such as MONKEY end in KEY (accepted
+# over-mask). The value runs to whitespace, so a closing quote right after it is masked with it (accepted).
+_UPPER_KV = re.compile(r"(?:^|(?<=[\s;&|(\"'`=]))([A-Z][A-Z0-9_]{0,63}=)(\S+)")
+_UPPER_SUFFIXES = ("PASS", "PASSWORD", "PASSWD", "PW", "PWD", "SECRET", "TOKEN", "KEY", "SESSION", "COOKIE",
+                   "PRIVATE", "CREDENTIAL", "CREDENTIALS")
+
+
+def _upper_kv(m):
+    return m.group(1) + MASK if m.group(1)[:-1].endswith(_UPPER_SUFFIXES) else m.group(0)
+
+
+# (pattern, replacement) in application order. Group 1, when present, is the kept name part. A replacement may be
+# a callback (re.sub repl function).
+# Order note: #9 (Authorization header / Bearer) runs before #5 so that "Authorization: Bearer <tok>" masks the token
+# and not only the scheme word.
+# #17 (cookie header) runs right after #5: placed before #5, #5 would drop the ';' after a quoted value
+# ("token=*** b=***"); after #5 it stays ("token=***; b=***"). Neither order leaks; only readability differs.
+# #14 (mid-line upper-case KEY=value) runs before #7; a KEY=value at line start is still handled by #7.
+# #8 (URL credentials) keeps its slot and now masks up to the last '@' before the first '/'.
+# #15 (sshpass) and #16 (registry login) run after #11 and before #12. Every other pattern keeps the 2.11 order.
+# Each pattern holds at most one capped gap ({0,300}) between its anchor word and the flag, to keep the scan linear.
+_PEM =re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)")
+_RULES = [
+    # 6 PEM private key block (whole block, so a later pattern cannot leave body lines behind)
+    (_PEM, MASK),
+    # 1 AWS access key id
+    (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), MASK),
+    # 2 GitHub tokens
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"), MASK),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), MASK),
+    # 3 sk- keys
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), MASK),
+    # 4 JWT
+    (re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"), MASK),
+    # 9 Authorization header (value may be "<scheme> <credential>") and bare Bearer credentials
+    (re.compile(r"(?i)(\b(?:proxy-)?authorization[\"']?\s*[:=]\s*)\S+(?:\s+\S+)?"), r"\1" + MASK),
+    (re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}"), r"\1" + MASK),
+    # 5 key=value / key: value where the key name holds a secret word: _mask_kv below (linear form)
+    (None, None),
+    # 17 Cookie / Set-Cookie header values (callback, see _mask_cookie above)
+    (_COOKIE, _mask_cookie),
+    # 14 mid-line upper-case KEY=value whose key ends in a secret suffix (callback, see _upper_kv above)
+    (_UPPER_KV, _upper_kv),
+    # 7 .env lines: KEY=value at line start (over-masking of non-secret values is accepted)
+    (re.compile(r"(?m)^(\s*(?:export\s+)?[A-Z][A-Z0-9_]{2,}=)\S+"), r"\1" + MASK),
+    # 8 connection string password: scheme://user:pass@host (up to the last '@' before the first '/')
+    (re.compile(r"(://[^:/\s@]+:)[^\s/]*@"), r"\1" + MASK + "@"),
+    # 10 secret flags separated by space or '=', and curl -u user:pass
+    (re.compile(r"(?i)(--?(?:password|passwd|pass|token|secret|api-?key|access-?key|client-secret|auth-token)"
+                r"(?:\s+|=))\S+"), r"\1" + MASK),
+    (re.compile(r"(?i)((?:^|\s)(?:-u|--user)\s+[^\s:]+:)\S+"), r"\1" + MASK),
+    # 11 mysql-family attached password (-pSECRET); the gap before -p is capped at 300 chars to keep the scan linear
+    (re.compile(r"(?i)(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,300}?\s-p)(?!\*\*\*)\S+"), r"\1" + MASK),
+    # 15 sshpass -p <password> (separated or attached); the gap before -p is capped at 300 chars
+    (re.compile(r"(?i)(\bsshpass\b[^\n]{0,300}?\s-p\s*)(?!\*\*\*)\S+"), r"\1" + MASK),
+    # 16 registry login -p <password>: at most 8 tokens between the tool and "login" (token-count form; a second
+    # character gap there would cost several times more per scan), then a 300-char capped gap before -p
+    (re.compile(r"(?i)(\b(?:docker|podman|helm|nerdctl)\s+(?:\S+\s+){0,8}?login\b[^\n]{0,300}?\s-p\s+)(?!\*\*\*)\S+"),
+     r"\1" + MASK),
+    # 12 secrets in URL query strings
+    (re.compile(r"(?i)([?&](?:token|key|sig|signature|secret|password|access_token|code)=)[^&\s]+"), r"\1" + MASK),
+]
+# 13 long random token: a run of >= 32 token chars holding a digit and a letter (40-char commit SHAs are masked too).
+# Matched as a run and checked in a callback, which is linear and equivalent to the lookahead form in 2.11.
+_LONG = re.compile(r"\b[A-Za-z0-9+/_-]{32,}={0,2}")
+_HAS_DIGIT = re.compile(r"\d")
+_HAS_ALPHA = re.compile(r"[A-Za-z]")
+
+
+def _long_token(m):
+    s = m.group(0)
+    return MASK if (_HAS_DIGIT.search(s) and _HAS_ALPHA.search(s)) else s
+
+
+# 5 key=value (env, JSON, header forms; case-insensitive secret word anywhere in the key name).
+# 2.11 writes it as one regex with a leading [..]* before the secret word, which backtracks quadratically on long
+# key-like runs. Here a key token is matched from its start and the secret word is checked afterwards; a key
+# without a secret word keeps its text and its value is scanned again (so "a=password=x" still masks x).
+_KV = re.compile(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+[\"']?\s*[=:]\s*)")
+_KV_VALUE = re.compile(r"\"[^\"]*\"|'[^']*'|\S+")
+_SECRET_KEY = re.compile(r"(?i)" + _SECRET_WORDS)
+_KEY_PART = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def _mask_kv(text):
+    out, pos = [], 0
+    while True:
+        m = _KV.search(text, pos)
+        if m is None:
+            break
+        out.append(text[pos:m.end()])
+        pos = m.end()                             # a non-secret key's value is rescanned (it may hold key=value)
+        if _SECRET_KEY.search(_KEY_PART.match(m.group(1)).group(0)):
+            v = _KV_VALUE.match(text, pos)
+            if v is not None:
+                out.append(MASK)
+                pos = v.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def mask(text):
+    """Return text with secret values replaced by ***. Non-str input gives ""."""
+    if not isinstance(text, str) or not text:
+        return ""
+    for rx, repl in _RULES:
+        text = _mask_kv(text) if rx is None else rx.sub(repl, text)
+    return _LONG.sub(_long_token, text)
+
+
+def _bounded(text):
+    """Cut raw text to SCAN_CHARS. When cut, drop the trailing partial token (it may be a cut-off secret)."""
+    if not isinstance(text, str):
+        return ""
+    if len(text) <= SCAN_CHARS:
+        return text
+    head = text[:SCAN_CHARS]
+    m = re.search(r"\s\S*\Z", head)
+    return head[:m.start()] if m else ""
+
+
+_SEG_SPLIT = re.compile(r"\|\||&&|[;|&\n]")
+_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def _basename(tok):
+    tok = tok.strip("\"'`")
+    parts = re.split(r"[\\/]+", tok.rstrip("\\/"))
+    return parts[-1] if parts and parts[-1] else tok
+
+
+def _cmdkey(masked):
+    """Verb of the first non-empty segment + basename of its first non-flag argument (at most 2 tokens)."""
+    for seg in _SEG_SPLIT.split(masked):
+        toks = [t for t in seg.split() if t not in ("(", ")", "{", "}", "!")]
+        while toks and _ASSIGN.match(toks[0]):
+            toks.pop(0)
+        if not toks:
+            continue
+        out = [_basename(toks[0])]
+        for t in toks[1:]:
+            if not t.startswith("-"):
+                out.append(_basename(t))
+                break
+        return " ".join(x for x in out if x)
+    return ""
+
+
+def summarize(text, n, mode="masked"):
+    """Masked one-line summary of at most min(n, 200) chars. Masking always runs before cutting."""
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        n = MAX_SUMMARY
+    n = max(0, min(n, MAX_SUMMARY))
+    masked = mask(_bounded(text))
+    if mode == "verb":
+        out = _cmdkey(masked)
+    else:
+        out = " ".join(masked.split())
+    return out[:n]
+
+
+_EXIT_LINE = re.compile(r"^\s*Exit code \d+\s*$")
+_HEX = re.compile(r"\b[0-9a-fA-F]{16,}\b")
+_PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/]|\.{1,2}[\\/])?(?:[\w.@~+-]+[\\/])+[\w.@~+-]*")
+_NUM = re.compile(r"\d+")
+_SHELL_TOOLS = ("Bash", "PowerShell")
+
+
+def signature(tool_name, command, error):
+    """12-hex signature of an error. Different commands give different signatures for a bare 'Exit code 1';
+    the same command with the same error (only line numbers, paths or hashes differ) gives the same one."""
+    tool = tool_name if isinstance(tool_name, str) else ""
+    cmdkey = ""
+    if tool in _SHELL_TOOLS and isinstance(command, str) and command.strip():
+        cmdkey = _cmdkey(mask(_bounded(command)))
+    raw = _bounded(error)
+    kept = "\n".join(l for l in raw.splitlines() if not _EXIT_LINE.match(l))
+    body = mask(kept)
+    body = _HEX.sub("<h>", body)
+    body = _PATH.sub("<p>", body)
+    body = _NUM.sub("0", body)
+    lines = [l.strip() for l in body.splitlines() if l.strip()][:3]
+    src = tool + "\0" + cmdkey + "\0" + "\n".join(lines)
+    return hashlib.sha1(src.encode("utf-8", "surrogatepass")).hexdigest()[:12]

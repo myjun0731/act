@@ -48,7 +48,7 @@ retried 5 times and the 6th attempt never happens."
 contains an exact line proves only that the source is the source. Run
 scripts against controlled inputs and assert outputs, side effects, or
 exit codes. Documents that instruct agents are tested by the consuming
-agent's behavior (skill-creator:skill-creator); prose for humans earns no
+agent's behavior (for example with the skill-creator plugin's eval loop, if it is installed); prose for humans earns no
 test at all.
 
 **Your code, not the framework.** Test the contract your code makes at

@@ -1,0 +1,6 @@
+{"id": "p2.gatefuzz.mono.monotone", "kind": "pyfunc", "module": "hooktest_gatefuzz", "func": "monotone", "expect": {"returns": {"p1": [], "p2": [], "restored": true}}}
+{"id": "p2.gatefuzz.mono.selfcheck.wrappos", "kind": "pyfunc", "module": "hooktest_gatefuzz", "func": "monotone", "patch": {"rg_shparse._WRAPPER_POSITIONAL": "value:{}"}, "expect": {"returns": {"p1": [], "p2": []}}, "expectFail": true}
+{"id": "p2.gatefuzz.mono.mutants", "kind": "pyfunc", "module": "hooktest_gatefuzz", "func": "mutants", "expect": {"returns": {"total": 20, "killed": 20, "survivors": [], "consistent": true, "restored": true}}}
+{"id": "p2.gatefuzz.mono.restore", "kind": "pyfunc", "module": "hooktest_gatefuzz", "func": "mutants", "expect": {"returns": {"restored": true}}}
+{"id": "p2.gatefuzz.mono.imports", "kind": "ast", "files": "scripts/hooktest_gatefuzz.py", "rule": "imports_within", "value": ["importlib", "json", "os", "sys", "rg_gate", "rg_shparse"], "expect": {}}
+{"id": "p2.gatefuzz.mono.sentinel", "kind": "pyfunc", "module": "hooktest_gatefuzz", "func": "mutants", "expect": {"returns": {"survivors": ["sentinel"]}}, "expectFail": true}

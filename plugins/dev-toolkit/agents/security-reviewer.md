@@ -31,26 +31,28 @@ You are an expert security specialist focused on identifying and remediating vul
 
 ```bash
 npm audit --audit-level=high
-npx eslint . --plugin security
+# --plugin alone enables no rules; turn them on explicitly (or add pluginSecurity.configs.recommended to eslint.config.*)
+npx eslint . --plugin security --rule 'security/detect-child-process: error' --rule 'security/detect-eval-with-expression: error' --rule 'security/detect-non-literal-fs-filename: warn' --rule 'security/detect-non-literal-regexp: warn' --rule 'security/detect-object-injection: warn'
+# no eslint.config.* in the project? add --no-config-lookup (plain JS only)
 ```
 
 ## Review Workflow
 
 ### 1. Initial Scan
-- Run `npm audit`, `eslint-plugin-security`, search for hardcoded secrets
+- Run `npm audit`, the `eslint-plugin-security` command above (with its rules enabled), search for hardcoded secrets
 - Review high-risk areas: auth, API endpoints, DB queries, file uploads, payments, webhooks
 
-### 2. OWASP Top 10 Check
-1. **Injection** — Queries parameterized? User input sanitized? ORMs used safely?
-2. **Broken Auth** — Passwords hashed (bcrypt/argon2)? JWT validated? Sessions secure?
-3. **Sensitive Data** — HTTPS enforced? Secrets in env vars? PII encrypted? Logs sanitized?
-4. **XXE** — XML parsers configured securely? External entities disabled?
-5. **Broken Access** — Auth checked on every route? CORS properly configured?
-6. **Misconfiguration** — Default creds changed? Debug mode off in prod? Security headers set?
-7. **XSS** — Output escaped? CSP set? Framework auto-escaping?
-8. **Insecure Deserialization** — User input deserialized safely?
-9. **Known Vulnerabilities** — Dependencies up to date? npm audit clean?
-10. **Insufficient Logging** — Security events logged? Alerts configured?
+### 2. OWASP Top 10:2025 Check
+1. **A01 Broken Access Control** — Auth checked on every route and object (no IDOR)? CORS properly configured? SSRF: is every server-side `fetch(userUrl)` limited to an allowlist of hosts?
+2. **A02 Security Misconfiguration** — Default creds changed? Debug mode off in prod? Security headers set? XML parsers with external entities (XXE) disabled?
+3. **A03 Software Supply Chain Failures** — Dependencies up to date and `npm audit` clean? Lockfile committed? Packages from trusted sources only?
+4. **A04 Cryptographic Failures** — HTTPS enforced? Secrets in env vars? PII encrypted at rest? No weak or home-made crypto?
+5. **A05 Injection** — Queries parameterized? Output escaped / CSP set (XSS)? No user input in shell commands or `eval`?
+6. **A06 Insecure Design** — Rate limits and abuse cases designed in? Business-logic limits enforced server-side?
+7. **A07 Authentication Failures** — Passwords hashed (bcrypt/argon2)? JWT validated? Sessions secure? MFA / brute-force protection?
+8. **A08 Software or Data Integrity Failures** — User input deserialized safely? Updates, webhooks and CI artifacts signed or verified?
+9. **A09 Security Logging and Alerting Failures** — Security events logged (without secrets/PII)? Alerts configured?
+10. **A10 Mishandling of Exceptional Conditions** — Errors fail closed? Stack traces and internals hidden from users? No swallowed exceptions?
 
 ### 3. Code Pattern Review
 Flag these patterns immediately:
@@ -110,7 +112,7 @@ If you find a CRITICAL vulnerability:
 
 ## Reference
 
-For detailed vulnerability patterns, code examples, report templates, and PR review templates, see skill: `security-review`.
+For detailed vulnerability patterns, code examples, report templates, and PR review templates, see (if the security plugin is installed) `security:security-review`.
 
 ---
 

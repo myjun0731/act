@@ -33,7 +33,14 @@ GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)
 # Capture now, while still inside the workspace — Step 5 changes directory
 # before cleanup (Step 6) needs this value
 WORKTREE_PATH=$(git rev-parse --show-toplevel)
+MAIN_ROOT=$(git -C "$GIT_COMMON/.." rev-parse --show-toplevel)
+printf 'GIT_DIR=%s\nGIT_COMMON=%s\nWORKTREE_PATH=%s\nMAIN_ROOT=%s\n' \
+  "$GIT_DIR" "$GIT_COMMON" "$WORKTREE_PATH" "$MAIN_ROOT"
 ```
+
+Shell variables do not persist between commands: each command block below
+runs on its own. Record the four printed values and write them literally
+wherever a later block shows `<WORKTREE_PATH>` or `<MAIN_ROOT>`.
 
 This determines which menu to show and how cleanup works:
 
@@ -86,15 +93,12 @@ is theirs.
 ### Option 1: Merge Locally
 
 ```bash
-# Get main repo root for CWD safety
-MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
-cd "$MAIN_ROOT"
-
+# Work from the main repo root (from Step 2) for CWD safety
+cd "<MAIN_ROOT>" &&
 # Merge first — verify success before removing anything
-git checkout <base-branch>
-git pull
-git merge <feature-branch>
-
+git checkout <base-branch> &&
+git pull &&
+git merge <feature-branch> &&
 # Verify tests on merged result
 <test command>
 ```
@@ -107,7 +111,7 @@ Once the merged result is green: clean up the worktree (Step 6), then
 delete the branch:
 
 ```bash
-git branch -d <feature-branch>
+git -C "<MAIN_ROOT>" branch -d <feature-branch>
 ```
 
 ### Option 2: Push and Create PR
@@ -146,14 +150,13 @@ Type 'discard' to confirm.
 Wait for that exact confirmation. When it arrives:
 
 ```bash
-MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
-cd "$MAIN_ROOT"
+cd "<MAIN_ROOT>"
 ```
 
 Then clean up the worktree (Step 6) and force-delete the branch:
 
 ```bash
-git branch -D <feature-branch>
+git -C "<MAIN_ROOT>" branch -D <feature-branch>
 ```
 
 ## Step 6: Cleanup Workspace
@@ -161,17 +164,20 @@ git branch -D <feature-branch>
 **Runs for Option 1 and confirmed discards.** Options 2 and 3 always
 preserve the worktree. Both callers have already changed directory to the
 main repo root — worktree removal must run from outside the worktree —
-and use the `GIT_DIR`/`GIT_COMMON`/`WORKTREE_PATH` values captured in
-Step 2, from before that directory change.
+and use the `GIT_DIR`/`GIT_COMMON`/`WORKTREE_PATH`/`MAIN_ROOT` values
+printed in Step 2, from before that directory change.
 
 **If `GIT_DIR == GIT_COMMON`:** Normal repo, no worktree to clean up. Done.
 
-**If `WORKTREE_PATH` is under `.worktrees/` or `worktrees/`:** Superpowers
-created this worktree — we own cleanup:
+**If `WORKTREE_PATH` starts with `<MAIN_ROOT>/.worktrees/` or
+`<MAIN_ROOT>/worktrees/` (at any depth, e.g. `.worktrees/feature/auth`):** Superpowers created this worktree — we own
+cleanup. This is a prefix match on the main repo root, not a substring
+match: Claude Code's own worktrees live under `<MAIN_ROOT>/.claude/worktrees/`
+and belong to the host (see **Otherwise** below).
 
 ```bash
-git worktree remove "$WORKTREE_PATH"
-git worktree prune  # Self-healing: clean up any stale registrations
+git -C "<MAIN_ROOT>" worktree remove "<WORKTREE_PATH>" &&
+git -C "<MAIN_ROOT>" worktree prune  # Self-healing: clean up any stale registrations
 ```
 
 **If removal is refused** (`contains modified or untracked files`): the
@@ -180,7 +186,7 @@ or scratch work. Never `--force` on your own initiative. Show your human
 partner what is at stake and ask:
 
 ```bash
-git -C "$WORKTREE_PATH" status --porcelain -uall
+git -C "<WORKTREE_PATH>" status --porcelain -uall
 ```
 
 ```
@@ -198,7 +204,8 @@ Which?
 Carry out the choice, then remove the worktree.
 
 **Otherwise:** The host environment owns this workspace — leave it in
-place. If your platform provides a workspace-exit tool, use it.
+place. If your platform provides a workspace-exit tool (in Claude Code,
+`ExitWorktree` for a worktree created by `EnterWorktree`), use it.
 
 ## Quick Reference
 
@@ -218,7 +225,7 @@ place. If your platform provides a workspace-exit tool, use it.
 | "They seem done with this feature — I'll offer to discard it" | The menu is complete as written. Discard happens only when your human partner asks for it in so many words. |
 | "'Yeah, get rid of it' counts as confirmation" | Only the typed word `discard` authorizes deletion. |
 | "The PR is up, so the worktree is clutter now" | PR feedback gets fixed in that worktree. It stays until the work lands. |
-| "This other worktree looks stale — I'll clean it too" | Clean up only worktrees under `.worktrees/` or `worktrees/`. Everything else belongs to the host. |
+| "This other worktree looks stale — I'll clean it too" | Clean up only worktrees under `<MAIN_ROOT>/.worktrees/` or `<MAIN_ROOT>/worktrees/`. Everything else, including `.claude/worktrees/`, belongs to the host. |
 | "Removal refused — `--force` is just finishing the cleanup" | The refusal means files exist only in that worktree. `--force` destroys them permanently. Show your human partner and ask. |
 | "The merged-result failure is probably flaky" | A failing merged result stops everything. Branch and worktree stay put while you investigate. |
 | "The base branch is obviously main" | Confirm the fork point or ask. Merging into the wrong base is expensive to undo. |
