@@ -139,7 +139,7 @@
 | `signals.lintCommands` | `[]` | 정규식 ≤10개, 각 ≤200자 | 린트 성공 신호로 볼 셸 명령 |
 | `signals.uiCommands` | `[]` | 정규식 ≤10개, 각 ≤200자 | UI 시험 성공 신호로 볼 셸 명령(목록·도움말·버전·기준선 갱신 실행은 세지 않음) |
 | `gate.maxUnwrapDepth` | 2 | 1~3 | `bash -c`·`eval` 등 래퍼 해제 깊이. 넘으면 확인(ask) |
-| `gate.allowPaths` | `[]`(임시 디렉터리는 항상 포함) | 절대 경로 ≤20개 | 재귀 삭제를 허용할 경로. 기본 임시 경로에 **추가**된다 |
+| `gate.allowPaths` | `[]`(임시 디렉터리는 항상 포함) | 절대 경로 ≤20개 | 재귀 삭제를 허용할 경로. 기본 임시 경로에 더해진다 |
 | `gate.escalateAskModes` | `[]` | 권한 모드 이름(영문자 1~32자) ≤8개 | 훅 입력의 `permission_mode`가 이 목록에 있으면 G8 확인(ask)을 거부(deny)로 올린다. 강화 방향만 있다. 신뢰한 config에서만 적용 |
 | `chain.warnDepth` | 3 | 1~10(범위 밖이면 기본값) | 서브에이전트 호출 깊이가 이 값을 넘으면 `depth_warn` 이벤트를 남긴다(관측만) |
 | `tokens.warnAt` | `null` | 1 이상의 정수 또는 `null` | run의 서브에이전트 결과 토큰 합(근사)이 이 값에 처음 닿으면 `budget_warn` 이벤트 1줄. `null`이면 경고 없음 |
@@ -149,7 +149,7 @@
 | `gate.ruleActions` | `{}` | 키 `G1o` `G2o` `G4`~`G8` `G10`, 값 deny\|ask\|off | 조정 가능한 규칙의 결정을 바꾼다. `G0`~`G3`은 바꿀 수 없다. `G8`은 deny 또는 ask만 받는다(off 불가). off를 넣으면 무시하고 `hook-errors.log`에 경고를 남긴다 |
 
 ### 프로젝트 설정 신뢰 (project config trust)
-`<act>/config.json`은 프로젝트 안에 있어서, 남이 만든 저장소를 클론하면 그 저장소가 정한 값이 따라온다. 그래서 안전에 영향을 주는 키는 **사용자가 그 config 내용을 신뢰한다고 표시했을 때만** 적용한다.
+`<act>/config.json`은 프로젝트 안에 있어서, 남이 만든 저장소를 클론하면 그 저장소가 정한 값이 따라온다. 그래서 안전에 영향을 주는 키는 사용자가 그 config 내용을 신뢰한다고 표시했을 때만 적용한다.
 
 - 대상 키: `gate.ruleActions`(규칙을 끄거나 약하게 하는 값), `gate.allowPaths`, `gate.escalateAskModes`, `signals.buildCommands`, `signals.lintCommands`, `signals.uiCommands`. 그 밖의 키(breaker·record·store·chain·tokens, `gate.maxUnwrapDepth`)는 신뢰 표시 없이 적용된다.
 - freeze·claims 키는 방향으로 나눈다. 강화 값(`freeze.strict` true, `claims.mode` ask)은 신뢰 표시 없이 적용하고, 완화 값(`freeze.action` ask, `freeze.strict` false)은 신뢰한 config에서만 적용한다.
@@ -175,8 +175,8 @@
 - 이벤트 action 값: 0.4.0은 v2 이벤트의 action 목록에 `claim_conflict`를 더한다(`v`는 그대로 2다. action 값 추가는 v2 개정으로 본다). 이벤트 소비자는 모르는 action 값을 오류로 보지 말고 불투명한 값으로 건너뛰거나 그대로 둔다.
 
 ## core guard_secrets와의 역할 구분
-- core `guard_secrets`는 `Edit`·`Write`·`MultiEdit`로 비밀·키 파일을 **쓰는 것**을 파일 이름으로 막는다. 비밀 파일 차단은 core 책임이고 메시지가 따로 나온다. runguard 편집 훅은 비밀 파일인지 보지 않는다. 그래서 freeze 범위 안의 `.env` 편집은 runguard가 통과시키고, 막는 것은 core다.
-- runguard gate는 `Bash`·`PowerShell` **셸 명령**의 파괴 동작을 본다. core와 matcher가 겹치지 않는다.
+- core `guard_secrets`는 `Edit`·`Write`·`MultiEdit`로 비밀·키 파일을 쓰는 것을 파일 이름으로 막는다. 비밀 파일 차단은 core 책임이고 메시지가 따로 나온다. runguard 편집 훅은 비밀 파일인지 보지 않는다. 그래서 freeze 범위 안의 `.env` 편집은 runguard가 통과시키고, 막는 것은 core다.
+- runguard gate는 `Bash`·`PowerShell` 셸 명령의 파괴 동작을 본다. core와 matcher가 겹치지 않는다.
 - runguard 편집 훅(edit)은 core와 matcher가 겹친다. 두 훅이 같은 편집을 함께 막으면 화면에는 한쪽 메시지만 보일 수 있다(CLI 2.1.331에서 exit 2로 막은 훅의 메시지만 표시되는 것을 관측). 그래서 runguard 판정의 근거는 `[runguard]`로 시작하는 runguard 메시지뿐이고, runguard는 다른 훅의 출력·종료 코드에 기대지 않는다.
 - runguard는 허용(allow) 결정을 내지 않으므로 다른 훅의 차단을 약하게 만들지 않는다. 둘은 함께 켜 두면 된다.
 
@@ -267,7 +267,7 @@ strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이�
 - **게이트는 심층 방어이지 샌드박스가 아니다.** 인라인 프로그램(`python -c`·`node -e`·`perl -e`·`ruby -e`)의 파괴 API·SQL과 실행 호출 인자는 확인(ask)으로 올리지만, 변수·문자열 조립·인코딩으로 만든 이름(`getattr(os, 'sys' + 'tem')` 등), 모듈 객체를 다른 이름에 담은 호출(`const f = require('fs'); f.rm(..)`, `import * as f from 'fs'`), 백스톱 대상이 아닌 실행기(`bun -e`, `deno eval`), 스크립트 파일 안의 명령(`python clean.py`, `./x.sh`), 다운로드한 뒤 별도 명령으로 실행하는 경우, 심볼릭 링크를 거친 치명 경로(`rm -rf ./link-to-root/`)는 막지 못한다. 아래 위협 모델의 T3(의도적 적대자)는 범위 밖이다.
 - Phase 1에서는 sdlc 워크플로 결과에서 종료 신호를 뽑지 않는다(Workflow 도구 응답은 접수 응답뿐이라 unit을 `launched`로만 기록): "sdlc workflow signals are not wired in Phase 1". 0.3.0부터는 알림 프롬프트의 inline `<result>`가 JSON 객체일 때만 신호를 읽고, 결과가 잘리거나 JSON이 아니면 unit은 기존 규칙대로 나중에 abandoned로 닫힌다.
 - worktree 격리 서브에이전트도 본 세션의 프로젝트 경로를 물려받아 본 레포의 act 디렉터리에 기록한다: "worktree subagents record into the main repository's .act/". 마커가 있는 루트의 act 디렉터리가 아니면 어디에도 쓰지 않는다.
-- 브레이커는 현재 턴에 갱신된 신호만 판정한다. 그래서 편집만 하고 검사를 다시 돌리지 않은 턴은 이전 턴의 실패 신호로 차단하지 않는다(`stale` 기록만 남긴다). 브레이커의 목적은 자율 반복 루프 차단이지 검사 강제가 아니다.
+- 브레이커는 현재 턴에 갱신된 신호만 판정한다. 그래서 편집만 하고 검사를 다시 돌리지 않은 턴은 이전 턴의 실패 신호로 차단하지 않는다(`stale` 기록만 남긴다). 브레이커는 자율 반복 루프를 끊으려는 장치이고, 검사를 다시 돌리라고 강제하지는 않는다.
 - 훅 입력에 session_id가 없으면 기록·브레이커는 아무것도 기록하지 않고 판정하지 않는다(`hook-errors.log`에 `NoSessionId` 1줄만). 게이트는 session_id를 쓰지 않아 영향이 없다.
 - `UserPromptSubmit` 훅이 없는 런타임에서는 턴 경계가 생기지 않아 observe 카운터가 누적될 수 있다(출력은 없음).
 - 비Windows OS의 정식 검증은 Phase 2 항목이다.
@@ -347,5 +347,5 @@ strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이�
 - 정식 검증은 Windows 11에서 Claude Code CLI 2.1.331과 Python 3으로 했다. 훅은 Python 표준 라이브러리만 쓰고 경로 처리는 구분자·대소문자 양쪽을 순수 함수 시험으로 덮는다.
 - 비Windows OS(macOS·Linux)의 실제 실행 검증은 아직 하지 않았다(Phase 2 이월 항목).
 
-## 출처
-gstack의 careful·guard·runaway-stopper·build-check·freeze는 개념만 참고했고 코드·문구는 가져오지 않았다. 커밋·라이선스는 `ATTRIBUTION.md`에 있다.
+## 라이선스 고지
+라이선스 고지는 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.

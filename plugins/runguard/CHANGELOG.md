@@ -4,6 +4,11 @@ Per-version notes for the runguard plugin. The repository-wide release notes sta
 section per marketplace version; this file keeps the runguard entries from 0.6.0 on. Design records are in
 `docs/prd-ecosystem/DECISIONS.md`.
 
+## 0.6.1
+
+- Docs only: README wording and licence-notice section; `meta.writer` is now `runguard 0.6.1`. No behaviour
+  change.
+
 ## 0.6.0 (Phase 3)
 
 - Behaviour change (StopFailure): a new `StopFailure` hook entry runs `record.py stopfail`. When a turn ends with an

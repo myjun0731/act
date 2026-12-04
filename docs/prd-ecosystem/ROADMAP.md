@@ -27,11 +27,11 @@ Phase 2 part or for Phase 3), `deferred` (not scheduled).
 | 2 | workflow result signals from the inline `<result>` of the notification prompt; `prompt_id` turn boundary review (2b, ADR-018, ADR-019) | 08 | done |
 | 3 | session: registry diff health check (the core session check is not extended); opt-in `<act>/registry.json` compared at session start (3d, ADR-033) | 16 | done |
 | 3 | recorder: StopFailure record and fallback policy document; the hook is registered after S3-01 was favorable ([FALLBACK.md](FALLBACK.md)) (3b) | 18 | done |
-| 3 | optional HITL gate templates, retrospective skill (concept from gstack retro, no edits without approval); `pipeline/hitl-gate.md` and `/sdlc:retro` in sdlc (provisional placement, ADR-034); the tool restriction is advisory (S3-03 not run) (3e) | 19, 20 | done |
+| 3 | optional HITL gate templates, retrospective skill (no edits without approval); `pipeline/hitl-gate.md` and `/sdlc:retro` in sdlc (provisional placement, ADR-034); the tool restriction is advisory (S3-03 not run) (3e) | 19, 20 | done |
 | excluded | moving the deliver verdict into hooks (D1), token budget enforcement in Phase 1 | - | - |
 
 Phase 1 also excludes: worktree auto rollback, testland adoption (D4 is decided before the Phase 2 design), visual
-regression, porting gstack text, retrospective automation.
+regression, porting outside text, retrospective automation.
 
 ## Selection table
 

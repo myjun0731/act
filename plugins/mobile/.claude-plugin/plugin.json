@@ -1,7 +1,7 @@
 {
   "name": "mobile",
-  "version": "0.3.0",
-  "description": "모바일 스킬: Android/KMP·Compose·Flutter/Dart. ECC(MIT) 내재화.",
+  "version": "0.3.1",
+  "description": "모바일 스킬: Android/KMP·Compose·Flutter/Dart.",
   "author": {
     "name": "Kim Myoung-jun"
   },

@@ -15,7 +15,7 @@ rules (decision D2 and D9 in [DECISIONS.md](DECISIONS.md)).
 ## Redefinition of PRD REQ-02 and REQ-12
 
 - PRD REQ-02 ("call anything, keep upper and lower layers apart") means three paths:
-  (1) workflow to workflow is **leaf only, one level** (the runtime throws on a second level; `check_refs.py` reports
+  (1) workflow to workflow is leaf only, one level (the runtime throws on a second level; `check_refs.py` reports
   an orchestrator called through `workflow()` as an ERROR);
   (2) subagent to subagent through the Agent tool is allowed for N levels, N at most
   `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` (runtime default 3, recommended value 3);

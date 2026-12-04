@@ -1,15 +1,14 @@
 # web3
 
-웹3 스킬: DeFi AMM 보안, EVM 토큰 소수점, keccak256 해시 함정, 예측시장 오라클·리스크 검토. ECC(MIT) 내재화.
-
+스마트 컨트랙트와 예측시장을 검토할 때 쓰는 웹3 스킬 모음이다. DeFi AMM 보안, EVM 토큰 소수점, keccak256 해시 함정, 예측시장 오라클·리스크 검토를 다룬다.
 
 ```
 claude plugin install web3@act
 ```
 
-- **opt-in**: allinone에 포함되지 않는다. 필요할 때만 `claude plugin install web3@act`로 설치한다.
-- **독립 동작**: ECC 하네스(커맨드·에이전트·훅·메모리) 없이 동작하도록 고쳐서 넣는다. `python scripts/check_skills.py --plugin web3`이 ERROR 0이어야 한다.
-- 출처와 변경 내용은 [ATTRIBUTION.md](ATTRIBUTION.md), 원본 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
+- allinone에 포함되지 않는 opt-in 플러그인이다. 필요할 때만 `claude plugin install web3@act`로 설치한다.
+- 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin web3` 결과가 ERROR 0이어야 한다.
+- 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.
 
 ## 구성
 

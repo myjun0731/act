@@ -1,15 +1,14 @@
 # lang-toolkit
 
-언어·백엔드 프레임워크 스킬 43개(C++·C#/.NET·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun, Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor·tinystruct, Godot)와 언어별 리뷰어·빌드 해결 에이전트 17개. ECC(MIT) 내재화.
-
+여러 언어와 백엔드 프레임워크로 작업할 때 쓰는 스킬 43개(C++·C#/.NET·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun, Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor·tinystruct, Godot)와 언어별 리뷰어·빌드 해결 에이전트 17개를 담는다. 설치해 두면 dev-toolkit의 `review-changes`가 이 언어들의 변경을 언어별 리뷰어에게 보낸다.
 
 ```
 claude plugin install lang-toolkit@act
 ```
 
-- **opt-in**: allinone에 포함되지 않는다. 필요할 때만 `claude plugin install lang-toolkit@act`로 설치한다.
-- **독립 동작**: ECC 하네스(커맨드·에이전트·훅·메모리) 없이 동작하도록 고쳐서 넣는다. `python scripts/check_skills.py --plugin lang-toolkit`이 ERROR 0이어야 한다.
-- 출처와 변경 내용은 [ATTRIBUTION.md](ATTRIBUTION.md), 원본 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
+- allinone에 포함되지 않는 opt-in 플러그인이다. 필요할 때만 `claude plugin install lang-toolkit@act`로 설치한다.
+- 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin lang-toolkit` 결과가 ERROR 0이어야 한다.
+- 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.
 
 ## 구성
 

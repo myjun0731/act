@@ -9,7 +9,7 @@
 - [역할 표](docs/roles.md): `dev-toolkit`의 `e2e-testing`·`browser-qa`와 외부 플러그인 3개를 언제 쓰는지 구분한다.
 - [브라우저 시험 계층](docs/browser-layers.md): Playwright 테스트 러너, 브라우저 MCP, 선택 CLI의 순서와 로그인 상태 재사용 방법.
 - [시각 회귀 기준선 정책](docs/visual-baseline.md): 기준선 보관 위치, 갱신 승인 절차, flaky 처리 규칙.
-- [출처 기록](ATTRIBUTION.md): 설치 안내에 이름을 적은 외부 플러그인의 출처.
+- [외부 플러그인 기록](ATTRIBUTION.md): 설치 안내에 이름을 적은 외부 플러그인과 라이선스 확인 상태.
 
 기준선 갱신 명령(`--update-snapshots`, `-u`)은 runguard 게이트 규칙 G10이 사람 확인을 요청한다. runguard를 함께 쓸 때만 해당한다.
 

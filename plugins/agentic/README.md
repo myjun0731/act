@@ -1,13 +1,13 @@
 # agentic
 
-에이전트 엔지니어링 스킬: 보안 하드닝·아키텍처 감사·벤치마크 최적화 + 멀티에이전트/병렬 오케스트레이션·자율 루프(parallel-execution-optimizer, agentic-os, loop-design-check 등). ECC(MIT) 선별 내재화.
+에이전트와 LLM 애플리케이션을 설계하고 점검할 때 쓰는 스킬 모음이다. 에이전트 보안 하드닝, 아키텍처 감사, 벤치마크 최적화부터 멀티에이전트·병렬 오케스트레이션과 자율 루프 설계(parallel-execution-optimizer, agentic-os, loop-design-check 등)까지 다룬다.
 
 ```
 claude plugin install agentic@act
 ```
 
-- allinone에 포함된다(allinone 설치 시 함께 설치).
-- 출처와 변경 내용은 [ATTRIBUTION.md](ATTRIBUTION.md).
+- allinone에 포함된다. allinone을 설치하면 함께 설치된다.
+- 포함된 제3자 자료의 라이선스 고지는 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.
 
 ## 구성
 
