@@ -55,7 +55,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 
 ### Upsert-friendly design
 
-- **Requires UNIQUE index** on conflict target columns—`ON CONFLICT (col1, col2)` needs exact matching unique index (partial indexes don't work).
+- **Requires UNIQUE index** on conflict target columns—`ON CONFLICT (col1, col2)` needs a matching unique index; a partial unique index works when you repeat its predicate: `ON CONFLICT (col) WHERE <predicate>`.
 - **Use `EXCLUDED.column`** to reference would-be-inserted values; only update columns that actually changed to reduce write overhead.
 - **`DO NOTHING` faster** than `DO UPDATE` when no actual update needed.
 
@@ -82,7 +82,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 - **RANGE**: `PARTITION BY RANGE (created_at)`; create partitions with `CREATE TABLE logs_2024_01 PARTITION OF logs FOR VALUES FROM ('2024-01-01') TO ('2024-02-01')`. **TimescaleDB** automates time-based or ID-based partitioning with retention policies and compression.
 - **LIST**: `PARTITION BY LIST (region)` with `FOR VALUES IN ('us-east', 'us-west')`.
 - **HASH**: `PARTITION BY HASH (user_id)` creates N partitions by modulus, for even distribution when there is no natural key.
-- **Constraint exclusion**: requires `CHECK` constraints on partitions for the planner to prune; auto-created for declarative partitioning (PG10+).
+- **Partition pruning**: declarative partitioning prunes on partition bounds (PG11+, `enable_partition_pruning`; PG10 used constraint exclusion on the implicit partition constraints); `CHECK`-based constraint exclusion is otherwise only for legacy inheritance-based partitioning.
 
 ## Generated columns
 
@@ -91,7 +91,7 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 ## Extensions
 
 - **`pgcrypto`**: `crypt()` for password hashing.
-- **`uuid-ossp`**: alternative UUID functions; prefer `pgcrypto` for new projects.
+- **`uuid-ossp`**: legacy UUID functions; not needed on PG13+, where `gen_random_uuid()` is built in (`uuidv7()` on PG18+).
 - **`pg_trgm`**: fuzzy text search with `%` operator, `similarity()` function. Index with GIN for `LIKE '%pattern%'` acceleration.
 - **`citext`**: case-insensitive text type. Prefer expression indexes on `LOWER(col)` unless you need case-insensitive constraints.
 - **`btree_gin`/`btree_gist`**: enable mixed-type indexes (e.g., GIN index on both JSONB and text columns).
@@ -106,9 +106,9 @@ Enable with `ALTER TABLE tbl ENABLE ROW LEVEL SECURITY`. Create policies: `CREAT
 - Prefer `JSONB` with **GIN** index.
 - Default: `CREATE INDEX ON tbl USING GIN (jsonb_col);` → accelerates:
   - **Containment** `jsonb_col @> '{"k":"v"}'`
-  - **Key existence** `jsonb_col ? 'k'`, **any/all keys** `?\|`, `?&`
+  - **Key existence** `jsonb_col ? 'k'`, **any/all keys** `?|`, `?&`
   - **Path containment** on nested docs
-  - **Disjunction** `jsonb_col @> ANY(ARRAY['{"status":"active"}', '{"status":"pending"}'])`
+  - **Disjunction** `jsonb_col @> '{"status":"active"}' OR jsonb_col @> '{"status":"pending"}'` (each branch can use the index; `jsonb_col @> ANY (ARRAY['{"status":"active"}', '{"status":"pending"}']::jsonb[])` also uses it — the `::jsonb[]` cast is required)
 - Heavy `@>` workloads: consider opclass `jsonb_path_ops` for smaller/faster containment-only indexes:
   - `CREATE INDEX ON tbl USING GIN (jsonb_col jsonb_path_ops);`
   - **Trade-off**: loses support for key existence (`?`, `?|`, `?&`) queries—only supports containment (`@>`)

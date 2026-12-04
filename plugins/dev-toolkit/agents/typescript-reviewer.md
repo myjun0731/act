@@ -65,7 +65,7 @@ You DO NOT refactor or rewrite code — you report findings only.
 ### HIGH -- Idiomatic Patterns
 - **Mutable shared state**: Module-level mutable variables — prefer immutable data and pure functions
 - **`var` usage**: Use `const` by default, `let` when reassignment is needed
-- **Implicit `any` from missing return types**: Public functions should have explicit return types
+- **Missing return types on exported functions**: Inferred return types can silently become `any` (e.g. returning `JSON.parse(...)`) and `noImplicitAny` does not flag it — public functions should have explicit return types
 - **Callback-style async**: Mixing callbacks with `async/await` — standardise on promises
 - **`==` instead of `===`**: Use strict equality throughout
 
@@ -77,7 +77,7 @@ You DO NOT refactor or rewrite code — you report findings only.
 
 ### MEDIUM -- React / Next.js (when applicable)
 
-> **For React-specific review, prefer `react-reviewer` via `/react-review`.** This block remains as a fallback only — when the diff contains `.tsx`/`.jsx` files, both agents should be invoked. See `agents/react-reviewer.md` for the full React-specific CRITICAL/HIGH rule set (hooks rules, `dangerouslySetInnerHTML`, RSC boundaries, accessibility, render performance).
+> **For React-specific review, prefer the `react-reviewer` agent.** This block remains as a fallback only — when the diff contains `.tsx`/`.jsx` files, both agents should be invoked. See `agents/react-reviewer.md` for the full React-specific CRITICAL/HIGH rule set (hooks rules, `dangerouslySetInnerHTML`, RSC boundaries, accessibility, render performance).
 
 - **Missing dependency arrays**: `useEffect`/`useCallback`/`useMemo` with incomplete deps — use exhaustive-deps lint rule
 - **State mutation**: Mutating state directly instead of returning new objects
@@ -117,7 +117,7 @@ jest --ci                           # Tests (Jest)
 
 ## Reference
 
-For detailed TypeScript and JavaScript patterns, use the `typescript-patterns` skill, plus `coding-standards` and `frontend-patterns` or `backend-patterns` based on the code being reviewed.
+For detailed TypeScript and JavaScript patterns, use (if the lang-toolkit plugin is installed) `lang-toolkit:typescript-patterns`, plus `coding-standards` and either (if the web-frontend plugin is installed) `web-frontend:frontend-patterns` or `backend-patterns`, based on the code being reviewed.
 
 ---
 

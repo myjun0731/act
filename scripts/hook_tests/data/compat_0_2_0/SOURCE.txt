@@ -1,0 +1,22 @@
+# runguard compatibility fixture (test data only, never loaded by the plugin)
+source: working tree over b9cd01c
+base: b9cd01c412f4c873a20a3334e72d96d03c35ddf3
+version: 0.2.0
+snapshot: plugins/runguard/hooks (no __pycache__) + plugins/runguard/.claude-plugin/plugin.json, byte copies
+taken: before any 2b edit (work tree identical to the 2a archive)
+files (sha1):
+922018b45d46f2b397a143241c37293ebc4f1373  plugins/runguard/hooks/breaker.py
+3543249a88791954e2e54758e3f9c1ed3839003a  plugins/runguard/hooks/gate.py
+74b74ec3344a58f53649011ce119a1aa87413143  plugins/runguard/hooks/hooks.json
+277e5bba429b1d83be557fdb54e6b74ebc9b6dcd  plugins/runguard/hooks/record.py
+d6882e586dfd174f108647681bff122ed6f2a712  plugins/runguard/hooks/rg_breaker.py
+686a97684a0fc44b9134d35e91351f1b1661dfae  plugins/runguard/hooks/rg_caps.py
+4358d2d16c255bfad4ee38671e8a45665b915a03  plugins/runguard/hooks/rg_core.py
+255498caaf1690def609ea81ca117091c980d804  plugins/runguard/hooks/rg_gate.py
+9a7ec1f2f9f5eca95681ccf91f28cfb21b8224f6  plugins/runguard/hooks/rg_log.py
+d195b64b3991fc8e44fe7387964b266b8fc65168  plugins/runguard/hooks/rg_mask.py
+dddac3332d2f7b6b6fe5345d5fdcdf8be52d965f  plugins/runguard/hooks/rg_runs.py
+e2e95028fab66fa47de211cd9c37e18a813a0bbf  plugins/runguard/hooks/rg_shparse.py
+4e157bade730a58590db88a2b4d39cfb10c7ffc3  plugins/runguard/hooks/rg_signals.py
+49eea1cc28ddf589e3938065ee9b6f828aa05591  plugins/runguard/hooks/rg_store.py
+ad28426a8991e717955ba84c130ce661db92461b  plugins/runguard/.claude-plugin/plugin.json

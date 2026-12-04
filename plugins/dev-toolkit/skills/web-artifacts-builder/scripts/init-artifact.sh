@@ -1,44 +1,47 @@
 #!/bin/bash
+# Modified by act from anthropics/skills (Apache-2.0); see THIRD_PARTY_NOTICES.md for what changed.
 
 # Exit on error
 set -e
 
-# Detect Node version
-NODE_VERSION=$(node -v | cut -d'v' -f2 | cut -d'.' -f1)
-
-echo "🔍 Detected Node.js version: $NODE_VERSION"
-
-if [ "$NODE_VERSION" -lt 18 ]; then
-  echo "❌ Error: Node.js 18 or higher is required"
+# Check Node version: current create-vite and its react-ts template (Vite 8,
+# @vitejs/plugin-react 6) require Node ^20.19.0 || >=22.12.0
+echo "🔍 Detected Node.js version: $(node -v)"
+if ! node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=12)||(a===20&&b>=19)?0:1)"; then
+  echo "❌ Error: Node.js 20.19+ or 22.12+ is required (current create-vite / Vite 8)"
   echo "   Current version: $(node -v)"
   exit 1
 fi
 
-# Set Vite version based on Node version
-if [ "$NODE_VERSION" -ge 20 ]; then
-  VITE_VERSION="latest"
-  echo "✅ Using Vite latest (Node 20+)"
-else
-  VITE_VERSION="5.4.11"
-  echo "✅ Using Vite $VITE_VERSION (Node 18 compatible)"
-fi
+# In-place sed that works on BSD (macOS) and GNU sed. A function, not a "sed -i ''" string:
+# expanding that string unquoted passed a literal '' as the backup suffix on macOS.
+sed_inplace() {
+  if [[ "$OSTYPE" == "darwin"* ]]; then
+    sed -i '' "$@"
+  else
+    sed -i "$@"
+  fi
+}
 
-# Detect OS and set sed syntax
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  SED_INPLACE="sed -i ''"
-else
-  SED_INPLACE="sed -i"
-fi
-
-# Check if pnpm is installed
-if ! command -v pnpm &> /dev/null; then
-  echo "📦 pnpm not found. Installing pnpm..."
-  npm install -g pnpm
-fi
-
-# Check if project name is provided
+# Check if project name is provided (before anything that touches the system)
 if [ -z "$1" ]; then
-  echo "❌ Usage: ./create-react-shadcn-complete.sh <project-name>"
+  echo "❌ Usage: bash scripts/init-artifact.sh <project-name>"
+  exit 1
+fi
+
+# Refuse an existing non-empty target: create-vite would prompt (or abort without a TTY),
+# and continuing into an existing project would overwrite its configs below.
+if [ -e "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null || echo x)" ]; then
+  echo "❌ Error: '$1' already exists and is not empty."
+  echo "   Choose another project name, or remove that folder (e.g. a half-created one from a failed run) and rerun."
+  exit 1
+fi
+
+# Check if pnpm is installed. Do not install it globally on the user's behalf —
+# a global install is a system change the user should choose.
+if ! command -v pnpm &> /dev/null; then
+  echo "❌ Error: pnpm is required but not on PATH."
+  echo "   Install it yourself, e.g. 'corepack enable pnpm' (Node 16.13+) or 'npm install -g pnpm', then rerun."
   exit 1
 fi
 
@@ -55,24 +58,20 @@ fi
 
 echo "🚀 Creating new React + Vite project: $PROJECT_NAME"
 
-# Create new Vite project (always use latest create-vite, pin vite version later)
+# Create new Vite project (latest create-vite)
 pnpm create vite "$PROJECT_NAME" --template react-ts
 
 # Navigate into project directory
 cd "$PROJECT_NAME"
 
 echo "🧹 Cleaning up Vite template..."
-$SED_INPLACE '/<link rel="icon".*vite\.svg/d' index.html
-$SED_INPLACE 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
+# Drop the template's favicon link whatever it is called (vite.svg in older create-vite, favicon.svg now):
+# Parcel cannot resolve the root-relative /public path and the bundle step fails on it.
+sed_inplace '/<link rel="icon"/d' index.html
+sed_inplace 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
 
 echo "📦 Installing base dependencies..."
 pnpm install
-
-# Pin Vite version for Node 18
-if [ "$NODE_VERSION" -lt 20 ]; then
-  echo "📌 Pinning Vite to $VITE_VERSION for Node 18 compatibility..."
-  pnpm add -D vite@$VITE_VERSION
-fi
 
 echo "📦 Installing Tailwind CSS and dependencies..."
 pnpm install -D tailwindcss@3.4.1 postcss autoprefixer @types/node tailwindcss-animate
@@ -229,7 +228,7 @@ node -e "
 const fs = require('fs');
 const config = JSON.parse(fs.readFileSync('tsconfig.json', 'utf8'));
 config.compilerOptions = config.compilerOptions || {};
-config.compilerOptions.baseUrl = '.';
+// No baseUrl: TypeScript 7 removed it (TS5102), and paths resolve relative to this tsconfig without it.
 config.compilerOptions.paths = { '@/*': ['./src/*'] };
 fs.writeFileSync('tsconfig.json', JSON.stringify(config, null, 2));
 "
@@ -245,7 +244,7 @@ const lines = content.split('\n').filter(line => !line.trim().startsWith('//'));
 const jsonContent = lines.join('\n');
 const config = JSON.parse(jsonContent.replace(/\/\*[\s\S]*?\*\//g, '').replace(/,(\s*[}\]])/g, '\$1'));
 config.compilerOptions = config.compilerOptions || {};
-config.compilerOptions.baseUrl = '.';
+// No baseUrl: TypeScript 7 removed it (TS5102), and paths resolve relative to this tsconfig without it.
 config.compilerOptions.paths = { '@/*': ['./src/*'] };
 fs.writeFileSync(path, JSON.stringify(config, null, 2));
 "
@@ -270,7 +269,10 @@ EOF
 # Install all shadcn/ui dependencies
 echo "📦 Installing shadcn/ui dependencies..."
 pnpm install @radix-ui/react-accordion @radix-ui/react-aspect-ratio @radix-ui/react-avatar @radix-ui/react-checkbox @radix-ui/react-collapsible @radix-ui/react-context-menu @radix-ui/react-dialog @radix-ui/react-dropdown-menu @radix-ui/react-hover-card @radix-ui/react-label @radix-ui/react-menubar @radix-ui/react-navigation-menu @radix-ui/react-popover @radix-ui/react-progress @radix-ui/react-radio-group @radix-ui/react-scroll-area @radix-ui/react-select @radix-ui/react-separator @radix-ui/react-slider @radix-ui/react-slot @radix-ui/react-switch @radix-ui/react-tabs @radix-ui/react-toast @radix-ui/react-toggle @radix-ui/react-toggle-group @radix-ui/react-tooltip
-pnpm install sonner cmdk vaul embla-carousel-react react-day-picker react-resizable-panels date-fns react-hook-form @hookform/resolvers zod
+# The bundled shadcn components are written against these majors: calendar.tsx uses the react-day-picker 9 API
+# (DayButton, getDefaultClassNames) and resizable.tsx uses PanelResizeHandle (removed in react-resizable-panels 4).
+# Unpinned installs pulled newer majors and the project failed to type-check.
+pnpm install sonner cmdk vaul embla-carousel-react react-day-picker@^9 react-resizable-panels@^2 date-fns react-hook-form @hookform/resolvers zod
 
 # Extract shadcn components from tarball
 echo "📦 Extracting shadcn/ui components..."

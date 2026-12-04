@@ -47,6 +47,8 @@ Propagation rule: external behavior change → run 05 and 07; internal-only chan
 2. **Regression acceptance command** — the ledger's core asset. Each module needs an executable command that proves it still works: tests, reconciliation scripts, or golden-sample diffs. Without it, the audit collapses into “the model looked and found no problem.”
 3. **Propagation rule** — state which downstream modules must run after a change and when an exemption is justified.
 
+A starting ledger is in `templates/REGRESSION.example.md`.
+
 ## Connection to TESTS.md
 
 `REGRESSION.md` does not maintain business rules or test gaps. It references stable TEST-IDs from the test-registry artifact:
@@ -67,7 +69,7 @@ Related test points: TEST-ORDER-001, TEST-REFUND-003
 
 ## Audit Flow
 
-Invoke `module-regression` through the host's skill entry point, such as `$module-regression` in Codex. The current session plans and reports the audit. Repository commands run through the trusted host runner within existing user authorization; ask only when a command needs new authority. Successful exit codes are regression evidence, never canonical ECC completion or integration authority.
+Invoke it as `/dev-toolkit:module-regression` in Claude Code (or let Claude load it from the description). The current session plans and reports the audit. Repository commands run through the trusted host runner within existing user authorization; ask only when a command needs new authority. Successful exit codes are regression evidence, never canonical ECC completion or integration authority.
 
 1. **List changes** after selecting and recording the audit base, using the PR merge-base or last verified green commit. Combine `git diff --name-only <base> HEAD`, unstaged `git diff --name-only`, staged `git diff --cached --name-only`, and `git status -s` paths including untracked files, then map their union to ledger modules. A clean working tree alone does not establish that no relevant changes exist.
 2. **Resolve propagation** from each module's downstream list and rule.

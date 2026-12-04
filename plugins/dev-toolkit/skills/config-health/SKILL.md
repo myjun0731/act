@@ -1,17 +1,17 @@
 ---
 name: config-health
-description: Runtime configuration integrity monitoring for Claude Code. Detects config drift, rule staleness, and hook wiring gaps at startup, with an optional per-tool mode. Complements delivery-gate with startup soft monitoring.
+description: Runtime configuration integrity monitoring for Claude Code. Detects config drift, rule staleness, and hook wiring gaps at startup, with an optional per-tool mode. Complements a session-end (Stop hook) quality gate, if you have one, with startup soft monitoring.
 metadata:
   origin: ECC
 ---
 
 # Config Health
 
-A real-time monitoring layer. delivery-gate blocks at session end; config-health catches problems during the session — when cheap to fix.
+A real-time monitoring layer. A session-end gate (Stop hook), if you have one, blocks at session end; config-health catches problems during the session — when cheap to fix.
 
 ## When to Activate
 
-- After installing delivery-gate and wanting defense in depth
+- After installing a session-end gate hook and wanting defense in depth
 - When hooks silently stop firing
 - When config rules accumulate but you're unsure which still work
 - At session startup for config integrity scan
@@ -21,9 +21,9 @@ A real-time monitoring layer. delivery-gate blocks at session end; config-health
 
 Session Start → config-health scans rules/hooks (soft warnings, never blocks)
 Session Work → optional PreToolUse guard, only if you wire it yourself
-Session End → delivery-gate verifies (hard block, exit 2)
+Session End → your Stop-hook gate, if any, verifies (hard block, exit 2)
 
-Boundary: "Can this be fixed retroactively?" Config drift → config-health warns. Missing growth-log → delivery-gate blocks (hard exit 2).
+Boundary: "Can this be fixed retroactively?" Config drift → config-health warns. Missing session deliverables → the Stop-hook gate blocks (hard exit 2).
 
 ## What It Monitors
 
@@ -49,7 +49,8 @@ checked, so a normal plugin install does not report every hook as missing:
 
 - `~/.claude/scripts/x.py`, `$HOME/scripts/x.py` and `${USERPROFILE}/…` resolve
   against the user home.
-- `${CLAUDE_PLUGIN_ROOT}/…` and `${CLAUDE_PROJECT_DIR}/…` are expanded.
+- The plugin-root and project-dir placeholders (the `CLAUDE_PLUGIN_ROOT` and
+  `CLAUDE_PROJECT_DIR` variables, braced or bare) are expanded.
 - A bare relative path (`.claude/scripts/x.py`, `scripts/hooks/x.js`) is resolved
   under the project dir, the user home **and** the plugin root, because a hook
   command does not say which of those it runs from. It is reported only when it
@@ -58,14 +59,14 @@ checked, so a normal plugin install does not report every hook as missing:
   is not cut at the space, and `;` `|` `&` inside quotes are part of the name
   rather than separators. One deliberate exception to shell quoting: a
   backslash escapes only whitespace, quotes and shell metacharacters — never
-  another backslash, `$` or a backtick. So `C:\Users\me\guard.py`,
+  another backslash, `$` or a backtick. So `C:\Tools\hooks\guard.py`,
   `\\server\share\x.py` and `C:\$Recycle.Bin\x.py` survive intact, which a
   POSIX escaper would mangle into paths that do not exist.
 - An interpreter's program body is not a script path, and the two kinds are
   treated differently. `sh -c "python3 x.py"` is a command line, so it is
   scanned again as one; `-c`, `-lc` and `--command` all count, and an option
   in between (`bash -x -c`, `bash -o pipefail -c`) does not orphan the body.
-  A `node -e` or `python -c` body is source in another language, where a
+  A `node -e` / `node -p` or `python -c` body is source in another language, where a
   string is a string: `p.join(r,'scripts/hooks/x.js')` is assembled at
   runtime and is not a file anything will open, so it is skipped. A missing
   file *named inside* a JS body is therefore not reported — the monitor cannot
@@ -80,17 +81,21 @@ payload, and a `sh -c` chain nested deeper than three.
 `--check` prints what was left unjudged, because a blind spot nobody can see
 is not a health check:
 
+| Line | Meaning |
+|---|---|
 | `N hook path(s) not audited` | placeholders or paths the monitor would not judge, plus commands it could not parse |
 | `N hook command(s) have an unclosed quote` | commands with a quote that never closes — a typo, not a design decision |
 | `N hook command(s) nested sh -c deeper than 3 levels` | nesting the monitor stopped following; the rest of the command was still audited |
-| `N interpreter program body/bodies were skipped unjudged` | `node -e` / `python -c` bodies, where a file named inside is a string in another language and cannot be checked |
+| `N interpreter program body/bodies were skipped unjudged` | `node -e` / `node -p` / `python -c` bodies, where a file named inside is a string in another language and cannot be checked |
 | `N settings file(s) could not be read` | **a warning, not info**: a malformed settings file is the one input whose contents decide the answer, and it was not audited |
 | `N relative hook path(s) were satisfied by the user home or plugin root` | the multi-root trade: a project-scoped hook that is genuinely broken looks exactly like a healthy plugin one here |
 | `$CLAUDE_PLUGIN_ROOT resolved to …` | the root it judged against |
 
-On a healthy ECC install the last two lines are the interesting ones: a real
-one reports 0 findings with 23 program bodies skipped and 17 relative paths
-satisfied by the plugin root.
+On a plugin install whose hooks use bare relative paths, the last two lines are
+the interesting ones. In the upstream ECC repository (where this monitor was
+measured) a healthy install reports 0 findings with 23 program bodies skipped.
+A relative path found under the project itself is not counted in the
+cross-root line.
 
 ## Env Inputs
 
@@ -120,11 +125,12 @@ into the same directory as `config-health.py`; the entry imports them by name.
 That puts it where no plugin root is in its environment. Two things follow, and
 both are worth acting on rather than ignoring:
 
-- `${CLAUDE_PLUGIN_ROOT}/…` lines become unresolvable, so they are skipped —
+- paths built on the `CLAUDE_PLUGIN_ROOT` placeholder become unresolvable, so they are skipped —
   silence, not verification;
 - the plugin root is no longer one of the directories a relative path is checked
   against, so **ECC's own `scripts/hooks/x.js` references get judged against
-  your project and your home, and this repo's 23 hooks produce 17 findings.**
+  your project and your home, and the upstream ECC repository's 23 hooks (where
+  this monitor was measured) produce 17 findings.**
   Those findings are not noise; they are the monitor correctly reporting that
   it cannot see the plugin.
 
@@ -138,7 +144,8 @@ typically every Edit and every Write — in a fresh process, and the audit runs 
 every one of them. "Does this script exist" is a property of the settings files,
 not of the call about to run, so a per-tool hook adds no tool-specific evidence.
 
-Measured on this repository's **real 23 hook commands**, Python 3.12 on
+Measured on the upstream ECC repository's **real 23 hook commands** (this
+marketplace does not ship them), Python 3.12 on
 Windows, interleaved A/B so scheduler drift cancels, median of 30 paired runs:
 
 | | before | after |
@@ -147,6 +154,12 @@ Windows, interleaved A/B so scheduler drift cancels, median of 30 paired runs:
 | parsing and compiling this script (a `__main__` script is never byte-cached) | 1.06 ms | 3.00 ms |
 | whole `--pretool` process, median | 50.6 ms | 54.7 ms |
 | `python -c pass`, for reference | 42.1 ms | 42.1 ms |
+
+> These figures were measured on the earlier single-file monitor (42 KB). The
+> shipped monitor is now a 25.4 KB `config-health.py` entry point plus three
+> imported helper modules (about 24 KB together). Bytecode writing is disabled
+> (the monitor is read-only), so all four files are parsed on every call;
+> re-measure before quoting exact numbers.
 
 Two things worth separating, because they point in opposite directions:
 
@@ -180,20 +193,20 @@ Dead rule reference:
 `CLAUDE.md references missing rule file: rules/ghost.md` → exit 0.
 
 Rule staleness:
-`rule "双池强制触发" has not fired in the last 5 sessions → may be dead` — the
-window is the five most recent complex sessions, not an arbitrary number of
-sessions back. Any positive count inside that window keeps the rule alive, even
+`rule "dual-pool-forced-trigger" has not fired in the last 5 sessions → may be dead` — the
+window is the five most recent records in `rule-health.jsonl`, judged only
+when at least one of them is a complex session. Any positive count inside that window keeps the rule alive, even
 in a short session: a count above zero means the rule did fire.
 
 Healthy plugin install:
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/guard.py"` with the plugin
-installed → no finding. If `guard.py` is genuinely absent from the plugin →
+a hook that runs `scripts/hooks/guard.py` from the `CLAUDE_PLUGIN_ROOT`
+placeholder, with the plugin installed → no finding. If `guard.py` is genuinely absent from the plugin →
 one finding, still exit 0 — **provided `CLAUDE_PLUGIN_ROOT` (or
 `CONFIG_HEALTH_PLUGIN_ROOT`) is set in the monitor's own environment.** Without
 it the token is unresolvable and there is no finding either way.
 
 What this monitor reads: the hook-wired settings files — `settings.json` in the
-user dir, in the project dir, and `.claude/settings.local.json` in the project
+user dir, `.claude/settings.json` and `.claude/settings.local.json` in the project
 dir; plus the plugin's own `hooks/hooks.json` when `CLAUDE_PLUGIN_ROOT` (or
 `CONFIG_HEALTH_PLUGIN_ROOT`) is set — `CLAUDE.md` (in the project dir), and
 `$CLAUDE_CONFIG_DIR/session-data/rule-health.jsonl` (default
@@ -202,23 +215,20 @@ references, and it does not count how many places a script is wired.
 
 ## Install
 
-**ECC users:** install the `config-health` module with an explicit hook decision — `npx ecc-universal install --modules config-health --enable-hooks` for the default SessionStart wiring, or the `full` profile with hook consent. The installer refuses to apply a hook-shipping module without `--enable-hooks` or `--no-hooks`. It is a **Claude-only** module; PreToolUse is opt-in. It does not target other harnesses, so it stays isolated from shared 13-harness modules.
+The monitor ships with this skill: `scripts/config-health.py` plus its three helper modules
+(`config_health_constants.py`, `config_health_paths.py`, `config_health_scan.py`), which must stay in the
+same directory. It is read-only and never blocks. Run it once by hand first:
 
-The module ships its own hook config (`manifests/install-assets/config-health-hooks.json`), merged into `settings.json` at install time with the install root substituted for `${CLAUDE_PLUGIN_ROOT}` — so a home install points at `~/.claude/scripts/config-health.py` and a project install at `<project>/.claude/scripts/config-health.py`. Because that merge is a settings write, it is gated by hook consent:
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/config-health/scripts/config-health.py" --check
+```
 
-- `npx ecc-universal install --modules config-health --enable-hooks` wires the SessionStart hook.
-- `npx ecc-universal install --modules config-health --no-hooks` installs the script and skill only; nothing is written to `settings.json`, and you wire it yourself from the JSON below.
+Wiring it as a hook is opt-in and is a settings change, so do it only when the user asks. The plugin cache
+path changes when the plugin updates, so copy the four files to a stable place first — for example
+`${CLAUDE_CONFIG_DIR:-~/.claude}/scripts/` — and point the hook there. If your launcher sets
+`CLAUDE_CONFIG_DIR`, use that path in the hook command; `~/.claude` is not the file Claude loads in that setup.
 
-Uninstall removes the hook entry along with the files.
-
-**Standalone:** copy `scripts/config-health.py` and the three helper modules
-(`config_health_constants.py`, `config_health_paths.py`, `config_health_scan.py`)
-to `${CLAUDE_CONFIG_DIR:-~/.claude}/scripts/` and verify the entry point exists
-before enabling. The helpers must sit in the same directory as the entry point.
-If your launcher sets `CLAUDE_CONFIG_DIR`, use that path in the hook command;
-`~/.claude` is not the file Claude loads in that setup.
-
-**Important:** Merge these hook entries into your existing `hooks` object — do not replace it, or you will lose hooks like delivery-gate.
+**Important:** Merge these hook entries into your existing `hooks` object — do not replace it, or you will lose your existing hooks.
 
 Default (SessionStart only):
 
@@ -231,7 +241,11 @@ Default (SessionStart only):
 ```
 
 Optional per-tool mode (opt-in; adds a fresh process on every matched Edit and
-Write; not recommended by default):
+Write; not recommended by default). Claude Code never shows stderr from a
+PreToolUse hook that exits 0, so `--pretool` prints its findings to stdout as one
+JSON object, `{"systemMessage": "..."}`, which Claude Code shows to you as a
+warning. It carries no permission decision, so the tool call still goes ahead.
+With no findings it prints nothing:
 
 ```json
 {
@@ -243,8 +257,8 @@ Write; not recommended by default):
 
 ## Design Principles
 
-1. Never block on process monitoring — config-health warns; delivery-gate blocks
-2. Check what delivery-gate can't — config behavior vs filesystem state
+1. Never block on process monitoring — config-health warns; a Stop-hook gate blocks
+2. Check what a session-end gate can't — config behavior vs filesystem state
 3. Bias every judgement toward silence, and count what you did not judge. A
    path this monitor cannot build is unknown, not missing. A relative path is
    reported only when it is missing under every audited root. The asymmetry is

@@ -23,7 +23,7 @@ Backend architecture patterns and best practices for scalable server-side applic
 
 ### RESTful API Structure
 
-```typescript
+```text
 // PASS: Resource-based URLs
 GET    /api/markets                 # List resources
 GET    /api/markets/:id             # Get single resource
@@ -43,6 +43,7 @@ GET /api/markets?status=active&sort=volume&limit=20&offset=0
 interface MarketRepository {
   findAll(filters?: MarketFilters): Promise<Market[]>
   findById(id: string): Promise<Market | null>
+  findByIds(ids: string[]): Promise<Market[]>
   create(data: CreateMarketDto): Promise<Market>
   update(id: string, data: UpdateMarketDto): Promise<Market>
   delete(id: string): Promise<void>
@@ -85,11 +86,11 @@ class MarketService {
     // Fetch full data
     const markets = await this.marketRepo.findByIds(results.map(r => r.id))
 
-    // Sort by similarity
+    // Sort by similarity (most similar first)
     return markets.sort((a, b) => {
       const scoreA = results.find(r => r.id === a.id)?.score || 0
       const scoreB = results.find(r => r.id === b.id)?.score || 0
-      return scoreA - scoreB
+      return scoreB - scoreA
     })
   }
 
@@ -182,8 +183,10 @@ async function createMarketWithPosition(
   if (error) throw new Error('Transaction failed')
   return data
 }
+```
 
-// SQL function in Supabase
+```sql
+-- SQL function in Supabase
 CREATE OR REPLACE FUNCTION create_market_with_position(
   market_data jsonb,
   position_data jsonb
@@ -192,14 +195,15 @@ RETURNS jsonb
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  -- Start transaction automatically
-  INSERT INTO markets VALUES (market_data);
-  INSERT INTO positions VALUES (position_data);
+  -- The function runs in one transaction; map jsonb fields to columns.
+  -- Keys missing from the jsonb become NULL (not the column DEFAULT): list
+  -- columns explicitly, e.g. INSERT INTO markets (name, ...) SELECT name, ... FROM ...,
+  -- when you rely on defaults such as generated ids.
+  INSERT INTO markets SELECT * FROM jsonb_populate_record(NULL::markets, market_data);
+  INSERT INTO positions SELECT * FROM jsonb_populate_record(NULL::positions, position_data);
   RETURN jsonb_build_object('success', true);
-EXCEPTION
-  WHEN OTHERS THEN
-    -- Rollback happens automatically
-    RETURN jsonb_build_object('success', false, 'error', SQLERRM);
+  -- No EXCEPTION handler: an error aborts and rolls back both inserts,
+  -- and rpc() returns it in `error`. Trapping it here would report success.
 END;
 $$;
 ```
@@ -330,7 +334,7 @@ async function fetchWithRetry<T>(
       lastError = error as Error
 
       if (i < maxRetries - 1) {
-        // Exponential backoff: 1s, 2s, 4s
+        // Exponential backoff between attempts: 1s, 2s (maxRetries = 3)
         const delay = Math.pow(2, i) * 1000
         await new Promise(resolve => setTimeout(resolve, delay))
       }
@@ -376,13 +380,17 @@ export async function requireAuth(request: Request) {
   return verifyToken(token)
 }
 
-// Usage in API route
+// Usage in API route (catch so ApiError becomes 401/403, not an uncaught 500)
 export async function GET(request: Request) {
-  const user = await requireAuth(request)
+  try {
+    const user = await requireAuth(request)
 
-  const data = await getDataForUser(user.userId)
+    const data = await getDataForUser(user.userId)
 
-  return NextResponse.json({ success: true, data })
+    return NextResponse.json({ success: true, data })
+  } catch (error) {
+    return errorHandler(error, request)
+  }
 }
 ```
 
@@ -409,13 +417,17 @@ export function hasPermission(user: User, permission: Permission): boolean {
 export function requirePermission(permission: Permission) {
   return (handler: (request: Request, user: User) => Promise<Response>) => {
     return async (request: Request) => {
-      const user = await requireAuth(request)
+      try {
+        const user = await requireAuth(request)
 
-      if (!hasPermission(user, permission)) {
-        throw new ApiError(403, 'Insufficient permissions')
+        if (!hasPermission(user, permission)) {
+          throw new ApiError(403, 'Insufficient permissions')
+        }
+
+        return await handler(request, user)
+      } catch (error) {
+        return errorHandler(error, request)
       }
-
-      return handler(request, user)
     }
   }
 }
@@ -437,8 +449,8 @@ production APIs: they reset on deploy, split across replicas, and fail open in
 serverless or multi-instance environments.
 
 Keep the backend layer responsible for choosing the integration point and error
-shape; use `api-design` for the HTTP contract and `security-review` for abuse
-case review.
+shape; use `api-design` for the HTTP contract and (if the security plugin is
+installed) `security:security-review` for abuse case review.
 
 ## Background Jobs & Queues
 

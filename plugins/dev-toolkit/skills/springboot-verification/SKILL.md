@@ -43,9 +43,32 @@ Gradle (if configured):
 
 ```bash
 mvn -T 4 test
-mvn jacoco:report   # verify 80%+ coverage
+mvn verify           # runs jacoco:check; fails below 80% with the rule below
 # or
-./gradlew test jacocoTestReport
+./gradlew test jacocoTestReport jacocoTestCoverageVerification
+```
+
+`jacoco:report` only renders the report; it never fails on low coverage. Enforce the gate with a `check` execution in the `jacoco-maven-plugin`:
+
+```xml
+<execution>
+  <id>check</id>
+  <goals><goal>check</goal></goals>
+  <configuration>
+    <rules>
+      <rule>
+        <element>BUNDLE</element>
+        <limits>
+          <limit>
+            <counter>LINE</counter>
+            <value>COVEREDRATIO</value>
+            <minimum>0.80</minimum>
+          </limit>
+        </limits>
+      </rule>
+    </rules>
+  </configuration>
+</execution>
 ```
 
 Report:
@@ -95,6 +118,8 @@ Test against a real database instead of H2:
 @Testcontainers
 class UserRepositoryIntegrationTest {
 
+  // Testcontainers 1.x API. On 2.x use artifact testcontainers-postgresql and
+  // import org.testcontainers.postgresql.PostgreSQLContainer (non-generic)
   @Container
   static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
       .withDatabaseName("testdb");
@@ -122,14 +147,14 @@ class UserRepositoryIntegrationTest {
 
 ### API Tests with MockMvc
 
-Test controller layer with full Spring context:
+Test the controller layer with a Spring MVC test slice:
 
 ```java
 @WebMvcTest(UserController.class)
 class UserControllerTest {
 
   @Autowired private MockMvc mockMvc;
-  @MockBean private UserService userService;
+  @MockitoBean private UserService userService;
 
   @Test
   void createUser_validInput_returns201() throws Exception {

@@ -17,7 +17,7 @@ A comprehensive example demonstrating how to use PICT methodology to test a comp
 
 - **[atm-test-plan.md](atm-test-plan.md)**: Complete test plan generated using the PICT skill, including:
   - PICT model with 8 parameters and 16 constraints
-  - 31 optimized test cases (reduced from 25,920 possible combinations)
+  - 46 pairwise test cases (reduced from 19,440 possible combinations)
   - Expected outputs for each test case
   - Test execution guidelines
   - Coverage analysis
@@ -26,10 +26,10 @@ A comprehensive example demonstrating how to use PICT methodology to test a comp
 ### Key Statistics
 
 - **Total Parameters**: 8 (Transaction Type, Card Type, PIN Status, Account Type, Transaction Amount, Cash Availability, Network Status, Card Condition)
-- **Exhaustive Combinations**: 25,920
-- **PICT Test Cases**: 31
-- **Reduction**: 99.88%
-- **Coverage**: All pairwise (2-way) interactions
+- **Exhaustive Combinations**: 19,440
+- **Pairwise Test Cases**: 46 (13 seed rows + 33 generated)
+- **Reduction**: 99.76%
+- **Coverage**: All 302 pairwise (2-way) value pairs the constraints allow
 - **Constraints**: 16 business rules
 
 ### How to Use This Example
@@ -40,7 +40,7 @@ A comprehensive example demonstrating how to use PICT methodology to test a comp
 
 3. **Try it yourself**: Ask Claude to analyze the specification:
    ```
-   Using the pict-test-designer skill, analyze the ATM specification 
+   Using the pypict skill, analyze the ATM specification 
    and generate test cases for the security requirements
    ```
 
@@ -73,7 +73,7 @@ A sophisticated example demonstrating PICT methodology for testing a semi-automa
 
 - **[gearbox-test-plan.md](gearbox-test-plan.md)**: Complete test plan with PICT methodology:
   - PICT model with 12 parameters and 14 constraints
-  - 40 optimized test cases (from ~159 billion combinations)
+  - 58 pairwise test cases (from 17,496,000 combinations)
   - Expected outputs with detailed system responses
   - Priority-based test execution plan
   - Coverage analysis and traceability matrix
@@ -82,10 +82,10 @@ A sophisticated example demonstrating PICT methodology for testing a semi-automa
 ### Key Statistics
 
 - **Total Parameters**: 12 (Mode, Gear, Speed, RPM, Throttle, Brake, Shift Request, Temperature, Road Condition, Incline, Sensor Status, Hydraulic Pressure)
-- **Exhaustive Combinations**: ~159,000,000,000 (159 billion)
-- **PICT Test Cases**: 40
-- **Reduction**: 99.999999975%
-- **Coverage**: All pairwise (2-way) interactions
+- **Exhaustive Combinations**: 17,496,000
+- **Pairwise Test Cases**: 58 (9 seed rows + 49 generated)
+- **Reduction**: 99.9997%
+- **Coverage**: All 1,126 pairwise (2-way) value pairs the constraints allow
 - **Constraints**: 14 complex business rules and safety constraints
 
 ### How to Use This Example
@@ -96,7 +96,7 @@ A sophisticated example demonstrating PICT methodology for testing a semi-automa
 
 3. **Try it yourself**: Ask Claude to analyze specific scenarios:
    ```
-   Using the pict-test-designer skill, analyze the gearbox specification
+   Using the pypict skill, analyze the gearbox specification
    and generate test cases for the safety features section
    ```
 

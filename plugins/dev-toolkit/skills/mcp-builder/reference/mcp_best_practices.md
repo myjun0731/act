@@ -18,7 +18,7 @@
 
 ### Pagination
 - Always respect `limit` parameter
-- Return `has_more`, `next_offset`, `total_count`
+- Return `has_more`, `next_offset`, `total`
 - Default to 20-50 items
 
 ### Transport
@@ -87,7 +87,7 @@ For tools that list resources:
 
 - **Always respect the `limit` parameter**
 - **Implement pagination**: Use `offset` or cursor-based pagination
-- **Return pagination metadata**: Include `has_more`, `next_offset`/`next_cursor`, `total_count`
+- **Return pagination metadata**: Include `has_more`, `next_offset`/`next_cursor`, `total`
 - **Never load all results into memory**: Especially important for large datasets
 - **Default to reasonable limits**: 20-50 items is typical
 
@@ -145,7 +145,7 @@ Example pagination response:
 | **Deployment** | Local | Remote |
 | **Clients** | Single | Multiple |
 | **Complexity** | Low | Medium |
-| **Real-time** | No | Yes |
+| **Server notifications** | Yes | Yes |
 
 ---
 

@@ -7,7 +7,7 @@ This script provides utilities for working with PICT models and test cases.
 Note: This is a placeholder/example script. Full implementation coming soon!
 
 Requirements:
-    pip install pypict --break-system-packages
+    Python 3.7+ (standard library only)
 
 Usage:
     python pict_helper.py generate config.json
@@ -17,7 +17,41 @@ Usage:
 
 import sys
 import json
+import locale
 from typing import Dict, List, Any
+
+# Force UTF-8 output so Korean values neither break nor crash on a Windows cp949 console
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+
+class HelperError(Exception):
+    """Input file could not be read or parsed — main prints the message and exits 1."""
+
+
+def _read_text(path: str) -> str:
+    """Read as UTF-8 (BOM allowed); otherwise retry with the system encoding (e.g. pict.exe output written in cp949)."""
+    with open(path, 'rb') as f:
+        raw = f.read()
+    for enc in ('utf-8-sig', locale.getpreferredencoding(False) or 'utf-8'):
+        try:
+            return raw.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    raise HelperError(f"{path}: UTF-8 도 시스템 인코딩도 아닌 파일입니다")
+
+
+def _cells(line: str) -> List[str]:
+    # strip() would also remove trailing empty cells (tabs) and shift columns — remove only the line ending
+    return line.rstrip('\r\n').split('\t')
+
+
+def _md(v: str) -> str:
+    # Escape | in values so it does not break the Markdown table
+    return v.replace('|', '\\|')
 
 def generate_model(config_file: str) -> str:
     """
@@ -43,8 +77,7 @@ def generate_model(config_file: str) -> str:
     }
     """
     try:
-        with open(config_file, 'r') as f:
-            config = json.load(f)
+        config = json.loads(_read_text(config_file))
         
         parameters = config.get('parameters', {})
         constraints = config.get('constraints', [])
@@ -71,8 +104,7 @@ def generate_model(config_file: str) -> str:
         return "\n".join(model_lines)
         
     except Exception as e:
-        print(f"Error generating model: {e}", file=sys.stderr)
-        return ""
+        raise HelperError(f"Error generating model: {e}")
 
 def format_output(output_file: str) -> str:
     """
@@ -85,31 +117,29 @@ def format_output(output_file: str) -> str:
         Markdown formatted table
     """
     try:
-        with open(output_file, 'r') as f:
-            lines = f.readlines()
+        lines = _read_text(output_file).splitlines()
         
         if not lines:
             return "No output to format"
         
         # First line is header
-        header = lines[0].strip().split('\t')
+        header = _cells(lines[0])
         
         # Create markdown table
         table = []
-        table.append("| " + " | ".join(header) + " |")
+        table.append("| " + " | ".join(_md(h) for h in header) + " |")
         table.append("|" + "|".join(["-" * (len(h) + 2) for h in header]) + "|")
         
         # Add data rows
         for line in lines[1:]:
             if line.strip():
-                values = line.strip().split('\t')
-                table.append("| " + " | ".join(values) + " |")
+                values = _cells(line)
+                table.append("| " + " | ".join(_md(v) for v in values) + " |")
         
         return "\n".join(table)
         
     except Exception as e:
-        print(f"Error formatting output: {e}", file=sys.stderr)
-        return ""
+        raise HelperError(f"Error formatting output: {e}")
 
 def parse_output(output_file: str) -> List[Dict[str, str]]:
     """
@@ -122,20 +152,19 @@ def parse_output(output_file: str) -> List[Dict[str, str]]:
         List of test case dictionaries
     """
     try:
-        with open(output_file, 'r') as f:
-            lines = f.readlines()
+        lines = _read_text(output_file).splitlines()
         
         if not lines:
             return []
         
         # First line is header
-        header = lines[0].strip().split('\t')
+        header = _cells(lines[0])
         
         # Parse data rows
         test_cases = []
         for i, line in enumerate(lines[1:], 1):
             if line.strip():
-                values = line.strip().split('\t')
+                values = _cells(line)
                 test_case = {"test_id": i}
                 for h, v in zip(header, values):
                     test_case[h] = v
@@ -144,8 +173,7 @@ def parse_output(output_file: str) -> List[Dict[str, str]]:
         return test_cases
         
     except Exception as e:
-        print(f"Error parsing output: {e}", file=sys.stderr)
-        return []
+        raise HelperError(f"Error parsing output: {e}")
 
 def main():
     """Main entry point for the script."""
@@ -158,6 +186,14 @@ def main():
     
     command = sys.argv[1]
     
+    try:
+        _dispatch(command)
+    except HelperError as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
+
+
+def _dispatch(command: str):
     if command == "generate" and len(sys.argv) >= 3:
         config_file = sys.argv[2]
         model = generate_model(config_file)
@@ -171,7 +207,7 @@ def main():
     elif command == "parse" and len(sys.argv) >= 3:
         output_file = sys.argv[2]
         test_cases = parse_output(output_file)
-        print(json.dumps(test_cases, indent=2))
+        print(json.dumps(test_cases, indent=2, ensure_ascii=False))
     
     else:
         print(f"Unknown command: {command}", file=sys.stderr)

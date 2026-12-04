@@ -1,0 +1,510 @@
+"""runguard recorder entry point: `record.py post | fail | session` (design 2.7, 2.16). Fail-open, observation only.
+
+post / fail  (PostToolUse / PostToolUseFailure): one rg_store.commit per event. stdout is always empty and no
+             decision field is ever written (AC-007-3). The event line keeps a masked summary of at most
+             record.summaryMaxChars characters; raw tool_input, tool_response and error text are never stored.
+session      (SessionStart): run lifecycle through rg_store.commit when the act directory is owned, then only the
+             fixed T_SESSION_* templates as hookSpecificOutput.additionalContext (no output when none applies).
+
+RUNGUARD=off is read before any runguard module is imported and makes every mode a no-op. Nothing is written unless
+the act directory (<root>/<RUNGUARD_DIR or .act>) carries the runguard marker; the hook never creates it. A missing
+session_id writes nothing but one NoSessionId line in hook-errors.log (ADR-011). Any internal exception becomes one
+"<ts> record <ExceptionName>" line in hook-errors.log and exit 0.
+"""
+import hashlib
+import json
+import ntpath
+import os
+import posixpath
+import re
+import sys
+import time
+
+HOOK = "record"
+MODES = ("post", "fail", "session")
+EVENT_BY_MODE = {"post": "PostToolUse", "fail": "PostToolUseFailure", "session": "SessionStart"}
+AGENT_TOOLS = ("Agent", "Task")
+SHELL_TOOLS = ("Bash", "PowerShell")
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+SOURCES = ("startup", "resume", "clear")
+OPEN_STATUSES = ("running", "blocked")
+ZERO12 = "000000000000"
+MAX_FINGERPRINTS = 200          # progress.recentFingerprints (design 2.4.4)
+MAX_SIG_SEQS = 8                # seqs kept per error signature
+MAX_SIGNATURES = 50             # signatures kept per scope
+_SLUG_RE = re.compile(r"\.sdlc[\\/]([a-z0-9][a-z0-9-]{0,63})[\\/]")
+_AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")  # same character set as breaker.py and rg_breaker.py
+_NAME_RE = re.compile(r"^[A-Za-z0-9_.:/@-]{1,128}$")
+_PHASE_ALIASES = {"implement": "implementation"}
+
+_ctx = {"act": None}            # act directory once known, for the top-level error log line
+
+
+# ---------------------------------------------------------------- small helpers
+
+def _now():
+    t = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03dZ" % int((t % 1) * 1000)
+
+
+def _switched_off(env):
+    v = env.get("RUNGUARD")
+    return isinstance(v, str) and v.strip().lower() == "off"
+
+
+def _dict(v):
+    return v if isinstance(v, dict) else {}
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _sha12(text):
+    return hashlib.sha1(text.encode("utf-8", "surrogatepass")).hexdigest()[:12]
+
+
+def _dir_slot(act, root):
+    """The act directory as shown in templates: root-relative with '/' (validated again by rg_core.render)."""
+    try:
+        rel = os.path.relpath(act, root).replace("\\", "/")
+    except ValueError:
+        rel = ".act"
+    return rel
+
+
+def _rel_path(path, root):
+    """Root-relative path, lexical only (no file access); "<external>" outside root."""
+    win = bool(re.match(r"^[A-Za-z]:", path) or "\\" in path or re.match(r"^[A-Za-z]:", root or "") or
+               "\\" in (root or ""))
+    mod = ntpath if win else posixpath
+    if not root:
+        return "<external>" if mod.isabs(path) else mod.normpath(path).replace("\\", "/")
+    full = mod.normcase(mod.normpath(mod.join(root, path)))
+    base = mod.normcase(mod.normpath(root))
+    prefix = base if base.endswith(mod.sep) else base + mod.sep
+    if full == base:
+        return "."
+    if not full.startswith(prefix):
+        return "<external>"
+    return full[len(prefix):].replace("\\", "/")
+
+
+def _strings(obj, depth=0):
+    """String values of a JSON-shaped object (bounded depth), for the sdlc slug scan."""
+    if depth > 4:
+        return
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            for s in _strings(v, depth + 1):
+                yield s
+    elif isinstance(obj, list):
+        for v in obj[:100]:
+            for s in _strings(v, depth + 1):
+                yield s
+
+
+def _sdlc_slug(tool_input):
+    for s in _strings(tool_input):
+        m = _SLUG_RE.search(s[:8192])
+        if m:
+            return m.group(1)
+    return None
+
+
+def _structured(resp):
+    if isinstance(resp, dict):
+        return resp
+    if isinstance(resp, str):
+        try:
+            d = json.loads(resp)
+        except ValueError:
+            return None
+        return d if isinstance(d, dict) else None
+    return None
+
+
+def _workflow_phase(resp, caps, phases):
+    """run.phase from a structured Workflow result; None when the response carries no phase (or is a receipt)."""
+    if caps.get("WORKFLOW_RESPONSE_STRUCTURED") is not True:
+        return None
+    d = _structured(resp)
+    if d is None:
+        return None
+    ph = d.get("phase")
+    if isinstance(ph, str):
+        ph = _PHASE_ALIASES.get(ph, ph)
+        return ph if ph in phases else "unknown"
+    if "status" in d and "test" in d:
+        return "deliver"
+    return None
+
+
+def _warn_stderr(text):
+    try:
+        sys.stderr.write(text + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def _marker_version(act):
+    """schemaVersion of <act>/runguard.json for the unknown_version warning (None when unreadable)."""
+    try:
+        with open(os.path.join(act, "runguard.json"), "rb") as f:
+            v = json.loads(f.read(65536).decode("utf-8-sig")).get("schemaVersion")
+        return v if _is_int(v) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+# ---------------------------------------------------------------- state updates (inside the session lock)
+
+def _new_agent(state, caps):
+    cb = state.get("circuitBreaker") if isinstance(state.get("circuitBreaker"), dict) else {}
+    start = cb.get("turnStartSeq") if caps.get("TURN_BOUNDARY") != "chain" else 0
+    return {"updatedAt": None, "turnStartSeq": start if _is_int(start) else 0, "lastStopSeq": 0,
+            "retryCount": 0, "consecutiveBlocks": 0, "noProgressCount": 0, "errorSignatures": {},
+            "lastVector": ZERO12,
+            "signals": {k: None for k in ("testsPass", "buildOk", "lintOk", "unresolvedHigh", "checkRefs",
+                                          "checkSkills")},
+            "signalsSeq": {}}
+
+
+def _agent_scope(state, agent_id, caps, max_agents, now):
+    cb = state.setdefault("circuitBreaker", {})
+    agents = cb.get("agents")
+    if not isinstance(agents, dict):
+        agents = cb["agents"] = {}
+    scope = agents.get(agent_id)
+    if not isinstance(scope, dict):
+        scope = agents[agent_id] = _new_agent(state, caps)
+    scope["updatedAt"] = now
+    for k, v in (("errorSignatures", {}), ("signals", {}), ("signalsSeq", {})):
+        if not isinstance(scope.get(k), dict):
+            scope[k] = v
+    limit = max_agents if _is_int(max_agents) and max_agents > 0 else 50
+    if len(agents) > limit:
+        order = sorted((str(_dict(v).get("updatedAt") or ""), k) for k, v in agents.items() if k != agent_id)
+        for _, k in order[:len(agents) - limit]:
+            del agents[k]
+    return scope
+
+
+def _add_signature(sigs, sig, seq):
+    seqs = sigs.get(sig)
+    seqs = [s for s in seqs if _is_int(s)] if isinstance(seqs, list) else []
+    seqs.append(seq)
+    sigs[sig] = seqs[-MAX_SIG_SEQS:]
+    if len(sigs) > MAX_SIGNATURES:
+        order = sorted((max(v) if isinstance(v, list) and v else 0, k) for k, v in sigs.items())
+        for _, k in order[:len(sigs) - MAX_SIGNATURES]:
+            del sigs[k]
+
+
+def _sanitize_unit(unit):
+    """Unit text fields come from tool input/response; keep only identifier-shaped values (R5: no free text)."""
+    for k in ("name", "model", "runId", "taskId"):
+        v = unit.get(k)
+        if v is not None and not (isinstance(v, str) and _NAME_RE.match(v)):
+            if k == "name":
+                unit[k] = unit.get("kind") if unit.get("kind") in ("agent", "workflow") else "unit"
+            elif k == "model":
+                unit[k] = None
+            else:
+                del unit[k]
+    if not (isinstance(unit.get("unitId"), str) and _NAME_RE.match(unit["unitId"])):
+        unit["unitId"] = None
+    return unit
+
+
+def _upsert_unit(state, unit, max_units):
+    if not isinstance(unit, dict):
+        return
+    unit = _sanitize_unit(unit)
+    if not unit.get("unitId"):
+        return
+    units = state.get("units")
+    units = units if isinstance(units, list) else []
+    units = [u for u in units if not (isinstance(u, dict) and u.get("unitId") == unit["unitId"])]
+    units.append(unit)
+    limit = max_units if _is_int(max_units) and max_units > 0 else 200
+    state["units"] = units[-limit:]
+
+
+def _apply_edit(state, fp):
+    prog = state.get("progress")
+    if not isinstance(prog, dict):
+        prog = state["progress"] = {"editDigest": ZERO12, "editCount": 0, "recentFingerprints": []}
+    recent = prog.get("recentFingerprints")
+    recent = recent if isinstance(recent, list) else []
+    if fp in recent:
+        return
+    digest = prog.get("editDigest") if isinstance(prog.get("editDigest"), str) else ZERO12
+    prog["editCount"] = (prog.get("editCount") if _is_int(prog.get("editCount")) else 0) + 1
+    prog["editDigest"] = _sha12(digest + fp)
+    recent.append(fp)
+    prog["recentFingerprints"] = recent[-MAX_FINGERPRINTS:]
+
+
+def _tool_mutator(m, rg_signals, caps, cfg, root, now, phases):
+    """mutate(state, seq) for post / fail (design 2.7 table, ADR-010 seq stamps)."""
+    tool, ti, hook_input = m["tool"], m["tool_input"], m["hook_input"]
+    post, agent_id = m["post"], m["agent_id"]
+    resp = hook_input.get("tool_response") if post else None
+    payload = resp if post else m["error"]
+    max_agents = _dict(cfg.get("breaker")).get("maxAgents")
+
+    def mutate(state, seq):
+        run = state.get("run") if isinstance(state.get("run"), dict) else {}
+        slug = _sdlc_slug(ti)
+        if slug:
+            run["sdlcSlug"] = slug
+        signals = {}
+        if tool in AGENT_TOOLS or tool == "Workflow":
+            unit = rg_signals.unit_from_agent(ti, resp, hook_input, state.get("units"), caps, post, now)
+            _upsert_unit(state, unit, _dict(cfg.get("record")).get("maxUnits"))
+            if tool == "Workflow":
+                if post:
+                    ph = _workflow_phase(resp, caps, phases)
+                    if ph is not None:
+                        run["phase"] = ph
+                signals = rg_signals.extract(tool, m["event"], ti, payload, cfg, caps)
+        elif tool in SHELL_TOOLS:
+            signals = rg_signals.extract(tool, m["event"], ti, payload, cfg, caps)
+        elif tool in EDIT_TOOLS and post:  # a failed edit changes nothing, so it is not progress
+            fp = rg_signals.edit_fingerprint(tool, ti, root)
+            if fp is not None:
+                _apply_edit(state, fp)
+
+        scope = None
+        if agent_id is not None and (signals or m["sig"] is not None):
+            scope = _agent_scope(state, agent_id, caps, max_agents, now)
+        if signals:
+            crit = state.get("exitCriteria")
+            crit = crit if isinstance(crit, dict) else state.setdefault("exitCriteria", {})
+            stamps = state.get("exitCriteriaSeq")
+            stamps = stamps if isinstance(stamps, dict) else state.setdefault("exitCriteriaSeq", {})
+            for k, v in signals.items():
+                crit[k] = v
+                stamps[k] = seq
+                if scope is not None:
+                    scope["signals"][k] = v
+                    scope["signalsSeq"][k] = seq
+        if m["sig"] is not None:
+            cb = state.setdefault("circuitBreaker", {})
+            if not isinstance(cb.get("errorSignatures"), dict):
+                cb["errorSignatures"] = {}
+            _add_signature(cb["errorSignatures"], m["sig"], seq)
+            if scope is not None:
+                _add_signature(scope["errorSignatures"], m["sig"], seq)
+        return state
+
+    return mutate
+
+
+# ---------------------------------------------------------------- modes
+
+def _load(env):
+    """Import the runguard modules (inside the caller's try) and return them."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rg_caps
+    import rg_core
+    import rg_log
+    return rg_caps, rg_core, rg_log
+
+
+def _owned_setup(rg_core, rg_log, hook_input, env, now):
+    """(root, act, act state, cfg). Config warnings are logged here when the act directory is owned."""
+    root = rg_core.project_root(hook_input, env, os.getcwd())
+    act, _warn = rg_core.resolve_act_dir(root, env)
+    state = rg_core.act_state(act)
+    if state == "owned":
+        _ctx["act"] = act
+        cfg, keys, sha = rg_core.load_config(act, env, rg_core.home_dir(env))
+        _ctx["untrusted"] = sum(1 for k in keys if isinstance(k, str) and k.startswith("untrusted."))
+        if keys:
+            rg_log.config_warn(act, HOOK, keys, sha, now)
+    else:
+        cfg, _keys, _sha = rg_core.load_config(None)
+    return root, act, state, cfg
+
+
+def _session_id(rg_core, hook_input):
+    sid = rg_core.get_typed(hook_input, "session_id", str)
+    return sid if sid else None
+
+
+def _run_tool(mode, raw, env):
+    rg_caps, rg_core, rg_log = _load(env)
+    now = _now()
+    hook_input = rg_core.parse_stdin(raw) or {}
+    root, act, astate, cfg = _owned_setup(rg_core, rg_log, hook_input, env, now)
+    if astate == "unknown_version":
+        _warn_stderr(rg_core.render("T_SESSION_VERSION", {"n": _marker_version(act)}))
+        return
+    if astate != "owned":
+        return
+    sid = _session_id(rg_core, hook_input)
+    if sid is None:
+        rg_log.notice(act, HOOK, "NoSessionId", now)
+        return
+
+    import rg_mask
+    import rg_signals
+    import rg_store
+    caps = rg_caps.as_dict()
+    event_name = EVENT_BY_MODE[mode]
+    post = mode == "post"
+    tool = rg_core.get_typed(hook_input, "tool_name", str)
+    ti = rg_core.get_typed(hook_input, "tool_input", dict) or {}
+    error = rg_core.get_typed(hook_input, "error", str) if not post else None
+    agent_id = rg_core.get_typed(hook_input, "agent_id", str)
+    agent_id = agent_id if agent_id and _AGENT_ID_RE.match(agent_id) else None
+    unit_id = rg_core.get_typed(hook_input, "tool_use_id", str)
+    unit_id = unit_id if unit_id and _NAME_RE.match(unit_id) else None
+    rec = _dict(cfg.get("record"))
+    n, smode = rec.get("summaryMaxChars", 200), rec.get("summaryMode", "masked")
+
+    kind, summary = None, ""
+    if tool in AGENT_TOOLS:
+        kind, summary = "agent", rg_mask.summarize(rg_core.get_typed(ti, "description", str) or "", n, smode)
+    elif tool == "Workflow":
+        kind = "workflow"
+        ph = _workflow_phase(hook_input.get("tool_response"), caps, rg_core.PHASES) if post else None
+        summary = "workflow" + (" " + ph if ph else "")
+    elif tool in SHELL_TOOLS:
+        kind, summary = "shell", rg_mask.summarize(rg_core.get_typed(ti, "command", str) or "", n, smode)
+    elif tool in EDIT_TOOLS:
+        path = rg_core.get_typed(ti, "notebook_path" if tool == "NotebookEdit" else "file_path", str)
+        kind = "edit"
+        summary = ("path " + _sha12(_rel_path(path, root))) if path else ""
+    sig = None
+    if not post:
+        sig = rg_mask.signature(tool or "", rg_core.get_typed(ti, "command", str), error or "")
+
+    event = {"v": 1, "seq": None, "ts": now, "event": event_name, "tool_name": tool, "sessionId": sid,
+             "agentId": agent_id, "unitId": unit_id, "ok": post, "summary": summary[:200], "sig": sig,
+             "kind": kind, "action": None}
+    m = {"tool": tool, "tool_input": ti, "hook_input": hook_input, "post": post, "agent_id": agent_id,
+         "error": error, "sig": sig, "event": event_name}
+    mutate = _tool_mutator(m, rg_signals, caps, cfg, root, now, rg_core.PHASES)
+    ctx = {"event": event_name, "source": None, "session_id": sid, "pid": os.getpid(), "hook": HOOK}
+    res = rg_store.commit(act, cfg, ctx, event, mutate, now)
+    if isinstance(res, dict) and res.get("reason") == "UnknownVersion":
+        prev = rg_store.read_state(act, sid)
+        ver = prev.get("schemaVersion") if isinstance(prev, dict) else None
+        _warn_stderr(rg_core.render("T_SESSION_VERSION", {"n": ver}))
+
+
+def _run_session(raw, env):
+    rg_caps, rg_core, rg_log = _load(env)
+    now = _now()
+    hook_input = rg_core.parse_stdin(raw) or {}
+    caps = rg_caps.as_dict()
+    root, act, astate, cfg = _owned_setup(rg_core, rg_log, hook_input, env, now)
+    lines = {}
+
+    if astate == "foreign":
+        lines["T_SESSION_FOREIGN"] = rg_core.render("T_SESSION_FOREIGN", {"dir": _dir_slot(act, root)})
+    elif astate == "unknown_version":
+        lines["T_SESSION_VERSION"] = rg_core.render("T_SESSION_VERSION", {"n": _marker_version(act)})
+    elif astate == "owned":
+        sid = _session_id(rg_core, hook_input)
+        if sid is None:
+            rg_log.notice(act, HOOK, "NoSessionId", now)
+        else:
+            _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines)
+        if _ctx.get("untrusted"):
+            lines["T_SESSION_UNTRUSTED"] = rg_core.render("T_SESSION_UNTRUSTED", {"n": _ctx["untrusted"]})
+        requested = rg_core.switches(env).get("breaker") or _dict(cfg.get("breaker")).get("mode", "observe")
+        if rg_core.effective_mode("Stop", requested, caps) == "block":
+            lines["T_SESSION_BLOCKMODE"] = rg_core.render("T_SESSION_BLOCKMODE", {})
+
+    plugin_root = env.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if not os.path.isfile(os.path.join(plugin_root, "hooks", "gate.py")):
+        lines["T_SESSION_GATE_MISSING"] = rg_core.render("T_SESSION_GATE_MISSING", {})
+
+    order = ("T_SESSION_RESUME", "T_SESSION_ERRORS", "T_SESSION_FOREIGN", "T_SESSION_VERSION",
+             "T_SESSION_GITIGNORE", "T_SESSION_UNTRUSTED", "T_SESSION_BLOCKMODE", "T_SESSION_GATE_MISSING")
+    text = "\n".join(lines[k] for k in order if lines.get(k))
+    if text:
+        out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+        sys.stdout.write(json.dumps(out) + "\n")
+        sys.stdout.flush()
+
+
+def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines):
+    """SessionStart run lifecycle + resume / errors / gitignore lines, computed under the session lock."""
+    import rg_store
+    source = rg_core.get_typed(hook_input, "source", str)
+    source = source if source in SOURCES else "startup"
+    prev = rg_store.read_state(act, sid)
+    prev_run = _dict(prev.get("run")) if isinstance(prev, dict) else {}
+    prev_id = prev_run.get("id") if isinstance(prev_run.get("id"), str) else None
+    dir_slot = _dir_slot(act, root)
+    found = {}
+
+    def mutate(state, seq):
+        run = _dict(state.get("run"))
+        meta = state.get("meta")
+        meta = meta if isinstance(meta, dict) else state.setdefault("meta", {})
+        if source == "resume" and prev_id is not None and run.get("id") == prev_id and \
+                run.get("status") in OPEN_STATUSES:
+            cb = _dict(state.get("circuitBreaker"))
+            found["T_SESSION_RESUME"] = rg_core.render("T_SESSION_RESUME", {
+                "id12": run.get("id"), "status": run.get("status"), "phase": run.get("phase"),
+                "n": cb.get("retryCount"), "max": _dict(cfg.get("breaker")).get("maxRetries")})
+        offset = meta.get("errorsLogOffset")
+        count, size = rg_log.errors_since(act, offset if _is_int(offset) else 0)
+        if count >= 1:
+            found["T_SESSION_ERRORS"] = rg_core.render("T_SESSION_ERRORS", {"n": count, "dir": dir_slot})
+        meta["errorsLogOffset"] = size
+        if meta.get("gitignoreHintShown") is not True:
+            found["T_SESSION_GITIGNORE"] = rg_core.render("T_SESSION_GITIGNORE", {"dir": dir_slot})
+            meta["gitignoreHintShown"] = True
+        return state
+
+    event = {"v": 1, "seq": None, "ts": now, "event": "SessionStart", "tool_name": None, "sessionId": sid,
+             "agentId": None, "unitId": None, "ok": None, "summary": "session " + source, "sig": None,
+             "kind": None, "action": None}
+    ctx = {"event": "SessionStart", "source": source, "session_id": sid, "pid": os.getpid(), "hook": HOOK}
+    res = rg_store.commit(act, cfg, ctx, event, mutate, now)
+    if isinstance(res, dict) and res.get("reason") == "UnknownVersion":
+        cur = rg_store.read_state(act, sid)
+        ver = cur.get("schemaVersion") if isinstance(cur, dict) else None
+        lines["T_SESSION_VERSION"] = rg_core.render("T_SESSION_VERSION", {"n": ver})
+        return
+    lines.update(found)
+
+
+def main():
+    try:
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+        env = os.environ
+        if _switched_off(env):
+            return 0
+        mode = sys.argv[1] if len(sys.argv) > 1 else ""
+        if mode not in MODES:
+            return 0
+        raw = sys.stdin.buffer.read()
+        if mode == "session":
+            _run_session(raw, env)
+        else:
+            _run_tool(mode, raw, env)
+    except BaseException as e:  # fail-open: one log line, no output, exit 0
+        try:
+            import rg_log
+            rg_log.error(_ctx["act"], HOOK, type(e).__name__, _now())
+        except BaseException:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

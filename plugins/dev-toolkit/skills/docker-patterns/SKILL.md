@@ -12,7 +12,7 @@ Docker and Docker Compose best practices for containerized development.
 ### Standard Web App Stack
 
 ```yaml
-# docker-compose.yml
+# compose.yaml (preferred name; docker-compose.yml still works for backwards compatibility)
 services:
   app:
     build:
@@ -59,7 +59,7 @@ services:
       - redisdata:/data
 
   mailpit:                            # Local email testing
-    image: axllent/mailpit
+    image: axllent/mailpit:v1.34
     ports:
       - "8025:8025"                   # Web UI
       - "1025:1025"                   # SMTP
@@ -72,11 +72,12 @@ volumes:
 ### Development vs Production Dockerfile
 
 ```dockerfile
-# Stage: dependencies
+# syntax=docker/dockerfile:1
+# Stage: dependencies (manifests first, so source edits keep this layer cached)
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 # Stage: dev (hot reload, debug tools)
 FROM node:22-alpine AS dev
@@ -91,12 +92,13 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build && npm prune --production
+RUN npm run build && npm prune --omit=dev
 
 # Stage: production (minimal image)
 FROM node:22-alpine AS production
 WORKDIR /app
-RUN addgroup -g 1001 -S appgroup && adduser -S appuser -u 1001
+RUN addgroup -g 1001 -S appgroup && adduser -S -G appgroup -u 1001 appuser
+# Or skip this and use the image's built-in "node" user (uid 1000)
 USER appuser
 COPY --from=build --chown=appuser:appgroup /app/dist ./dist
 COPY --from=build --chown=appuser:appgroup /app/node_modules ./node_modules
@@ -110,7 +112,7 @@ CMD ["node", "dist/server.js"]
 ### Override Files
 
 ```yaml
-# docker-compose.override.yml (auto-loaded, dev-only settings)
+# compose.override.yaml (auto-loaded, dev-only settings)
 services:
   app:
     environment:
@@ -119,7 +121,7 @@ services:
     ports:
       - "9229:9229"                   # Node.js debugger
 
-# docker-compose.prod.yml (explicit for production)
+# compose.prod.yaml (explicit, single-host production)
 services:
   app:
     build:
@@ -136,8 +138,8 @@ services:
 # Development (auto-loads override)
 docker compose up
 
-# Production
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Single-host production (multi-host: use an orchestrator, see Anti-Patterns)
+docker compose -f compose.yaml -f compose.prod.yaml up -d
 ```
 
 ## Networking
@@ -218,17 +220,30 @@ services:
 ### Dockerfile Hardening
 
 ```dockerfile
-# 1. Use specific tags (never :latest)
-FROM node:22.12-alpine3.20
+# 1. Use specific tags (never :latest) on a supported LTS line (24 and 26 both are as of
+#    2026-11; 26 is the newest) and Alpine release, and pin by digest in CI
+#    (node:24.22-alpine3.24@sha256:<digest>)
+FROM node:24.22-alpine3.24
 
-# 2. Run as non-root
-RUN addgroup -g 1001 -S app && adduser -S app -u 1001
+# 2. Run as non-root (official node images already ship a "node" user, uid 1000)
+RUN addgroup -g 1001 -S app && adduser -S -G app -u 1001 app
 USER app
 
 # 3. Drop capabilities (in compose)
 # 4. Read-only root filesystem where possible
 # 5. No secrets in image layers
+
+# 6. Exec form, run node directly: shell form (CMD npm start) makes /bin/sh PID 1
+#    and signals such as SIGTERM never reach the app, so shutdown is not graceful
+CMD ["node", "dist/server.js"]
+#    Node is not designed to run as PID 1: also run with `docker run --init`
+#    (Compose: `init: true`) or use tini/dumb-init as the entrypoint
 ```
+
+Lint before building: `docker build --check .` runs Docker's build checks (for
+example shell-form `CMD` and secrets in `ARG`/`ENV`) and exits non-zero on
+violations (Dockerfile 1.8+, Buildx 0.15+). Scan the built image for CVEs
+(for example `docker scout cves <image>`).
 
 ### Compose Security
 
@@ -258,7 +273,7 @@ services:
     environment:
       - API_KEY                  # Inherits from host environment
 
-# GOOD: Docker secrets (Swarm mode)
+# GOOD: Compose file secrets (no Swarm needed; mounted at /run/secrets/<name>)
 secrets:
   db_password:
     file: ./secrets/db_password.txt
@@ -270,6 +285,16 @@ services:
 
 # BAD: Hardcoded in image
 # ENV API_KEY=sk-proj-xxxxx      # NEVER DO THIS
+```
+
+`ENV` and `ARG` values persist in the final image: anyone who can pull it can
+read them with `docker inspect` or `docker history`. If a secret has already
+shipped in an image, rotate it; deleting the line does not remove it from
+pushed images. For secrets needed only while building, use a secret mount:
+
+```dockerfile
+# docker build --secret id=npmrc,src=$HOME/.npmrc .
+RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci
 ```
 
 ## Hardened CLI Installer Harnesses
@@ -294,9 +319,9 @@ Do not claim that a Linux container validates macOS or Windows behavior.
 - Mount `/workspace` with `noexec`, UID/GID 1000, and `mode=0700` so only the
   container user can inspect project data.
 - Keep npm and npx's executable cache at `NPM_CONFIG_CACHE=/tmp/npm-cache` on
-  the executable `/tmp` mount. Its default size is 2 GiB and can be adjusted
-  with `ECC_TMPFS_SIZE`; `ECC_WORKSPACE_SIZE` separately controls the private
-  workspace mount.
+  the executable `/tmp` mount. Size that `tmpfs` generously (for example 2 GiB)
+  and make it configurable, e.g. a `${TMPFS_SIZE:-2g}` Compose variable, with a
+  separate variable for the private workspace mount.
 - Set `read_only: true`, `no-new-privileges:true`, `cap_drop: [ALL]`, and a finite `pids_limit`.
 - Keep the default real-CLI services on `network_mode: none`. Add network access
   only through a visibly named opt-in service for an authenticated provider
@@ -307,174 +332,12 @@ Do not claim that a Linux container validates macOS or Windows behavior.
   `plugin`, and `shell` modes.
 - Use argument arrays or `spawnSync(..., { shell: false })` for cross-platform runners. Never interpolate project paths into a shell command.
 
-### Exercise the ECC Plugin Setup Harness
+### Build Your Own Harness
 
-Use `docker/plugin-setup/compose.yaml` as the reference implementation. It provides:
-
-- `fixture-tests` for the focused install manifest, target, and executor suite.
-- `real-cli` for the pinned Debian-based generic Linux image.
-- `real-cli-ubuntu` for the pinned Ubuntu image.
-
-Validate the Compose model before building:
-
-```bash
-docker compose -f docker/plugin-setup/compose.yaml config --quiet
-```
-
-Build both real Linux images:
-
-```bash
-docker compose -f docker/plugin-setup/compose.yaml \
-  build real-cli real-cli-ubuntu
-```
-
-Run the safe default flow in each image:
-
-```bash
-docker compose -p ecc-plugin-debian-test \
-  -f docker/plugin-setup/compose.yaml \
-  run --rm -T real-cli dry-run
-
-docker compose -p ecc-plugin-ubuntu-test \
-  -f docker/plugin-setup/compose.yaml \
-  run --rm -T real-cli-ubuntu dry-run
-```
-
-The dry run executes the current public command contract:
-
-```bash
-ecc install --profile core --target claude-project --dry-run --json
-```
-
-Before that command runs, the container creates a locally packed npm artifact
-from the read-only checkout with `npm pack --ignore-scripts`. It extracts the
-self-created tarball under `/tmp`, validates the `ecc-universal` package name,
-required install manifests, and the confined `package.json` `bin.ecc` mapping,
-then invokes the extracted `ecc` executable. The runtime stays on
-`network_mode: none`, does not execute package lifecycle scripts, and does not
-rely on host `node_modules`; its exact pinned production dependencies are
-already present in the image.
-
-The harness rejects an empty plan, a non-`claude-project` target, any operation
-outside `/workspace/project/.claude`, or any dry run that creates the target
-directory. `install` performs the isolated apply twice, checks its managed
-install state, lists the installed target, and runs `doctor`.
-
-### Start, Open, Reconnect, and Clean Up a Named Session
-
-Start a detached container without `--rm` so leaving a terminal does not remove
-the session:
-
-```bash
-docker compose -p ecc-plugin-session \
-  -f docker/plugin-setup/compose.yaml \
-  run --detach --name ecc-plugin-shell real-cli shell
-```
-
-The container copies the read-only fixture to the stable private directory
-`/workspace/project`. Confirm it is running, then emit the Docker side of the
-terminal-opener v1 data contract:
-
-```bash
-docker inspect --format '{{.State.Running}}' ecc-plugin-shell
-node docker/plugin-setup/interactive-plan.js \
-  --container ecc-plugin-shell \
-  --workdir /workspace/project \
-  --json \
-  -- bash
-```
-
-The JSON result has exactly an `executable` and `argv` boundary (plus
-`contractVersion: 1`): the executable is `docker`, and argv begins with
-`exec`, `-it`, and `-w`. Pass that data to the separate terminal-opener skill
-when it is installed. This Docker harness deliberately does not import a
-terminal adapter, interpolate a shell command, or manage a host GUI process.
-Until then, open the same PTY in the current host terminal directly:
-
-```bash
-docker exec -it -w /workspace/project ecc-plugin-shell bash
-```
-
-Exit the shell without stopping the detached container. Reconnect with the
-same `docker exec -it` command. When finished, remove the exact named container
-and its Compose project resources:
-
-```bash
-docker rm --force ecc-plugin-shell
-docker compose -p ecc-plugin-session \
-  -f docker/plugin-setup/compose.yaml \
-  down --remove-orphans
-```
-
-Host credentials are absent by default and credential directories are never
-mounted. The default service also has no network access. When an authenticated
-provider session genuinely needs a network, build `real-cli` first and then opt
-in visibly with `docker compose -f docker/plugin-setup/compose.yaml
---profile networked run --service-ports real-cli-networked shell`. The
-`--service-ports` flag publishes the service's loopback callback mapping.
-Prefer authenticating inside that disposable session. If a CI run must
-inherit a host environment credential, make that opt-in at invocation with an
-explicit Compose `--env NAME` flag, understand that the value is inspectable
-and can be exfiltrated for the container lifetime, and remove the exact named
-container immediately after.
-
-### Authenticate Codex Inside the Networked Session
-
-`codex login` binds its OAuth callback server to `127.0.0.1:1455` inside the
-container. A Docker port publish forwards to the container interface, not
-loopback, so the host browser's redirect to `http://localhost:1455` is refused
-without a bridge. The `real-cli-networked` service publishes host
-`127.0.0.1:1455` to container port `1456`; bridge that port to loopback before
-logging in:
-
-```bash
-(
-  set -e
-  npm install --global @openai/codex@0.162.0   # the harness image does not ship codex
-  node /ecc/docker/plugin-setup/codex-auth-relay.js &
-  relay_pid=$!
-  trap 'kill "$relay_pid" 2>/dev/null || true; wait "$relay_pid" 2>/dev/null || true' EXIT
-  codex login
-)
-```
-
-The networked service sets `NPM_CONFIG_PREFIX=/tmp/ecc-npm` and adds its `bin`
-directory to `PATH`. This keeps the pinned installation writable for UID 1000
-on the executable `/tmp` mount while the root filesystem remains read-only.
-
-Complete the sign-in in the host browser. Each attempt mints a fresh
-`state`/`code`, so always follow the newest printed link. The token stays in
-the disposable container's `~/.codex/auth.json`; removing the named container
-deletes that credential copy. The login block stops the relay on success or failure.
-Only one container can hold host port 1455 at a time
-because the OAuth redirect targets a fixed port.
-
-The host publish is restricted to loopback. Inside the container, the relay
-listens on all interfaces so Docker can forward to it; other containers on the
-same bridge network can reach it while it runs. Use a dedicated network without
-untrusted peers for this login, and remove the exact named container after use.
-Idle callback connections close after 30 seconds.
-
-Run the same focused suite natively on the host:
-
-```bash
-npm run test:plugin-setup-platform
-```
-
-Inspect the produced identity and environment before trusting the image:
-
-```bash
-docker image inspect ecc-plugin-setup:debian ecc-plugin-setup:ubuntu
-```
-
-Clean each named test project without deleting unrelated volumes or images:
-
-```bash
-docker compose -p ecc-plugin-debian-test \
-  -f docker/plugin-setup/compose.yaml down --remove-orphans
-docker compose -p ecc-plugin-ubuntu-test \
-  -f docker/plugin-setup/compose.yaml down --remove-orphans
-```
+Put the installer under test in a locally packed artifact (for npm, `npm pack --ignore-scripts` from a
+read-only checkout), run it in a disposable container with `network_mode: none`, no host `node_modules`,
+and a writable target confined to one directory, and assert on the dry-run plan before any real apply.
+Run the apply twice to prove it is idempotent, then remove the containers and images you created.
 
 ## .dockerignore
 
@@ -488,6 +351,7 @@ coverage
 *.log
 .next
 .cache
+compose*.yaml
 docker-compose*.yml
 Dockerfile*
 README.md
@@ -536,14 +400,27 @@ docker network ls
 docker network inspect <project>_default
 ```
 
+## Reviewing a Dockerfile
+
+Check in this order and report each finding as `severity | line | problem | fix`:
+
+1. CRITICAL: secrets in `ENV`/`ARG`/copied files (remove, use runtime or secret mounts, rotate).
+2. HIGH: unpinned or EOL base image (`:latest`, untagged); container runs as root (no `USER`).
+3. MEDIUM: `COPY . .` before the dependency install; `npm install` instead of `npm ci`;
+   dev dependencies in the runtime image; no `.dockerignore`; shell-form `CMD`/`ENTRYPOINT`.
+4. LOW: no `HEALTHCHECK`, no `NODE_ENV=production`, no multi-stage split when there is a build step.
+
+Then run `docker build --check .` to confirm, and end with a corrected Dockerfile plus the
+assumptions it relies on (lockfile present, entry point, health route).
+
 ## Anti-Patterns
 
 ```
-# BAD: Using docker compose in production without orchestration
-# Use Kubernetes, ECS, or Docker Swarm for production multi-container workloads
+# BAD: Using docker compose for multi-host production without orchestration
+# Use Kubernetes, ECS, or Docker Swarm when you need multiple hosts, failover or scaling
 
 # BAD: Storing data in containers without volumes
-# Containers are ephemeral -- all data lost on restart without volumes
+# Containers are ephemeral -- data in the container layer is lost when the container is removed or recreated (down/up, redeploy) without volumes
 
 # BAD: Running as root
 # Always create and use a non-root user

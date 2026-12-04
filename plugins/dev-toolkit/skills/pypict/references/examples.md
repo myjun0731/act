@@ -7,7 +7,7 @@
 ## Available Examples
 
 ### Complete Examples
-- **[ATM System Testing](../examples/atm-specification.md)**: Comprehensive banking ATM system with 31 test cases
+- **[ATM System Testing](../examples/atm-specification.md)**: Comprehensive banking ATM system with 46 test cases
 
 ### Coming Soon
 
@@ -47,7 +47,7 @@ IF [FeatureA] = "Enabled" THEN [FeatureB] = "Enabled";
 IF [PaymentMethod] = "Cash" THEN [InstallmentPlan] = "None";
 
 # Platform limitations
-IF [OS] = "iOS" THEN [Browser] IN {Safari, Chrome};
+IF [OS] = "iOS" THEN [Browser] IN {"Safari", "Chrome"};
 
 # Environment restrictions
 IF [Environment] = "Production" THEN [LogLevel] <> "Debug";
@@ -69,9 +69,9 @@ Duration: 0s, 1s, 30s, 60s, 3600s
 ### Negative Testing Patterns
 
 ```
-# Invalid inputs (using ~ prefix in some PICT variants)
-Email: Valid, Invalid, Empty, TooLong
-Password: Strong, Weak, Empty, SpecialChars
+# Invalid inputs: prefix with ~ so PICT puts at most one invalid value in each test
+Email: Valid, ~Invalid, ~Empty, ~TooLong
+Password: Strong, ~Weak, ~Empty, SpecialChars
 
 # Error conditions
 NetworkStatus: Connected, Slow, Disconnected, Timeout
@@ -89,10 +89,10 @@ Have an example to share? We'd love to include it!
    - Learning points
 3. Submit a pull request
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for details.
+See the upstream pypict skill repository's contributing guide.
 
 ## External Resources
 
-- [Pairwise Testing Tutorial](https://www.pairwisetesting.com/)
+- [Pairwise Testing (pairwise.org) — overview and tool list](https://www.pairwise.org/)
 - [NIST Combinatorial Testing Resources](https://csrc.nist.gov/projects/automated-combinatorial-testing-for-software)
 - [Microsoft PICT Examples](https://github.com/microsoft/pict/tree/main/doc)

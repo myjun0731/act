@@ -1,5 +1,5 @@
 ---
-name: pict-test-designer
+name: pypict
 description: Design comprehensive test cases using PICT (Pairwise Independent Combinatorial Testing) for any piece of requirements or code. Analyzes inputs, generates PICT models with parameters, values, and constraints for valid scenarios using pairwise testing. Outputs the PICT model, markdown table of test cases, and expected results.
 ---
 
@@ -60,19 +60,14 @@ ParameterName: Value1, Value2, Value3
 IF [Parameter1] = "Value" THEN [Parameter2] <> "OtherValue";
 ```
 
-**Refer to references/pict_syntax.md for:**
+**Refer to the official PICT documentation (https://github.com/microsoft/pict/blob/main/doc/pict.md) for** (references/pict_syntax.md is only a short summary):
 - Complete syntax reference
 - Constraint grammar and operators
 - Advanced features (sub-models, aliasing, negative testing)
 - Command-line options
 - Detailed constraint patterns
 
-**Refer to references/examples.md for:**
-- Complete real-world examples by domain
-- Software function testing examples
-- Web application, API, and mobile testing examples
-- Database and configuration testing patterns
-- Common patterns for authentication, resource access, error handling
+**Refer to `examples/` (ATM and gearbox test plans) for worked examples**; `references/examples.md` holds only short constraint and boundary-value patterns.
 
 ### 3. Execute PICT Model
 
@@ -87,7 +82,7 @@ parameters = {
 }
 
 constraints = [
-    'IF [OS] = "MacOS" THEN [Browser] IN {Safari, Chrome}',
+    'IF [OS] = "MacOS" THEN [Browser] IN {"Safari", "Chrome"}',
     'IF [Memory] = "4GB" THEN [OS] <> "MacOS"'
 ]
 
@@ -113,13 +108,13 @@ The `scripts/pict_helper.py` script provides utilities for model generation and 
 
 ```bash
 # Generate model from JSON config
-python scripts/pict_helper.py generate config.json
+python "${CLAUDE_SKILL_DIR}/scripts/pict_helper.py" generate config.json
 
 # Format PICT tool output as markdown table
-python scripts/pict_helper.py format output.txt
+python "${CLAUDE_SKILL_DIR}/scripts/pict_helper.py" format output.txt
 
 # Parse PICT output to JSON
-python scripts/pict_helper.py parse output.txt
+python "${CLAUDE_SKILL_DIR}/scripts/pict_helper.py" parse output.txt
 ```
 
 **To generate actual test cases**, the user can:
@@ -127,7 +122,7 @@ python scripts/pict_helper.py parse output.txt
 2. Use online PICT tools like:
    - https://pairwise.yuuniworks.com/
    - https://pairwise.teremokgames.com/
-3. Or install PICT locally (see references/pict_syntax.md)
+3. Or install PICT locally (build or download from https://github.com/microsoft/pict)
 
 ### 4. Determine Expected Outputs
 
@@ -253,7 +248,7 @@ parameters = {
 
 constraints = [
     'IF [HTTPMethod] = "GET" THEN [PayloadSize] = "Empty"',
-    'IF [Authentication] = "Missing" THEN [HTTPMethod] IN {GET, POST}'
+    'IF [Authentication] = "Missing" THEN [HTTPMethod] IN {"GET", "POST"}'
 ]
 ```
 
@@ -295,14 +290,16 @@ constraints = [
 
 ### Script Errors
 
-- Ensure pypict is installed: `pip install pypict --break-system-packages`
+- `scripts/pict_helper.py` needs only Python 3.7+ (standard library); it does not import pypict
+- To generate test cases locally, use the PICT CLI: on Windows download `pict.exe` from https://github.com/microsoft/pict/releases; on Linux/macOS build it from that repository with CMake (see its README)
+- `pip install pypict` is not a cross-platform option: PyPI has pypict wheels only for Linux x86_64 with Python 3.7-3.10 (0.3.0); on other platforms or Python versions pip can only fall back to the 0.1.0 source package (2018), and the pypict README says those platforms must build PICT from source
 - Check Python version (3.7+)
 - Verify model syntax is valid
 
 ## References
 
-- **references/pict_syntax.md** - Complete PICT syntax reference with grammar and operators
-- **references/examples.md** - Comprehensive real-world examples across different domains
+- **references/pict_syntax.md** - Short syntax summary (see the official pict.md for the full grammar)
+- **references/examples.md** - Short constraint and boundary-value patterns
 - **scripts/pict_helper.py** - Python utilities for model generation and output formatting
 - [PICT GitHub Repository](https://github.com/microsoft/pict) - Official PICT documentation
 - [pypict Documentation](https://github.com/kmaehashi/pypict) - Python binding documentation
@@ -326,10 +323,10 @@ constraints = [
 Dividend: -10, 0, 10, 1000
 Divisor: ~0, -5, 1, 5, 100
 
-IF [Divisor] = "0" THEN [Dividend] = "10";
+IF [Divisor] = 0 THEN [Dividend] = 10;
 ```
 
-**Test Cases:**
+**Test Cases:** (excerpt — PICT emits all 17 valid combinations, because pairwise over two parameters is exhaustive)
 
 | Test # | Dividend | Divisor | Expected Output |
 | --- | --- | --- | --- |
@@ -356,7 +353,7 @@ ShippingMethod: Standard, Express, Overnight
 UserType: Guest, Registered, Premium
 
 IF [UserType] = "Guest" THEN [PaymentMethod] <> "BankTransfer";
-IF [UserType] = "Premium" AND [ShippingMethod] = "Express" THEN [PaymentMethod] IN {CreditCard, PayPal};
+IF [UserType] = "Premium" AND [ShippingMethod] = "Express" THEN [PaymentMethod] IN {"CreditCard", "PayPal"};
 ```
 
-**Output:** 12-15 test cases covering all valid payment/shipping/user combinations with expected costs and outcomes.
+**Output:** About 10 test cases covering every allowed pair of payment, shipping, and user type, with expected costs and outcomes. No pairwise suite for this model has fewer than 10 rows, and the exact PICT count can vary.

@@ -72,7 +72,10 @@ Don't mix the two in one project: v1 code samples (imports from `@modelcontextpr
 - For v1 projects only: `https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/v1.x/README.md` and the [TypeScript Guide (v1)](./reference/node_mcp_server.md)
 
 **For Python:**
-- **Python SDK**: Use WebFetch to load `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md`
+
+The guide targets the mcp 1.x SDK (`FastMCP`; pin `mcp>=1.22,<2`). mcp 2.x renamed FastMCP to `MCPServer`; for 2.x see the `main` README and the SDK migration guide.
+
+- **Python SDK (1.x)**: Use WebFetch to load `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/v1.x/README.md`
 - [🐍 Python Guide](./reference/python_mcp_server.md) - Python patterns and examples
 
 #### 1.4 Plan Your Implementation
@@ -220,12 +223,12 @@ Load these resources as needed during development:
   - Security and error handling standards
 
 ### SDK Documentation (Load During Phase 1/2)
-- **Python SDK**: Fetch from `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md`
+- **Python SDK (1.x, matches the Python guide)**: Fetch from `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/v1.x/README.md`
 - **TypeScript SDK (v2)**: Fetch from `https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/main/README.md`; full docs index at `https://ts.sdk.modelcontextprotocol.io/v2/llms.txt`
 - **TypeScript SDK (v1, existing v1 projects only)**: Fetch from `https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/v1.x/README.md`
 
 ### Language-Specific Implementation Guides (Load During Phase 2)
-- [🐍 Python Implementation Guide](./reference/python_mcp_server.md) - Complete Python/FastMCP guide with:
+- [🐍 Python Implementation Guide](./reference/python_mcp_server.md) - Complete Python/FastMCP guide (mcp 1.x SDK) with:
   - Server initialization patterns
   - Pydantic model examples
   - Tool registration with `@mcp.tool`
