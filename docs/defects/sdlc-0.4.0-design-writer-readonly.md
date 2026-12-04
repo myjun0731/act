@@ -11,7 +11,7 @@
 ## 1. Symptoms
 - No `02-design.rN.md` file is created in any design round.
 - The three judges give 0–5 points on every criterion. Their only finding is "the file under evaluation, 02-design.rN.md, does not exist".
-- The workflow does not notice the defect. It treats the result as a low score, keeps running further rounds, and only spends money until it hits `maxRounds` or `patience`.
+- The workflow does not notice the defect. It reads the result as a low score and keeps running rounds, spending money for nothing until it hits `maxRounds` or `patience`.
   - In the real case, 2 writes and 6 judgings over 2 rounds all ran for nothing. A person stopped it by hand during the round 3 write.
 - The writer agent reported its own failure. Below is a summary of what it returned.
   - Round 1: "Could not write 02-design.r1.md. This run only has the Read, Grep, Glob and SubagentHandback tools."
@@ -41,7 +41,7 @@ return out ? path : null                                                        
 - The prompt says: write the finished document to `${path}`, return only the written path as one line, and do not modify code files.
 - `dev-toolkit:architect`, the agent named as the writer, has only `tools: Read, Grep, Glob`.
   - Evidence: `plugins/dev-toolkit/agents/architect.md:4`. The same in 0.10.0, 0.10.1 and 0.10.2.
-- Yet the prompt requires writing a file. So this combination cannot succeed, by construction.
+- Yet the prompt requires writing a file, so this combination can never succeed.
 - The writer agent of the analysis phase, `analyze.js:86-93`, does not set `agentType`. The default general-purpose agent is used, which has write tools, so it works.
 
 ### 3.2 The write result is not verified (why the failure is disguised)
@@ -64,14 +64,14 @@ The output of `grep -n "agentType" plugins/sdlc/workflows/*.js` was compared wit
 design.js:91 is the only place where a read-only agent is assigned to work that requires writing.
 
 ## 5. Proposed fixes
-1. **Change the agent type.** Remove `agentType` at design.js:91 so that general-purpose is used.
+1. Change the agent type: remove `agentType` at design.js:91 so that general-purpose is used.
    - If architect's design perspective is needed, give architect only a read-only review in the approaches step (design.js:53).
    - Leave writing the document to an agent that has write tools.
-2. **Verify the write result.** After writing, check that the file actually exists.
+2. Verify the write result: after writing, check that the file actually exists.
    - For example, receive `{ written: boolean, path }` through a schema, and when `written=false`, stop immediately with `stopReason: "error"` and return the cause.
    - Apply the same to the identical pattern at `analyze.js:93-94`.
-3. **Block before judging.** When the judges return "target file missing", do not keep looping with a score of 0. End with an error.
-4. **Prevent regressions.** Add a static check that compares the action a workflow requires with the agent's `tools`.
+3. Block before judging: when the judges return "target file missing", do not keep looping with a score of 0. End with an error.
+4. Prevent regressions: add a static check that compares the action a workflow requires with the agent's `tools`.
    - For example, check that the agentType of an agent() call whose prompt says "write to … / save" has Write.
    - Put this check into the release checks.
 

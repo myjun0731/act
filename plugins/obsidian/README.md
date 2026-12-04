@@ -1,6 +1,6 @@
 # obsidian
 
-Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버 플러그인. 서버는 PyPI의 `mcp-obsidian` 0.2.3을 `uvx`로 실행한다.
+Obsidian 볼트의 노트를 Claude가 읽고 쓸 수 있게 해 주는 MCP 서버 플러그인이다. 서버는 PyPI의 `mcp-obsidian` 0.2.3을 `uvx`로 실행한다.
 
 ```
 /plugin install obsidian --marketplace myjun0731/act

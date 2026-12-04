@@ -282,7 +282,7 @@ common = """
 ```toml
 # BAD — breaks on other machines
 [vars]
-PROJECT_DIR = "/home/alice/projects/myapp"
+PROJECT_DIR = "/srv/alice/projects/myapp"
 
 # GOOD — use Flox environment variables
 [vars]

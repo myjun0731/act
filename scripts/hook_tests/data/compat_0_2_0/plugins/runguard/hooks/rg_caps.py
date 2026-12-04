@@ -1,0 +1,50 @@
+"""Runtime capability constants observed by the 1a-0 spike (Claude Code CLI 2.1.331).
+
+Values change shipped defaults and documentation wording only. Tests pin caps explicitly.
+"""
+
+# Q-01
+SUBAGENT_BLOCK_SUPPORTED = True
+# Q-01, Q-02, Q-15
+BLOCK_MODE_SHIPPABLE = True
+# Q-12
+PARENT_ID_FIELD = None
+# Q-09
+PLUGIN_ONFAILURE = True
+# Q-02
+WORKFLOW_AGENTS_FIRE_HOOKS = True
+# Q-13
+BASH_FAILURE_EVENT = "PostToolUseFailure"
+# Q-14
+WORKFLOW_RESPONSE_STRUCTURED = False
+# Q-05
+TOOLS_OMITTED_INCLUDES_AGENT = True
+# Q-11
+STOP_HOOKS_COMBINE = "any_block_continues"
+# Q-15
+TURN_BOUNDARY = "prompt"
+# Q-16
+RESUME_KEEPS_SESSION_ID = True
+# Q-17
+WORKTREE_INHERITS_PROJECT_DIR = True
+
+_NAMES = (
+    "SUBAGENT_BLOCK_SUPPORTED",
+    "BLOCK_MODE_SHIPPABLE",
+    "PARENT_ID_FIELD",
+    "PLUGIN_ONFAILURE",
+    "WORKFLOW_AGENTS_FIRE_HOOKS",
+    "BASH_FAILURE_EVENT",
+    "WORKFLOW_RESPONSE_STRUCTURED",
+    "TOOLS_OMITTED_INCLUDES_AGENT",
+    "STOP_HOOKS_COMBINE",
+    "TURN_BOUNDARY",
+    "RESUME_KEEPS_SESSION_ID",
+    "WORKTREE_INHERITS_PROJECT_DIR",
+)
+
+
+def as_dict():
+    """Return all caps as a plain dict."""
+    g = globals()
+    return {name: g[name] for name in _NAMES}

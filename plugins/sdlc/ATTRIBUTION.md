@@ -15,3 +15,14 @@ sdlc의 워크플로·`pipeline` 스킬은 act 자체 저작물이다. 아래 �
 - **opensource-pipeline**: ECC 에이전트 `opensource-forker`·`opensource-sanitizer`·`opensource-packager`(ECC@`4adeee6`, MIT)의 본문을 `references/{forker,sanitizer,packager}-protocol.md`로 가져왔다. act에는 이 에이전트가 없어 각 단계를 `general-purpose` 서브에이전트로 돌리고, 프롬프트가 해당 프로토콜 파일을 먼저 읽게 했다. 에이전트 frontmatter(tools·model)는 뺐다.
 - 스크립트: docs-governance `audit-docs.py` — 감사 대상 저장소의 git 설정이 헬퍼를 실행하지 못하게 `-c core.fsmonitor=false --no-pager`, 한국어 Windows 콘솔에서 죽던 출력 인코딩을 `errors="replace"`로. 모듈 지침 역할을 `AGENTS.md` → `CLAUDE.md`로 바꾸고(루트에서 헌법 파일과 같으면 한 번만 보고), 같은 파일·링크를 두 번 검사하지 않게, `--root`가 하위 폴더여도 `git show HEAD:./<경로>`로 읽게, `python -I`로 실행해도 같은 폴더의 헬퍼 모듈을 찾게 고쳤다. `module_audit.py` — 모듈 지침 파일을 `AGENTS.md` → 중첩 `CLAUDE.md`로, 루트 지침(`CLAUDE.md`·`.claude/CLAUDE.md`)은 모듈 근거로 세지 않게. `markdown_links.py`는 변경 없음. story-lifecycle `ledger.js` — 변경 없음(argv 실행·O_EXCL/O_NOFOLLOW).
 - 그 외 공통: `tdd-workflow`·`verification-loop` → dev-toolkit 이름, ECC 전용 스킬(project-flow-ops·unified-memory·github-ops 등)·커맨드(`/epic-*`·`/plan-prd`·`/save-session`) 참조 삭제, 공식 플러그인 이름은 "설치돼 있으면"으로.
+
+## gstack 개념 참고 (0.7.0)
+`retro` 스킬과 `pipeline/hitl-gate.md`는 act 자체 저작물이다. gstack(https://github.com/garrytan/gstack, MIT License)의 아래 항목은 개념만 참고했고 코드나 문구는 옮기지 않았다. 그래서 THIRD_PARTY_NOTICES.md에 추가할 원문이 없다.
+
+- retro → 회고 스킬(`skills/retro/SKILL.md`)
+- plan-eng-review, office-hours → HITL 게이트 질문 형식(`skills/pipeline/hitl-gate.md`)
+
+| 개념 | 출처 | 커밋 | 라이선스 | 사용 방식 |
+|---|---|---|---|---|
+| retro | garrytan/gstack | 0b7af8a | MIT | concept reference (no code or text ported) |
+| plan-eng-review, office-hours (gate concept) | garrytan/gstack | 0b7af8a | MIT | concept reference (no code or text ported) |

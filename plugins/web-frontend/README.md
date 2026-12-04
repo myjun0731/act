@@ -1,15 +1,14 @@
 # web-frontend
 
-웹 프론트엔드 스킬: React·Vue·Angular·Nuxt·Next.js·Vite 패턴, 접근성(WCAG)·i18n·모션·디자인 시스템·SEO. ECC(MIT) 내재화.
-
+웹 프론트엔드 개발용 스킬 모음이다. React·Vue·Angular·Nuxt·Next.js·Vite 패턴과 접근성(WCAG)·i18n·모션·디자인 시스템·SEO를 다룬다.
 
 ```
 claude plugin install web-frontend@act
 ```
 
-- **opt-in**: allinone에 포함되지 않는다. 필요할 때만 `claude plugin install web-frontend@act`로 설치한다.
-- **독립 동작**: ECC 하네스(커맨드·에이전트·훅·메모리) 없이 동작하도록 고쳐서 넣는다. `python scripts/check_skills.py --plugin web-frontend`이 ERROR 0이어야 한다.
-- 출처와 변경 내용은 [ATTRIBUTION.md](ATTRIBUTION.md), 원본 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
+- allinone에 포함되지 않는 opt-in 플러그인이다. 필요할 때만 `claude plugin install web-frontend@act`로 설치한다.
+- 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin web-frontend` 결과가 ERROR 0이어야 한다.
+- 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.
 
 ## 구성
 
@@ -33,7 +32,7 @@ claude plugin install web-frontend@act
 | `nuxt4-patterns` | Nuxt 4 app patterns for hydration safety, performance, route rules, lazy loading, and SSR-safe data fetching with useFetch and useAsyncData. |
 | `react-native-patterns` | React Native and Expo app patterns — Expo Router navigation, state separation (server/client/route/form), TanStack Query data fetching with Zod, perf… |
 | `react-patterns` | React 18/19 patterns including hooks discipline, server/client component boundaries, Suspense + error boundaries, form actions, data fetching, state … |
-| `react-performance` | React and Next.js performance optimization patterns adapted from Vercel Engineering's React Best Practices (https://github.com/vercel-labs/agent-skil… |
+| `react-performance` | React and Next.js performance optimization patterns. Organizes 70+ rules across 8 priority categories (waterfalls, bundle size, re-render and more). |
 | `react-testing` | React component testing with React Testing Library, Vitest/Jest, MSW for network mocking, accessibility assertions with axe, and the decision boundar… |
 | `seo` | Audit, plan, and implement SEO improvements across technical SEO, on-page optimization, structured data, Core Web Vitals, and content strategy. |
 | `ui-to-vue` | Use when the user has UI screenshots or design exports that need batch conversion into Vue 3 components, especially with Vant, Element Plus, or Ant D… |

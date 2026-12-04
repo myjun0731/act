@@ -1,6 +1,6 @@
 # design-eng
 
-디자인 엔지니어링과 애니메이션 작업용 플러그인.
+웹 UI의 모션과 디자인 완성도를 다루는 디자인 엔지니어링 플러그인이다. 애니메이션을 넣을 곳을 고르고, 모션을 정확한 용어로 설명하고, 기존 애니메이션 코드를 감사·리뷰하는 스킬 7개가 들어 있다.
 
 ```
 /plugin install design-eng --marketplace myjun0731/act
@@ -18,7 +18,7 @@
 | pick-ui-library | 작업에 맞는 프런트엔드 라이브러리 선택 | `/design-eng:pick-ui-library` |
 
 ## 의존성
-없음. 0.2.0부터 design-for-ai(`ryanthedev/design-for-ai`)에 의존하지 않는다. 디자인 조사·목업 도구가 필요하면 원 저장소에서 따로 설치한다(`NOTICE.md` 참고).
+없음. 0.2.0부터 design-for-ai(`ryanthedev/design-for-ai`)에 의존하지 않는다. 디자인 조사·목업 도구가 필요하면 그 저장소에서 따로 설치한다(`NOTICE.md` 참고).
 
-## 출처
-`NOTICE.md` 참고.
+## 라이선스
+포함된 자료의 라이선스 고지는 [NOTICE.md](NOTICE.md)에 있다.

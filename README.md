@@ -49,24 +49,26 @@ claude plugin marketplace add anthropics/claude-plugins-official
 
 | 플러그인 | 상태 | 내용 |
 |---|---|---|
-| allinone | 0.5.4 | 메타 플러그인: core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research + 공식 플러그인 8종 |
-| dev-toolkit | 0.12.6 | Java·Spring·DB·레거시·설계·협업·디버깅·TDD·PICT·MCP·코드 품질·외부 연동(Jira·CodeScene·Exa·웹 조사 등, MCP 필요) 스킬 62, 동적 워크플로 11, 리뷰·구현 에이전트 16, 커버리지 커맨드, 규칙 원본 |
-| core | 0.5.7 | 비밀파일 가드·prettier 훅, 상태줄, /remember·/recall, /core:setup, 설정 정리·스킬 점검 스킬 5 |
-| sdlc | 0.6.4 | 분석→설계→구현→테스트→리뷰→보고서 동적 워크플로 7 + 진행 스킬(`/sdlc:pipeline`) + 스킬 17(orch-* 시나리오 오케스트레이션 6, production-audit, search-first, 이슈 리뷰·문서·모듈 거버넌스·스토리 진행·오픈소스 공개 파이프라인 등). 분석·설계는 사용자 지정 품질까지 반복, 이후 자동 연계. review는 2계층(제네릭+유형별 전문 리뷰어+보안 상시 레인), dev-toolkit 전문 에이전트·스킬 재사용(의존, 미설치 시 제네릭 폴백). 토큰 모델 라우팅(judges·리뷰어·verify→sonnet, 기계→haiku) |
-| agentic | 0.4.5 | 에이전트 아키텍처·루프·파이프라인·보안 설계·평가·멀티에이전트 협의 스킬 41 (외부 원본 내재화, MIT) |
-| design-eng | 0.2.2 | 디자인·애니메이션 스킬 7종 |
-| overkill | 0.1.3 | 더 고급·극대화된 대안을 복잡도 점수와 함께 제시 (santiago-vargas-de-kruijf/claude-overkill 사본, MIT) |
-| recursive-research | 2.2.1 | 출처 등급·체크포인트를 갖춘 재귀 심층 조사 (Anjos2/recursive-research 사본, MIT) |
-| lang-toolkit | 0.2.3 | 언어·백엔드 프레임워크 스킬 (C++·C#·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun, Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor·tinystruct, Godot) 43, 언어별 리뷰어·빌드 해결 에이전트 17. ECC 내재화, allinone 미포함 |
-| security | 0.1.2 | 보안 리뷰·OWASP Top 10:2025 외곽 진단·버그바운티·리버스 엔지니어링·트레이딩 에이전트 보안·Claude 설정 스캔(AgentShield) 스킬 6. ECC 내재화, allinone 미포함 |
-| data-db | 0.1.2 | ClickHouse·Redis 스킬 2. ECC 내재화, allinone 미포함 |
-| web-frontend | 0.2.4 | React·Vue·Angular·Nuxt·Next.js·Vite, 접근성·i18n·모션·디자인 시스템 스킬 22(React 패턴·성능·테스트, SEO 포함), react-build-resolver 에이전트. ECC 내재화, allinone 미포함 |
-| mobile | 0.3.0 | Android/KMP·Compose·Flutter 스킬 5, Flutter 리뷰어·Dart 빌드 해결 에이전트 2. ECC 내재화, allinone 미포함 |
-| infra-devops | 0.1.3 | Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크·네트워크 진단·Platform Factory 스킬 15. ECC 내재화, allinone 미포함 |
-| web3 | 0.1.2 | DeFi AMM 보안·EVM 소수점·keccak256·예측시장 검토 스킬 5. ECC 내재화, allinone 미포함 |
-| ml | 0.2.2 | PyTorch·ML 도입·추천 파이프라인·벵골어 NLP·MLE 워크플로 스킬 5, pytorch-build-resolver 에이전트. ECC 내재화, allinone 미포함 |
-| media-docs | 0.1.5 | Manim 영상·UI 데모 녹화·HTML 슬라이드 + 외부 서비스 연동(fal.ai·VideoDB·Nutrient·Google Workspace·Blender) 스킬 9. ECC 내재화, allinone 미포함 |
-| obsidian | 0.1.3 | Obsidian MCP (API 키는 설치 시 입력, allinone 미포함) |
+| allinone | 0.5.5 | act의 기본 묶음을 한 번에 설치하는 메타 플러그인이다. core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research와 공식 플러그인 8종이 함께 설치된다. |
+| dev-toolkit | 0.12.7 | Java·Spring·DB·레거시 개발에 쓰는 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개를 담은 기본 개발 도구다. 설계, 디버깅, TDD, PICT 조합 시험, 코드 품질 점검, Jira·CodeScene 같은 외부 연동(MCP 필요)까지 다룬다. allinone 포함. |
+| core | 0.5.8 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 5개로 `~/.claude` 설정을 정리하고 스킬 품질을 점검한다. allinone 포함. |
+| sdlc | 0.7.1 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
+| agentic | 0.4.6 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
+| design-eng | 0.2.3 | UI 디자인과 애니메이션 작업용 스킬 7개다. 화면 동작을 다듬거나 애니메이션을 넣을 곳을 찾을 때 쓴다. allinone 포함. |
+| overkill | 0.1.4 | 실용적인 답 대신 고급 자료구조·분산 알고리즘·니치 프레임워크 같은 극대화된 대안을 복잡도 점수와 함께 보여 준다. 지금 방식보다 나은 선택지가 있는지 넓게 살펴볼 때 쓴다. allinone 포함. |
+| recursive-research | 2.2.2 | 질문을 하위 질문으로 나눠 재귀적으로 조사하고 출처마다 신뢰 등급을 매긴다. 디스크 체크포인트가 있어 컨텍스트가 압축돼도 조사를 이어 갈 수 있다. allinone 포함. |
+| lang-toolkit | 0.2.4 | C++·C#·F#·Go·Kotlin·Python·Rust·TypeScript 등 언어와 Django·FastAPI·Laravel·NestJS·Rails 같은 백엔드 프레임워크 스킬 43개, 언어별 리뷰어·빌드 해결 에이전트 17개다. allinone 미포함. |
+| security | 0.1.3 | 보안 리뷰, OWASP Top 10:2025 외곽 진단, 버그바운티, 리버스 엔지니어링, 트레이딩 에이전트 보안, Claude 설정 보안 스캔 스킬 6개다. allinone 미포함. |
+| data-db | 0.1.3 | ClickHouse와 Redis 스킬 2개다. 관계형 DB 스킬은 dev-toolkit에 있으며, allinone 미포함. |
+| web-frontend | 0.2.5 | React·Vue·Angular·Nuxt·Next.js·Vite, 접근성·i18n·모션·디자인 시스템·SEO 스킬 22개와 React 빌드 오류를 고치는 에이전트다. allinone 미포함. |
+| mobile | 0.3.1 | Android/KMP·Compose·Flutter 스킬 5개와 Flutter 리뷰어·Dart 빌드 해결 에이전트 2개다. allinone 미포함. |
+| infra-devops | 0.1.4 | Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단 스킬 15개다. allinone 미포함. |
+| web3 | 0.1.3 | DeFi AMM 보안, EVM 토큰 소수점, keccak256 해시, 예측시장 오라클과 리스크를 검토하는 스킬 5개다. allinone 미포함. |
+| ml | 0.2.3 | PyTorch 패턴, ML 도입, 추천 파이프라인, 벵골어 NLP, MLE 워크플로 스킬 5개와 PyTorch 빌드 해결 에이전트다. allinone 미포함. |
+| media-docs | 0.1.6 | Manim 영상, UI 데모 녹화, HTML 슬라이드와 fal.ai·VideoDB·Nutrient·Google Workspace·Blender 연동 스킬 9개다. allinone 미포함. |
+| obsidian | 0.1.4 | Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버다. API 키는 설치할 때 입력하며, allinone 미포함. |
+| qa | 0.1.1 | 브라우저 시험 도구의 역할, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 방법을 정리한 안내 문서다(훅·스킬 없음). allinone 미포함. |
+| runguard | 0.6.1 | 위험한 셸 명령을 막고 실행 기록, 반복 실패 차단, 편집 범위 freeze, 기대 플러그인 목록 대조, StopFailure 기록을 제공하는 안전 훅이다(레포마다 `/runguard:enable`로 켬). 훅이 명령을 막고 레포에 기록을 쓰기 때문에 따로 설치하게 했고, 설치한 사람만 레지스트리 대조와 StopFailure 기록을 받는다(CLI 2.1.322·2.1.331에서 확인). allinone 미포함. |
 
 ## 메인테이너
 

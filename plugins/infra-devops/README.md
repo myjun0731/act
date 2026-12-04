@@ -1,15 +1,14 @@
 # infra-devops
 
-인프라·네트워크 스킬: Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단·설정 검증. ECC(MIT) 내재화.
-
+인프라와 네트워크 작업용 스킬 모음이다. Kubernetes·Terraform·Flox·Uncloud 같은 인프라 도구, 홈랩 네트워크(VLAN·DNS·WireGuard) 구성, 네트워크 진단과 설정 검증을 다룬다.
 
 ```
 claude plugin install infra-devops@act
 ```
 
-- **opt-in**: allinone에 포함되지 않는다. 필요할 때만 `claude plugin install infra-devops@act`로 설치한다.
-- **독립 동작**: ECC 하네스(커맨드·에이전트·훅·메모리) 없이 동작하도록 고쳐서 넣는다. `python scripts/check_skills.py --plugin infra-devops`이 ERROR 0이어야 한다.
-- 출처와 변경 내용은 [ATTRIBUTION.md](ATTRIBUTION.md), 원본 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
+- allinone에 포함되지 않는 opt-in 플러그인이다. 필요할 때만 `claude plugin install infra-devops@act`로 설치한다.
+- 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin infra-devops` 결과가 ERROR 0이어야 한다.
+- 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.
 
 ## 구성
 

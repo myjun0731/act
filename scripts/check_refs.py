@@ -292,7 +292,7 @@ def extract_and_check(root, plugins, skills_global):
                     return
                 if nm in plugins[ns].get("orchestrators", set()):
                     add("ERROR", "workflow", ref, rel,
-                        f"워크플로 참조 '{ref}' — 대상이 오케스트레이터(workflow() 호출)라 workflow()로 부르면 2단 중첩(런타임 throw). 리프만 호출하라")
+                        f"워크플로 참조 '{ref}' — 대상이 오케스트레이터(workflow() 호출)라 workflow()로 부르면 워크플로→워크플로(workflow-to-workflow) 2단 중첩(런타임 throw). 리프만 호출하라. 이 규칙은 워크플로 중첩에만 적용되며 서브에이전트 Agent 중첩은 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH 이내에서 허용된다(docs/prd-ecosystem/LAYERING.md)")
 
             for ref in sorted(lit_wf):
                 _chk_wf(ref, True)

@@ -32,6 +32,9 @@ Rules
   - If origin's tag list cannot be read (git ls-remote fails), the run stops instead of guessing.
   - The plugin validate gate fails closed at rc/ga when the claude CLI is missing (dev/beta: warning).
   - A failed (or impossible, no gh) GitHub Release exits 1 and prints the exact gh command to retry it.
+  - Pre-check 4.7: `check_neutral.py --require-terms --changed-since <previous seed>` (public hygiene incl. private
+    terms) blocks rc/ga on any non-zero exit and warns at dev-beta/public-beta/rsr (stderr); `test_hooks.py -k static.`
+    blocks every stage. Run the full `test_hooks.py` by hand before rc/ga.
 
 Usage
   python scripts/release.py --stage dev-beta            # preview (changes nothing)
@@ -217,6 +220,69 @@ def show_cmd(cmd):
     return " ".join(f'"{c}"' if (" " in c or not c) else c for c in cmd)
 
 
+NEUTRAL_STRICT = ("rc", "ga")
+PRECHECK_TIMEOUT = 900
+
+
+def neutral_policy(stage, rc):
+    """Verdict for the exit code of `check_neutral.py --require-terms` (0 ok, 1 findings, 2 configuration error such
+    as a missing/empty/unreadable private terms file, anything else = could not run): "ok" | "warn" | "error".
+    rc and ga block on any non-zero code; dev-beta, public-beta and rsr only warn."""
+    if rc == 0:
+        return "ok"
+    return "error" if stage in NEUTRAL_STRICT else "warn"
+
+
+def neutral_ref(stage, existing, base):
+    """The --changed-since ref for the hygiene check, or None to scan the whole tree.
+    Prereleases: the channel's previous seed (previous_seed). ga/rsr: the highest plain v<x.y.z> tag."""
+    cfg = STAGES[stage]
+    if cfg["kind"] == "pre":
+        return previous_seed(existing, base, cfg["suffix"]) if base else None
+    best = None
+    for t in existing:
+        m = re.match(r"^v(\d+(?:\.\d+)*)$", t)
+        if m:
+            bt = _base_tuple(m.group(1))
+            if bt is not None and (best is None or bt > best[0]):
+                best = (bt, t)
+    return best[1] if best else None
+
+
+def _run_check(argv):
+    """(exit code, last output lines) of a check script; -1 when it could not run."""
+    try:
+        r = subprocess.run([sys.executable, *argv], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=PRECHECK_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return -1, f"{type(e).__name__}"
+    lines = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
+    return r.returncode, " / ".join(lines[-3:])
+
+
+def precheck_neutral(stage, ref):
+    """4.7: public hygiene (check_neutral --require-terms) and the static hook cases (test_hooks -k static.).
+    Returns (errors, warns). The hygiene verdict follows neutral_policy; a static failure blocks at every stage.
+    A hygiene warning is also written to stderr right away."""
+    errors, warns = [], []
+    scope = ["--changed-since", ref] if ref else ["."]
+    rc, out = _run_check([str(ROOT / "scripts" / "check_neutral.py"), "--require-terms", *scope])
+    verdict = neutral_policy(stage, rc)
+    if verdict != "ok":
+        what = "기준 " + ref if ref else "저장소 전체"
+        msg = (f"check_neutral({what}) 종료 코드 {rc}: {out} "
+               "(금칙어 파일: ACT_PRIVATE_TERMS_FILE 또는 ~/.config/act/private-terms.txt)")
+        if verdict == "error":
+            errors.append(msg)
+        else:
+            warns.append(msg)
+            print(f"[release] 경고: {msg}", file=sys.stderr)
+    rc, out = _run_check([str(ROOT / "scripts" / "test_hooks.py"), "-k", "static."])
+    if rc != 0:
+        errors.append(f"test_hooks -k static. 실패(종료 코드 {rc}): {out}")
+    return errors, warns
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=list(STAGES.keys()), help="릴리스 채널 단계")
@@ -398,6 +464,17 @@ def main():
     except Exception as e:
         # If the gate cannot run, that is a failure, not a pass (fail closed).
         errors.append(f"skillcheck 를 실행하지 못함: {type(e).__name__}: {e}")
+
+    # 4.7) public hygiene + static hook cases. check_neutral --require-terms checks files changed since the channel's
+    #      previous seed (ga/rsr: the last plain v<x.y.z>; none: the whole tree); a non-zero exit (findings, missing or
+    #      empty private terms file, cannot run) blocks rc/ga and only warns at dev-beta/public-beta/rsr.
+    #      test_hooks -k static. failing blocks every stage. The full harness (test_hooks.py) is a manual rc/ga step.
+    try:
+        e47, w47 = precheck_neutral(a.stage, neutral_ref(a.stage, existing, base))
+        errors += e47
+        warns += w47
+    except Exception as e:
+        errors.append(f"4.7 사전 점검을 실행하지 못함: {type(e).__name__}: {e}")
 
     # 5) output
     print(f"[release] stage={a.stage}  branch={branch}  HEAD {head[:7]}")

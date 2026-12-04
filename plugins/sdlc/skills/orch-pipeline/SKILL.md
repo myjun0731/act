@@ -110,8 +110,10 @@ This family is **gated, not autonomous**:
 1. **GATE 1 — after Plan.** Present the `task_list` (`02-tasks.json` summary);
    do not write implementation code until the user approves. This is the sdlc
    design approval; `sdlc:analyze` keeps its own user approval before design runs.
+   Ask in the format of `../pipeline/hitl-gate.md` (row `design`).
 2. **GATE 2 — before Commit.** Present `REPORT.md` highlights, the diff summary,
    and proposed messages; do not commit until the user confirms.
+   Ask in the format of `../pipeline/hitl-gate.md` (row `report`).
 
 Everything between the gates flows without stopping — the same automatic segment
 (implement → test → review → report) as `/sdlc:pipeline`. Return to the user early

@@ -1,7 +1,7 @@
 {
   "name": "infra-devops",
-  "version": "0.1.3",
-  "description": "인프라·네트워크 스킬: Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단·설정 검증. ECC(MIT) 내재화.",
+  "version": "0.1.4",
+  "description": "인프라·네트워크 스킬: Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단·설정 검증.",
   "author": {
     "name": "Kim Myoung-jun"
   },
