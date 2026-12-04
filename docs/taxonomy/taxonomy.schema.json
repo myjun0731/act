@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "taxonomy.schema.json",
+  "title": "act plugin taxonomy",
+  "description": "Source data for the plugin taxonomy (design 2.2, AC-003-1). Every plugin has a layer; role and object plugins have non-empty include and exclude lists; stack, domain and vendored plugins carry the keep rule (R4 or R8, AC-003-3); a plugin left out of allinone states why, except the shell and the bundle itself.",
+  "type": "object",
+  "required": ["version", "ruleOrder", "r2Order", "stageOrder", "stackKeywords", "clusters", "plugins", "marketplaceOrder", "official", "deprecated", "lastGaTag2x"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "ruleOrder": {"type": "string", "pattern": "^R[0-9](>R[0-9])+$"},
+    "r2Order": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": ["security", "data", "infra", "agentic-host"]}
+    },
+    "stageOrder": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": ["analyze", "design", "implement", "test", "review", "docs", "report"]}
+    },
+    "stagePlugins": {
+      "type": "object",
+      "propertyNames": {"enum": ["analyze", "design", "implement", "test", "review", "docs", "report"]},
+      "additionalProperties": {"$ref": "#/$defs/pluginName"}
+    },
+    "r2Plugins": {
+      "type": "object",
+      "propertyNames": {"enum": ["security", "data", "infra", "agentic-host"]},
+      "additionalProperties": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/pluginName"}}
+    },
+    "stackKeywords": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_-]*$"},
+      "additionalProperties": {
+        "type": "array", "minItems": 1, "uniqueItems": true,
+        "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"}
+      }
+    },
+    "clusters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "members"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "type": {"enum": ["link", "script-call", "orchestrator"]},
+          "orchestrator": {"$ref": "#/$defs/elementRef"},
+          "members": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"$ref": "#/$defs/elementRef"}}
+        }
+      }
+    },
+    "plugins": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/pluginName"},
+      "additionalProperties": {"$ref": "#/$defs/plugin"}
+    },
+    "marketplaceOrder": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/pluginName"}},
+    "official": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "marketplace"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/pluginName"},
+          "marketplace": {"const": "claude-plugins-official"}
+        }
+      }
+    },
+    "deprecated": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/pluginName"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["removeIn"],
+        "additionalProperties": false,
+        "properties": {"removeIn": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}}
+      }
+    },
+    "lastGaTag2x": {"type": "string", "pattern": "^v2\\.[0-9]+\\.[0-9]+$"}
+  },
+  "$defs": {
+    "pluginName": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "elementRef": {"type": "string", "pattern": "^[a-z][a-z0-9-]*:[a-z0-9][a-z0-9-]*$"},
+    "nonEmptyStrings": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "plugin": {
+      "type": "object",
+      "required": ["layer", "allinone"],
+      "additionalProperties": false,
+      "properties": {
+        "layer": {"enum": ["foundation", "role", "object", "stack", "domain", "vendored", "shell", "bundle"]},
+        "role": {"enum": ["research", "arch", "build", "qa", "review", "docs"]},
+        "include": {"$ref": "#/$defs/nonEmptyStrings"},
+        "exclude": {"$ref": "#/$defs/nonEmptyStrings"},
+        "keepRule": {"enum": ["R4", "R8"]},
+        "stacks": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$"}},
+        "allinone": {"type": "boolean"},
+        "allinoneReason": {"type": "string", "minLength": 10}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"layer": {"enum": ["role", "object"]}}},
+          "then": {"required": ["include", "exclude"]}
+        },
+        {
+          "if": {"properties": {"layer": {"const": "role"}}},
+          "then": {"required": ["role"]},
+          "else": {"not": {"required": ["role"]}}
+        },
+        {
+          "if": {"properties": {"layer": {"enum": ["stack", "domain", "vendored"]}}},
+          "then": {"required": ["keepRule"]},
+          "else": {"not": {"required": ["keepRule"]}}
+        },
+        {
+          "if": {"properties": {"layer": {"const": "stack"}}},
+          "then": {"required": ["stacks"], "properties": {"keepRule": {"const": "R4"}}},
+          "else": {"not": {"required": ["stacks"]}}
+        },
+        {
+          "if": {"properties": {"layer": {"enum": ["domain", "vendored"]}}},
+          "then": {"properties": {"keepRule": {"const": "R8"}}}
+        },
+        {
+          "if": {
+            "properties": {"allinone": {"const": false}, "layer": {"not": {"enum": ["shell", "bundle"]}}}
+          },
+          "then": {"required": ["allinoneReason"]},
+          "else": {"not": {"required": ["allinoneReason"]}}
+        }
+      ]
+    }
+  }
+}

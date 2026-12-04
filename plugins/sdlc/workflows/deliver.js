@@ -14,19 +14,25 @@ export const meta = {
 const A = (args && typeof args === 'object') ? args : {}
 const maxCycles = Math.max(1, Math.floor(Number.isFinite(A.maxCycles) ? A.maxCycles : 2))  // 0/negative/NaN would skip the verification cycle entirely and yield a false 'completed', so guarantee at least 1 (NaN is also typeof==='number', hence the isFinite guard)
 const steps = []
-// Leaves this calls (scripts/check_refs.py validates `sdlc:<leaf>` references against this array)
+// Leaf -> owning plugin. Every leaf call (sdlc segments and opt-in augmentation) goes through this table;
+// scripts/check_refs.py resolves each entry strictly (an unresolved entry is an ERROR).
+// Generated region — edit docs/taxonomy/mapping.json, not this block.
+// <gen:leaf-table>
+const LEAF = { 'implement': 'sdlc', 'test': 'sdlc', 'review': 'sdlc', 'report': 'sdlc', 'impact-analysis': 'dev-toolkit', 'sql-db-audit': 'dev-toolkit', 'migration-verify': 'dev-toolkit', 'test-coverage-boost': 'dev-toolkit' }
+// </gen:leaf-table>
+// sdlc segment leaves (whitelist for leaf())
 const LEAVES = ['implement', 'test', 'review', 'report']
 
 async function leaf(name, a) {
   if (LEAVES.indexOf(name) < 0) throw new Error(`unknown leaf ${name}`)
-  log(`▶ sdlc:${name}`)
+  log(`▶ ${LEAF[name]}:${name}`)
   try {
-    const r = await workflow(`sdlc:${name}`, Object.assign({}, A, a || {}))
+    const r = await workflow(`${LEAF[name]}:${name}`, Object.assign({}, A, a || {}))
     steps.push({ step: name, ok: true, result: r })
     return r
   } catch (e) {
     const msg = String((e && e.message) ? e.message : e)
-    log(`✖ sdlc:${name} failed: ${msg}`)  // surface runtime failures immediately (otherwise buried in steps and indistinguishable from 'no result')
+    log(`✖ ${LEAF[name]}:${name} failed: ${msg}`)  // surface runtime failures immediately (otherwise buried in steps and indistinguishable from 'no result')
     steps.push({ step: name, ok: false, error: msg })
     return null
   }
@@ -99,7 +105,7 @@ if (status !== 'blocked') {
   }
 }
 
-// Augment (opt-in: args.augment): only once after the test↔review cycle converges (not a loop), call dev-toolkit "leaf" workflows
+// Augment (opt-in: args.augment): only once after the test↔review cycle converges (not a loop), call augmentation "leaf" workflows (plugin from LEAF)
 // as one-level siblings. Orchestrators are forbidden (deliver→orchestrator→... = two-level nesting → runtime throw).
 // The results (Markdown strings) never go into the gate; they flow only into the report augmentation via outcome.augment (preserves determinism).
 const augment = []
@@ -115,9 +121,9 @@ if (A.augment && status !== 'blocked') {
   if (changed.some((f) => /(migration|flyway|liquibase|changelog|\.ddl$)/.test(low(f)) || /(entity\.java$|\/entit(y|ies)\/)/.test(low(f)))) targets.push('migration-verify')
   const picked = targets.filter((t) => AUGMENT_LEAVES.indexOf(t) >= 0)  // whitelist (blocks orchestrators)
   const runLeafAug = async (name) => {
-    log(`▶ augment dev-toolkit:${name}`)
+    log(`▶ augment ${LEAF[name]}:${name}`)
     try {
-      const r = await workflow(`dev-toolkit:${name}`, A.baseRef ? { target: A.baseRef } : {})
+      const r = await workflow(`${LEAF[name]}:${name}`, A.baseRef ? { target: A.baseRef } : {})
       const rep = (typeof r === 'string') ? r : (r == null ? '' : JSON.stringify(r))  // avoid '[object Object]' when an object is returned
       return { step: name, ok: true, report: rep.slice(0, 8000) }
     } catch (e) {

@@ -40,7 +40,7 @@ const md = await agent(
   },
 )
 // Give path only when actually saved — fixes the defect where path was returned even when the write was denied, so deliver reported a missing REPORT.md (observed in a real run).
-// NO_RESULT must keep the words "no result": the regression mock wfmock_r4_sdlc.cjs asserts /no result/ on this error.
+// NO_RESULT must keep the words "no result": regression cases run under the mock runner scripts/wfmock.cjs may match /no result/ on this error.
 const NO_RESULT = 'report agent returned no result'
 const written = !!(md && md.written === true && !(typeof md.bytes === 'number' && md.bytes <= 0))
 if (!written) log(`⚠ Writing ${OUT} failed — ${String((md && md.reason) || NO_RESULT).slice(0, 200)} (body preserved in the return value report)`)

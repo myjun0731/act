@@ -14,6 +14,20 @@ Severity
          the reference is directly followed by the Korean or English word for 'guidance' (the "X skill guidance" idiom in either language), to suppress false positives
   INFO   near-duplicate skill names (e.g. database-migration vs database-migrations)
 
+Taxonomy extensions (each finding also carries a stable "code"; kind/severity of the older checks are unchanged)
+  dependencies + optionalDependencies both count as declared (bare names, or objects with no marketplace).
+  WARN   undeclared       workflow('q:x') / workflow(`q:${..}`) / leaf-table entry into another local plugin q that is
+                          in neither dependencies nor optionalDependencies (agentType falls back at runtime, so it is
+                          not warned; --coupling lists every cross-plugin edge including agentType)
+  ERROR  leaf-unresolved  an entry of a `// <gen:leaf-table>` ... `// </gen:leaf-table>` table ({leaf: plugin}) does not
+                          resolve. Every entry is strict (unlike the template estimate below). leaf-table = malformed table
+  ERROR  nest-depth       workflow() targets an orchestrator (workflow -> workflow -> leaf, runtime throw)
+  ERROR  shell-ref        workflow()/agentType/leaf-table names a deprecated shell plugin
+                          (local plugin data/deprecated-plugins.json, generated from B5)
+  ERROR  doc-token        a `plugin:name` token in SKILL.md / skill docs, agent bodies, commands or README.md names a
+                          local plugin that has no such skill, agent, workflow or command (files inside a shell plugin
+                          are exempt: its README carries the conversion table)
+
 The prompt-wording checks (skill references, write requests) are language-agnostic: they catch Korean and English wording.
 A regression where translating or rewriting prompts silently disables a check is caught by the --self-test canary.
 
@@ -22,6 +36,7 @@ Usage
   python scripts/check_refs.py --format json    # JSON output
   python scripts/check_refs.py --strict         # exit 1 on WARN too (for rc/ga)
   python scripts/check_refs.py --self-test      # canary: a temp fixture (English and Korean injections) proves both guards are alive
+  python scripts/check_refs.py --coupling       # JSON: cross-plugin edges {from, to, via, declared} (AC-005-3)
 """
 import argparse, json, re, sys, tempfile
 from pathlib import Path
@@ -179,13 +194,10 @@ def build_inventory(root):
             continue
         pj = json.loads(pj_path.read_text(encoding="utf-8"))
         name = pj.get("name") or e.get("name")
-        deps = set()  # declared local dependency plugins (bare names in the same marketplace, or objects with no marketplace)
-        for d in (pj.get("dependencies") or []):
-            if isinstance(d, str):
-                deps.add(d)
-            elif isinstance(d, dict) and not d.get("marketplace") and d.get("name"):
-                deps.add(d["name"])
-        inv = {"workflows": set(), "agents": set(), "agent_tools": {}, "skills": set(), "orchestrators": set(), "dir": pdir, "deps": deps}
+        deps = _local_deps(pj.get("dependencies"))            # hard dependencies
+        opt = _local_deps(pj.get("optionalDependencies"))     # optional dependencies (REQ-011)
+        inv = {"workflows": set(), "agents": set(), "agent_tools": {}, "skills": set(), "orchestrators": set(), "dir": pdir,
+               "deps": deps, "optional": opt, "declared": deps | opt, "commands": set()}
         wf_dir = pdir / "workflows"
         if wf_dir.is_dir():
             for f in wf_dir.glob("*.js"):
@@ -208,8 +220,64 @@ def build_inventory(root):
                 if d.is_dir() and (d / "SKILL.md").exists():
                     inv["skills"].add(d.name)
                     skills_global.setdefault(d.name, set()).add(name)
+        cmd_dir = pdir / "commands"
+        if cmd_dir.is_dir():
+            inv["commands"] = {f.stem for f in cmd_dir.rglob("*.md")}
         plugins[name] = inv
     return plugins, skills_global
+
+
+def _local_deps(raw):
+    """Local dependency names from a plugin.json dependency list: bare names in the same marketplace, or objects with no marketplace."""
+    out = set()
+    for d in (raw or []):
+        if isinstance(d, str):
+            out.add(d)
+        elif isinstance(d, dict) and not d.get("marketplace") and d.get("name"):
+            out.add(d["name"])
+    return out
+
+
+def deprecated_shells(plugins):
+    """Names of deprecated shell plugins of this marketplace, read from any local plugin's data/deprecated-plugins.json
+    (generated into core at B5). Entries with a foreign marketplace are ignored. Empty before B5."""
+    out = set()
+    for inv in plugins.values():
+        p = inv["dir"] / "data" / "deprecated-plugins.json"
+        if not p.is_file():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        for e in (data.get("plugins") or []) if isinstance(data, dict) else []:
+            if isinstance(e, dict) and e.get("name") and e.get("marketplace") in (None, "act"):
+                out.add(e["name"])
+    return out
+
+
+_LEAF_OPEN, _LEAF_CLOSE = "// <gen:leaf-table>", "// </gen:leaf-table>"
+_LEAF_ENTRY = re.compile(r"(?:['\"]([a-z0-9][a-z0-9-]*)['\"]|\b([a-z0-9][a-z0-9-]*))\s*:\s*['\"]([a-z0-9][a-z0-9:-]*)['\"]")
+
+
+def leaf_tables(text):
+    """Explicit leaf tables (AC-009-4): the {leaf: plugin} entries between `// <gen:leaf-table>` and `// </gen:leaf-table>`.
+    Returns (refs, problems): refs = ['plugin:leaf', ...] (a value that already has ':' is taken as the full ref),
+    problems = messages for an unclosed or empty table."""
+    refs, problems, pos = [], [], 0
+    while (i := text.find(_LEAF_OPEN, pos)) >= 0:
+        j = text.find(_LEAF_CLOSE, i + len(_LEAF_OPEN))
+        if j < 0:
+            problems.append("닫는 표시 `// </gen:leaf-table>` 없음")
+            break
+        body = _strip_js_comments(text[i + len(_LEAF_OPEN):j])
+        found = [(m.group(1) or m.group(2), m.group(3)) for m in _LEAF_ENTRY.finditer(body)]
+        if not found:
+            problems.append("리프 표가 비었거나 {leaf: 'plugin'} 형식이 아님")
+        for leaf, val in found:
+            refs.append(val if ":" in val else f"{val}:{leaf}")
+        pos = j + len(_LEAF_CLOSE)
+    return refs, problems
 
 
 def _strip_js_comments(text):
@@ -256,11 +324,24 @@ def _plain_string_arrays(text):
     return out
 
 
+def _workflow_refs(text):
+    """(literal refs, template namespaces, template estimate refs, leaf-table refs, leaf-table problems) of one workflow file."""
+    lit = set(re.findall(r"workflow\(\s*['\"]([^'\"]+)['\"]", text))
+    # template workflow(`ns:${...}`) -> combine ns with the plain string-array elements in the same file (cross product, an "estimate").
+    # With several ns templates in one file the cross products mix, so unresolved template estimates are not ERRORs;
+    # only "orchestrator two-level nesting among the references that resolve" is caught (only literals and leaf tables are strict).
+    tmpl_ns = set(re.findall(r"workflow\(\s*`([a-z0-9-]+):\$\{", text))
+    tmpl = {f"{ns}:{elem}" for ns in tmpl_ns for elem in _plain_string_arrays(text)}
+    leaf, problems = leaf_tables(text)
+    return lit, tmpl_ns, tmpl, set(leaf), problems
+
+
 def extract_and_check(root, plugins, skills_global):
     findings = []
+    shells = deprecated_shells(plugins)
 
-    def add(sev, kind, ref, file, detail):
-        findings.append({"severity": sev, "kind": kind, "ref": ref, "file": file, "detail": detail})
+    def add(sev, kind, ref, file, detail, code):
+        findings.append({"severity": sev, "kind": kind, "code": code, "ref": ref, "file": file, "detail": detail})
 
     for pname, inv in plugins.items():
         wf_dir = inv["dir"] / "workflows"
@@ -270,42 +351,59 @@ def extract_and_check(root, plugins, skills_global):
             text = _read(f)
             rel = f.relative_to(root).as_posix()
 
-            # 1) literal workflow('ns:name') - unresolved is an ERROR
-            lit_wf = set(re.findall(r"workflow\(\s*['\"]([^'\"]+)['\"]", text))
-            # template workflow(`ns:${...}`) -> combine ns with the plain string-array elements in the same file (cross product, an "estimate").
-            # With several ns templates in one file the cross products mix, so unresolved template estimates are not ERRORs;
-            # only "orchestrator two-level nesting among the references that resolve" is caught (only literals are strict).
-            tmpl_wf = set()
-            for ns in set(re.findall(r"workflow\(\s*`([a-z0-9-]+):\$\{", text)):
-                for elem in _plain_string_arrays(text):
-                    tmpl_wf.add(f"{ns}:{elem}")
+            # 1) literal workflow('ns:name') and leaf-table entries - unresolved is an ERROR; template estimates are not strict
+            lit_wf, tmpl_ns, tmpl_wf, leaf_wf, leaf_problems = _workflow_refs(text)
+            for msg in leaf_problems:
+                add("ERROR", "workflow", "<gen:leaf-table>", rel, f"리프 표 — {msg}", "leaf-table")
 
-            def _chk_wf(ref, strict):
+            def _undeclared(ns, ref):
+                if ns != pname and ns in plugins and ns not in shells and ns not in inv["declared"]:
+                    add("WARN", "workflow", ref, rel,
+                        f"워크플로 참조 '{ref}' — '{pname}'이 '{ns}'를 dependencies/optionalDependencies에 선언하지 않음(단독 설치 시 누락)",
+                        "undeclared")
+
+            def _chk_wf(ref, strict, miss_code="unresolved"):
                 ns, _, nm = ref.partition(":")
+                if ns in shells:
+                    add("ERROR", "workflow", ref, rel, f"워크플로 참조 '{ref}' — '{ns}'는 폐기된 껍데기 플러그인(역할 플러그인을 직접 참조하라)", "shell-ref")
+                    return
                 if ns not in plugins:
                     if strict:
-                        add("ERROR", "workflow", ref, rel, f"워크플로 참조 '{ref}' — 알 수 없는 플러그인 '{ns}'")
+                        add("ERROR", "workflow", ref, rel, f"워크플로 참조 '{ref}' — 알 수 없는 플러그인 '{ns}'", miss_code)
                     return
+                if strict:
+                    _undeclared(ns, ref)
                 if nm not in plugins[ns]["workflows"]:
                     if strict:
-                        add("ERROR", "workflow", ref, rel, f"워크플로 참조 '{ref}' — '{ns}'에 워크플로 '{nm}' 없음")
+                        add("ERROR", "workflow", ref, rel, f"워크플로 참조 '{ref}' — '{ns}'에 워크플로 '{nm}' 없음", miss_code)
                     return
                 if nm in plugins[ns].get("orchestrators", set()):
                     add("ERROR", "workflow", ref, rel,
-                        f"워크플로 참조 '{ref}' — 대상이 오케스트레이터(workflow() 호출)라 workflow()로 부르면 워크플로→워크플로(workflow-to-workflow) 2단 중첩(런타임 throw). 리프만 호출하라. 이 규칙은 워크플로 중첩에만 적용되며 서브에이전트 Agent 중첩은 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH 이내에서 허용된다(docs/prd-ecosystem/LAYERING.md)")
+                        f"워크플로 참조 '{ref}' — 대상이 오케스트레이터(workflow() 호출)라 workflow()로 부르면 워크플로→워크플로(workflow-to-workflow) 2단 중첩(런타임 throw). 리프만 호출하라. 이 규칙은 워크플로 중첩에만 적용되며 서브에이전트 Agent 중첩은 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH 이내에서 허용된다(docs/prd-ecosystem/LAYERING.md)",
+                        "nest-depth")
 
             for ref in sorted(lit_wf):
                 _chk_wf(ref, True)
-            for ref in sorted(tmpl_wf - lit_wf):
-                _chk_wf(ref, False)
+            for ref in sorted(leaf_wf - lit_wf):
+                _chk_wf(ref, True, "leaf-unresolved")
+            for ns in sorted(tmpl_ns):
+                if ns in shells:
+                    add("ERROR", "workflow", f"{ns}:*", rel, f"템플릿 워크플로 참조 '{ns}:${{…}}' — '{ns}'는 폐기된 껍데기 플러그인", "shell-ref")
+                else:
+                    _undeclared(ns, f"{ns}:*")
+            for ref in sorted(tmpl_wf - lit_wf - leaf_wf):
+                if ref.partition(":")[0] not in shells:
+                    _chk_wf(ref, False)
 
             # 2) agentType: 'ns:name'
             for ref in sorted(set(re.findall(r"agentType:\s*['\"]([^'\"]+)['\"]", text))):
                 ns, _, nm = ref.partition(":")
-                if ns not in plugins:
-                    add("ERROR", "agent", ref, rel, f"agentType '{ref}' — 알 수 없는 플러그인 '{ns}'")
+                if ns in shells:
+                    add("ERROR", "agent", ref, rel, f"agentType '{ref}' — '{ns}'는 폐기된 껍데기 플러그인(역할 플러그인을 직접 참조하라)", "shell-ref")
+                elif ns not in plugins:
+                    add("ERROR", "agent", ref, rel, f"agentType '{ref}' — 알 수 없는 플러그인 '{ns}'", "unresolved")
                 elif nm not in plugins[ns]["agents"]:
-                    add("ERROR", "agent", ref, rel, f"agentType '{ref}' — '{ns}'에 에이전트 '{nm}' 없음")
+                    add("ERROR", "agent", ref, rel, f"agentType '{ref}' — '{ns}'에 에이전트 '{nm}' 없음", "unresolved")
 
             # 2.5) write capability: the prompt asks for a file write but the agentType agent's tools have no write tool -> ERROR
             for ref, window in _agent_type_windows(text):
@@ -316,7 +414,8 @@ def extract_and_check(root, plugins, skills_global):
                 hit = _write_intent(_prose(window))
                 if hit and tools is not None and not (tools & WRITE_TOOLS):
                     add("ERROR", "agent-write", ref, rel,
-                        f"agentType '{ref}' — 프롬프트가 파일 쓰기('{hit.group(0)}')를 요구하지만 tools({', '.join(sorted(tools))})에 쓰기 도구가 없음")
+                        f"agentType '{ref}' — 프롬프트가 파일 쓰기('{hit.group(0)}')를 요구하지만 tools({', '.join(sorted(tools))})에 쓰기 도구가 없음",
+                        "write-tool")
 
             # 3) prompt skills: '<kebab token run>' + Korean 'skill' / '<kebab token run> skill'
             for tokens, guided in _skill_runs(_prose(text), inv["skills"] | set(skills_global)):
@@ -328,13 +427,13 @@ def extract_and_check(root, plugins, skills_global):
                         continue  # same plugin, OK
                     elif t in skills_global:
                         providers = skills_global[t]
-                        if providers & inv.get("deps", set()):
-                            continue  # provided by a declared dependency plugin -> installed together, not a warning
+                        if providers & inv.get("declared", set()):
+                            continue  # provided by a declared (hard or optional) dependency plugin -> not a warning
                         other = ",".join(sorted(providers))
                         add("WARN", "skill", t, rel,
-                            f"스킬 '{t}' — '{pname}'에 없고 '{other}'에만 있음(의존성 미선언, 단독 설치 시 누락)")
+                            f"스킬 '{t}' — '{pname}'에 없고 '{other}'에만 있음(의존성 미선언, 단독 설치 시 누락)", "undeclared")
                     else:
-                        add("ERROR", "skill", t, rel, f"스킬 '{t}' — 어느 로컬 플러그인에도 없음(오타 의심)")
+                        add("ERROR", "skill", t, rel, f"스킬 '{t}' — 어느 로컬 플러그인에도 없음(오타 의심)", "typo")
 
     # 4) near-duplicate skill names (singular/plural) - applied to every local plugin, with or without workflows.
     #    (The loop above skips plugins without a workflows directory via continue, so this is a separate loop
@@ -343,7 +442,18 @@ def extract_and_check(root, plugins, skills_global):
         sk = inv["skills"]
         for s in sorted(sk):
             if s + "s" in sk:
-                add("INFO", "dup", s, pname, f"유사 스킬명 '{s}' / '{s}s' 공존 — 혼동 주의")
+                add("INFO", "dup", s, pname, f"유사 스킬명 '{s}' / '{s}s' 공존 — 혼동 주의", "dup")
+
+    # 5) document plugin:name tokens (AC-009-3): SKILL.md and skill docs, agent bodies, commands, README.md
+    names = {p: inv["skills"] | inv["agents"] | inv["workflows"] | inv["commands"] for p, inv in plugins.items()}
+    shell_dirs = [plugins[s]["dir"] for s in shells if s in plugins]
+    for f in doc_files(root, plugins):
+        if any(d == f or d in f.parents for d in shell_dirs):
+            continue  # the shell README carries the old -> new conversion table on purpose
+        rel = f.relative_to(root).as_posix()
+        for ns, nm in doc_tokens(_read(f), plugins):
+            if nm not in names[ns]:
+                add("ERROR", "doc", f"{ns}:{nm}", rel, f"문서 토큰 '{ns}:{nm}' — '{ns}'에 스킬·에이전트·워크플로·커맨드 '{nm}' 없음", "doc-token")
 
     # remove duplicate findings
     seen, uniq = set(), []
@@ -355,9 +465,78 @@ def extract_and_check(root, plugins, skills_global):
     return uniq
 
 
+def doc_files(root, plugins):
+    """Documents whose plugin:name tokens are checked: plugins' skills/**/*.md, agents/*.md, commands/**/*.md,
+    every README.md under a local plugin, and the repository README.md."""
+    out = set()
+    for inv in plugins.values():
+        d = inv["dir"]
+        for pat in ("skills/**/*.md", "agents/*.md", "commands/**/*.md", "**/README.md"):
+            out.update(x for x in d.glob(pat) if x.is_file())
+    top = Path(root) / "README.md"
+    if top.is_file():
+        out.add(top)
+    return sorted(out)
+
+
+def doc_tokens(text, plugins):
+    """(plugin, name) for each `plugin:name` token whose plugin is a local plugin. A token glued to a word, path, URL or
+    @ on its left (foo-core:x, a/core:x, x@core:y) is not a reference."""
+    if not plugins:
+        return []
+    alt = "|".join(re.escape(p) for p in sorted(plugins, key=len, reverse=True))
+    return [(m.group(1), m.group(2)) for m in re.finditer(rf"(?<![\w./@:-])({alt}):([a-z0-9][a-z0-9-]*)", text)]
+
+
+def coupling(root=ROOT):
+    """Cross-plugin edges for AC-005-3: [{from, to, via: [kinds], refs: [...], declared: hard|optional|None}], sorted.
+    via kinds: workflow (literal, template namespace, leaf table), agent (agentType), skill (prompt skill that resolves
+    only in another plugin). The plugin's own references and unknown plugins are not edges."""
+    root = Path(root)
+    plugins, skills_global = build_inventory(root)
+    edges = {}
+
+    def edge(src, dst, via, ref):
+        if dst == src or dst not in plugins:
+            return
+        e = edges.setdefault((src, dst), {"via": set(), "refs": set()})
+        e["via"].add(via)
+        e["refs"].add(ref)
+
+    for pname, inv in plugins.items():
+        wf_dir = inv["dir"] / "workflows"
+        if not wf_dir.is_dir():
+            continue
+        for f in sorted(wf_dir.glob("*.js")):
+            text = _read(f)
+            lit, tmpl_ns, _, leaf, _ = _workflow_refs(text)
+            for ref in lit | leaf:
+                edge(pname, ref.partition(":")[0], "workflow", ref)
+            for ns in tmpl_ns:
+                edge(pname, ns, "workflow", f"{ns}:*")
+            for ref in set(re.findall(r"agentType:\s*['\"]([^'\"]+)['\"]", text)):
+                edge(pname, ref.partition(":")[0], "agent", ref)
+            for tokens, _ in _skill_runs(_prose(text), inv["skills"] | set(skills_global)):
+                for t in tokens:
+                    if t not in inv["skills"]:
+                        for prov in skills_global.get(t, ()):
+                            edge(pname, prov, "skill", t)
+    out = []
+    for (src, dst), e in sorted(edges.items()):
+        inv = plugins[src]
+        declared = "hard" if dst in inv["deps"] else "optional" if dst in inv["optional"] else None
+        out.append({"from": src, "to": dst, "via": sorted(e["via"]), "refs": sorted(e["refs"]), "declared": declared})
+    return out
+
+
 def check(root=ROOT):
     plugins, skills_global = build_inventory(Path(root))
     return extract_and_check(Path(root), plugins, skills_global)
+
+
+def summary(root=ROOT):
+    """Sorted '<SEVERITY> <code> <ref> <file>' lines (stable, order-free form for fixtures and tests)."""
+    return sorted(f"{f['severity']} {f['code']} {f['ref']} {f['file']}" for f in check(root))
 
 
 _SELFTEST_CASES = [
@@ -453,8 +632,59 @@ def self_test():
         ok = (want in got) if want else (not got)
         bad += not ok
         print(f"  {'ok ' if ok else 'FAIL'} {fn}: expected {want or 'no finding'}, got {got or 'none'}")
+    # taxonomy guards: optional dependencies, leaf table, nesting, shell references, document tokens (exact finding set)
+    with tempfile.TemporaryDirectory() as td:
+        _write_fixture(Path(td), _SELFTEST_TAX_FILES)
+        got = summary(Path(td))
+    for line in sorted(set(_SELFTEST_TAX_EXPECT) | set(got)):
+        ok = (line in got) == (line in _SELFTEST_TAX_EXPECT)
+        bad += not ok
+        if not ok:
+            print(f"  FAIL taxonomy: {'missing' if line in _SELFTEST_TAX_EXPECT else 'unexpected'} {line}")
+    print(f"  {'ok ' if got == sorted(_SELFTEST_TAX_EXPECT) else 'FAIL'} taxonomy fixture: {len(got)} findings")
     print(f"[refcheck self-test] {'PASS' if not bad else f'FAIL ({bad})'}")
     return bad == 0
+
+
+def _write_fixture(root, files):
+    """Write {relative path: str | dict(JSON)} under root (LF, UTF-8)."""
+    for rel, body in files.items():
+        p = Path(root) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8", newline="\n")
+
+
+# Synthetic marketplace for the taxonomy guards (names are synthetic: pa, pb, q, shellp).
+_SELFTEST_TAX_FILES = {
+    ".claude-plugin/marketplace.json": {"name": "fx", "plugins": [
+        {"name": n, "source": f"./{n}"} for n in ("pa", "pb", "q", "shellp")]},
+    "pa/.claude-plugin/plugin.json": {"name": "pa", "optionalDependencies": ["q"]},
+    "pa/workflows/opt.js": "export const meta = { name: 'opt' }\nawait workflow('q:leaf')\n",
+    "pa/workflows/leafa.js": "export const meta = { name: 'leafa' }\nreturn { ok: true }\n",
+    "pa/workflows/orch.js": "export const meta = { name: 'orch' }\nawait workflow('pa:leafa')\n",
+    "pa/workflows/nest.js": "export const meta = { name: 'nest' }\nawait workflow('pa:orch')\n",
+    "pa/workflows/table.js": ("export const meta = { name: 'table' }\n// <gen:leaf-table>\n"
+                              "const LEAF = { 'leafa': 'pa', leaf: 'q', 'leafx': 'nope' }\n// </gen:leaf-table>\n"
+                              "for (const n of Object.keys(LEAF)) await workflow(`${LEAF[n]}:${n}`)\n"),
+    "pa/workflows/shell.js": ("export const meta = { name: 'shell' }\nawait workflow('shellp:y')\n"
+                              "await agent('x', { agentType: 'shellp:x' })\n"),
+    "pa/skills/s1/SKILL.md": "---\nname: s1\ndescription: x\n---\nUse q:leaf, pa:s1 and pa:no-such-skill. See https://h/q:zz and x@q:zz.\n",
+    "pb/.claude-plugin/plugin.json": {"name": "pb"},
+    "pb/workflows/undecl.js": "export const meta = { name: 'undecl' }\nawait workflow('q:leaf')\n",
+    "q/.claude-plugin/plugin.json": {"name": "q"},
+    "q/workflows/leaf.js": "export const meta = { name: 'leaf' }\nreturn { ok: true }\n",
+    "q/data/deprecated-plugins.json": {"version": 1, "plugins": [{"name": "shellp", "marketplace": "act"}]},
+    "shellp/.claude-plugin/plugin.json": {"name": "shellp"},
+    "shellp/README.md": "Conversion table: shellp:gone -> q:leaf\n",
+}
+_SELFTEST_TAX_EXPECT = [
+    "ERROR doc-token pa:no-such-skill pa/skills/s1/SKILL.md",
+    "ERROR leaf-unresolved nope:leafx pa/workflows/table.js",
+    "ERROR nest-depth pa:orch pa/workflows/nest.js",
+    "ERROR shell-ref shellp:x pa/workflows/shell.js",
+    "ERROR shell-ref shellp:y pa/workflows/shell.js",
+    "WARN undeclared q:leaf pb/workflows/undecl.js",
+]
 
 
 def main():
@@ -462,9 +692,13 @@ def main():
     ap.add_argument("--format", choices=["text", "json"], default="text")
     ap.add_argument("--strict", action="store_true", help="WARN 도 실패(exit 1)로 취급")
     ap.add_argument("--self-test", action="store_true", help="카나리 픽스처로 언어 무관 가드가 동작하는지 확인")
+    ap.add_argument("--coupling", action="store_true", help="플러그인 간 참조 간선과 의존 선언 여부를 JSON으로 출력(AC-005-3)")
     a = ap.parse_args()
     if a.self_test:
         sys.exit(0 if self_test() else 1)
+    if a.coupling:
+        print(json.dumps(coupling(ROOT), ensure_ascii=False, indent=2))
+        sys.exit(0)
     findings = check(ROOT)
     n_err = sum(1 for f in findings if f["severity"] == "ERROR")
     n_warn = sum(1 for f in findings if f["severity"] == "WARN")

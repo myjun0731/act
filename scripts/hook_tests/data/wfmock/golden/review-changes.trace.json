@@ -1,0 +1,131 @@
+{
+  "args": {
+    "target": "feature/x"
+  },
+  "calls": [
+    {
+      "agentType": null,
+      "effort": "low",
+      "label": "Classify changes",
+      "model": "haiku",
+      "parent": null,
+      "phase": "Classify",
+      "reply": "rule#0",
+      "schema": true,
+      "seq": 0,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": "dev-toolkit:java-reviewer",
+      "effort": null,
+      "label": "Review:src/A.java",
+      "model": null,
+      "parent": null,
+      "phase": "Review",
+      "reply": "rule#1",
+      "schema": true,
+      "seq": 1,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": "dev-toolkit:sql-pro",
+      "effort": null,
+      "label": "Review:db/AMapper.xml",
+      "model": null,
+      "parent": null,
+      "phase": "Review",
+      "reply": "rule#3",
+      "schema": true,
+      "seq": 2,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": "lang-toolkit:go-reviewer",
+      "effort": null,
+      "label": "Review:web/app.go",
+      "model": null,
+      "parent": null,
+      "phase": "Review",
+      "reply": "rule#2:throw",
+      "schema": true,
+      "seq": 3,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": null,
+      "effort": "low",
+      "label": "Verify:src/A.java",
+      "model": "sonnet",
+      "parent": null,
+      "phase": "Verify",
+      "reply": "rule#4",
+      "schema": true,
+      "seq": 4,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": null,
+      "effort": "low",
+      "label": "Verify:src/A.java",
+      "model": "sonnet",
+      "parent": null,
+      "phase": "Verify",
+      "reply": "rule#5",
+      "schema": true,
+      "seq": 5,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": null,
+      "effort": null,
+      "label": "Review (generic):web/app.go",
+      "model": null,
+      "parent": null,
+      "phase": "Review",
+      "reply": "rule#3",
+      "schema": true,
+      "seq": 6,
+      "type": "agent",
+      "workflow": null
+    },
+    {
+      "agentType": null,
+      "effort": null,
+      "label": "Write report",
+      "model": "sonnet",
+      "parent": null,
+      "phase": "Summary",
+      "reply": "rule#6",
+      "schema": false,
+      "seq": 7,
+      "type": "agent",
+      "workflow": null
+    }
+  ],
+  "error": null,
+  "logs": [
+    "Classified 4 changed files",
+    "Not reviewed (type other): 1 file(s) — yarn.lock",
+    "lang-toolkit:go-reviewer unavailable — web/app.go falls back to a generic review",
+    "1 confirmed findings, 0 kept as unverified"
+  ],
+  "missing": [],
+  "phases": [
+    "Classify",
+    "Summary"
+  ],
+  "result": "# Review report (mock)\n\n- src/A.java:10 high null deref\n\n\n---\n**Not reviewed (type `other`, no reviewer): 1 file(s)** — `yarn.lock`",
+  "schema": "wfmock.trace.v1",
+  "source": {
+    "commit": "b5af3c8064161a2d5e64d086d926481ed196c4bc",
+    "sha256": "d4bd090bc9caa5bace80bd81fa052329731e37390ed35b4f114fb22b97ada4c5"
+  },
+  "status": "ok",
+  "workflow": "plugins/dev-toolkit/workflows/review-changes.js"
+}

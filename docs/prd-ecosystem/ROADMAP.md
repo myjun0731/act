@@ -73,7 +73,8 @@ Notes per row, in table order:
   informs `pipeline/hitl-gate.md`; no text was ported (sdlc ATTRIBUTION, ADR-034).
 - autoplan: same axis as the sdlc pipeline; on hold (PRD 07/08).
 - learn, spec, qa, qa-only, review, ship, benchmark, canary: duplicates of existing act skills (F18), excluded.
-- `/.`: a router, excluded.
+- `/.`: a router; the port stays excluded, but the exclusion of a router is corrected by ADR-036: act ships its own
+  opt-in router `core:route` (plugin taxonomy).
 - other gstack entries: outside this roadmap; reviewed separately.
 - qa-web-e2e, qa-visual-regression, qa-accessibility: brought in by the D4 method, with a document separating their role
   from dev-toolkit `e2e-testing` and `browser-qa` (W3). Phase 2d: D4 = (d) install guide; `plugins/qa` lists the

@@ -1,0 +1,80 @@
+{
+  "S-1": {
+    "checks": {
+      "exit0": true,
+      "leftOutReported": true,
+      "missingNotInstalled": true,
+      "paEnabled": true,
+      "pbEnabled": true
+    },
+    "scenario": "s1-optional",
+    "verdict": "pass"
+  },
+  "S-2": {
+    "detail": "plugin update installs the optional dependency added in the new version: with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 no, with the remote configuration reachable yes. Verdict is pass only when both install it.",
+    "pbInstalled": {
+      "nonessentialTrafficOff": false,
+      "remoteConfigOn": true
+    },
+    "scenario": "s2-optupdate",
+    "verdict": "fail"
+  },
+  "S-3a": {
+    "detail": "synthetic procedure A (worktree of the tag as the source) installs the old version: yes. The remote owner/repo#tag step needs the network and is not run (local sources reject #ref); branch kept: procedure B is the primary documented path.",
+    "installedVersion": "0.0.1",
+    "scenario": "s3a-rollback-ref",
+    "syntheticResult": "pass",
+    "verdict": "deferred-conservative"
+  },
+  "S-3b": {
+    "detail": "procedure B (git clone --branch <tag> --depth 1, directory marketplace) installs 0.0.1",
+    "installedVersion": "0.0.1",
+    "scenario": "s3b-rollback-clone",
+    "verdict": "pass"
+  },
+  "S-4": {
+    "cascade": false,
+    "detail": "uninstalling the shell kept its dependencies a, b",
+    "remaining": [
+      "a",
+      "b"
+    ],
+    "scenario": "s4-trim",
+    "verdict": "pass"
+  },
+  "S-5": {
+    "checks": {
+      "exit0": true,
+      "pdbEnabled": true,
+      "prEnabled": true,
+      "within120s": true
+    },
+    "scenario": "s5-optcycle",
+    "secs": 1.6,
+    "verdict": "pass"
+  },
+  "S-6": {
+    "alwaysOn": {
+      "dev-toolkit": [
+        "~6,190",
+        "~6,190",
+        "~6,190"
+      ],
+      "security": [
+        "~483",
+        "~483",
+        "~483"
+      ]
+    },
+    "detail": "plugin details Always-on over 3 runs per plugin: identical",
+    "repeatEqual": true,
+    "runs": 3,
+    "scenario": "s6-details",
+    "source": "git archive b5af3c8",
+    "verdict": "pass"
+  },
+  "baseCommit": "b5af3c8064161a2d5e64d086d926481ed196c4bc",
+  "cliVersion": "2.1.332",
+  "note": "Written by scripts/tax_e2e.py spikes --write (temporary CLAUDE_CONFIG_DIR, local directory marketplaces, no model calls). Do not edit by hand.",
+  "recordedAt": "2026-12-05"
+}

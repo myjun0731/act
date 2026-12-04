@@ -8,9 +8,14 @@ export const meta = {
   ],
 }
 
+// Leaf -> owning plugin. Every leaf call goes through this table; scripts/check_refs.py resolves each entry strictly
+// (an unresolved entry is an ERROR). Generated region — edit docs/taxonomy/mapping.json, not this block.
+// <gen:leaf-table>
+const LEAF = { 'migration-verify': 'dev-toolkit', 'impact-analysis': 'dev-toolkit', 'db-diff': 'dev-toolkit' }
+// </gen:leaf-table>
 async function runLeaf(name, a) {
   try {
-    const r = await workflow(`dev-toolkit:${name}`, a)
+    const r = await workflow(`${LEAF[name]}:${name}`, a)
     return { name: name, ok: true, result: r }
   } catch (e) {
     return { name: name, ok: false, result: String((e && e.message) ? e.message : e) }

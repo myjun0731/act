@@ -589,6 +589,192 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Alternatives rejected: a separate gate skill (a second set of gates at the same points), moving GATE 2 into
   `/sdlc:pipeline` (adds a commit gate the pipeline does not have; out of scope).
 
+### ADR-035 Plugin taxonomy layers and rule order
+
+- Taxonomy-ID: ADR-T1
+- Status: accepted (plugin taxonomy, B0).
+- Context: the 310 elements (skills, agents, commands, workflows) of the marketplace sit in plugins that grew by
+  origin, not by purpose; `dev-toolkit` mixes every stage. A reclassification needs layers and a fixed rule order so
+  that a script can recompute every placement and the judgement rules leave a written reason.
+- Decision: plugins are grouped in layers.
+  - Base: `core` (the host itself), `sdlc` (the process that links stages), `runguard` (run guard hooks).
+  - Role: `research` (analyze), `arch` (design), `build` (implement), `qa` (test), `review` (review), `docs` (docs).
+  - Object: `security`, `data-db`, `infra-devops`, `agentic`.
+  - Stack packs: `lang-toolkit`, `web-frontend`, `mobile`. Domain packs and outside copies stay whole.
+- Rules: R0 fixed (core, runguard, `sdlc:pipeline` and the seven sdlc workflows do not move), R1 coupling kept
+  (link bundles and script call pairs stay together), R8 packs kept, R4 stack (an element bound to one language or
+  one framework goes to its stack pack), R6 orchestrator (placed by the purpose of its final output), R2 object
+  (security > data > infra > agent and host), R7 agent (follows its own role), R3 stage. R5 (one element, one plugin;
+  second homes are tags) and R9 (non-element assets follow R0, R2 and R4 per file) always apply.
+- Rule order: R0>R1>R8>R4>R6>R2>R7>R3
+- R4 comes before R2 because `lang-toolkit` already holds stack security, persistence and test elements; moving the
+  Java and Spring ones by R2 would place the same kind of element differently per stack.
+- Consequences: `taxonomy.json.ruleOrder` and the checker constant `RULE_ORDER` hold the same order and a harness case
+  compares the three. The names `design`, `data`, `engineering` and `testing` clash with other marketplaces, so the
+  design role is `arch` and the test role promotes the existing `qa` plugin.
+- Alternatives rejected: R2 before R4 (would also move five existing stack security elements out of `lang-toolkit`),
+  one plugin per stage without object plugins (security and data reviews would split across stages).
+
+### ADR-036 Router adoption; correction of the roadmap router exclusion
+
+- Taxonomy-ID: ADR-T2
+- Status: accepted (plugin taxonomy; the router ships off by default).
+- Context: the selection table of [ROADMAP.md](ROADMAP.md) excluded the gstack `/.` entry as "a router". After the
+  reclassification a request has to find its element across about twenty plugins, and several elements can fill
+  one slot (for example a Java review: the stack reviewer and the security reviewer).
+- Decision: the exclusion stands for the port only; the exclusion of a router as such is corrected. act adds its own
+  router `core:route`: a skill entry plus a deterministic `route.py` that maps a request to slots, filters the
+  registry candidates (enabled, kind, trust, role, write, match) and picks the smallest score tuple. It lives in
+  `core` so that no role plugin becomes mandatory. Nothing from the gstack router is ported.
+- Switch: `ACT_ROUTE` (`on` or `off`) wins, otherwise `roster.json.defaultEnabled`, which stays `false` until the
+  switch criteria of the last taxonomy bundle are met. When `route.py` fails or the roster is missing or invalid,
+  workflows use their built-in defaults and the result records `rosterSource`.
+- Consequences: the roadmap note of the `/.` row points to this ADR; the selection table keeps `excluded` as the
+  handling of the gstack entry.
+- Alternatives rejected: placing the router in `sdlc` (every install set would need `sdlc`), porting the gstack router
+  (different host model, no fixed scoring).
+
+### ADR-037 Harness fixed values may be revised by ADR
+
+- Taxonomy-ID: ADR-T3
+- Status: accepted (plugin taxonomy).
+- Context: moving elements between plugins changes paths and names that existing harness cases pin as fixed values
+  (`p2.qa.skel.*`, `static.*`, `p2_docs_*`, counts in `docs.jsonl`). Editing such a case can look like weakening a
+  test.
+- Decision: a harness case may be revised only when it fails because of a taxonomy move and only under these rules:
+  - the revised case carries an `"adr"` field naming this ADR (or a later ADR that covers it) and its reason;
+  - the PASS count of the harness after the revision is not lower than before (`tax.gate.passcount`); a new xfail
+    states its reason;
+  - the lists of revised ids before and after are kept in the bundle ledger.
+- Consequences: `tax.adr.cases` checks that every revised case has an `"adr"` field and that the ADR exists. Counts
+  that grow with new records (for example the ADR total in `docs.jsonl`) are revised the same way.
+- Alternatives rejected: freezing all fixed values (blocks the move), deleting failing cases (lowers coverage).
+
+### ADR-038 HITL template and the two orch-pipeline gates are different documents
+
+- Taxonomy-ID: ADR-T4
+- Status: accepted (plugin taxonomy; ruling for AC-028-4, extends ADR-034).
+- Context: the Phase 3 template `plugins/sdlc/skills/pipeline/hitl-gate.md` and the section "## The two gates" of
+  `plugins/sdlc/skills/orch-pipeline/SKILL.md` both speak about gates. The taxonomy work had to decide whether they
+  are the same document and one should go.
+- Decision: Different documents: hitl-gate.md defines the question format; The two gates defines when to stop.
+  They share the same decision points (ADR-034) and their content does not overlap.
+- Consequences: both stay in `sdlc` (the template is a supporting file of `pipeline`, R9 then R0). The taxonomy work
+  does not change the wording of the two gates section; a harness anchor checks it.
+- Alternatives rejected: merging the template into the orch skill (the plain pipeline would lose its format), moving
+  the template to a role plugin (it is not an element and follows its skill).
+
+### ADR-039 Phase 3 placements confirmed; registry boundary
+
+- Taxonomy-ID: ADR-T5
+- Status: accepted (plugin taxonomy).
+- Context: Phase 3 placed `retro` and the HITL template in `sdlc` provisionally and left a move list for the
+  taxonomy. Phase 3 also added a registry reader in runguard, and the taxonomy needs one function that lists
+  elements.
+- Decision:
+  - `sdlc/skills/retro/` stays in `sdlc` by R6 (a process across all stages, triggered by the pipeline report step).
+  - `sdlc/skills/pipeline/hitl-gate.md` is a supporting file, not an element, and stays in `sdlc` (R9 then R0).
+  - The Phase 3 move list is empty. Rows that the analysis table does not hold (retro, new runguard elements) are
+    kept in the oracle addendum with this ADR as their reason.
+  - Elements are listed by one function, `scan_plugin_dir` in `plugins/core/scripts/act_elements.py`, used by the
+    repository tools and by `route.py`. The runguard registry module reads `enabledPlugins` and is not a lister.
+  - The taxonomy registry schema is a superset of the field names of registry.v1 (ADR-033).
+- Resync: when Phase 3 changes retro, the template or the pipeline skills after the taxonomy anchors are fixed, the
+  addendum gets the new rows, the anchors are recomputed and a "resync <commit>" item is added below in the same
+  commit.
+- Alternatives rejected: moving retro to `docs` (it is a stage-wide process, not a document skill), a second element
+  lister in runguard (two lists would drift).
+
+### ADR-040 Route fixture F11 corrected; F12 added
+
+- Taxonomy-ID: ADR-T6
+- Status: accepted (plugin taxonomy).
+- Context: the analysis fixture F11 (a Java change review with `--role review`) expected the security slot to degrade
+  as "outside the role". The security reviewer carries the tag `review`, and the role filter accepts tags, so the
+  expected value contradicted the filter rule.
+- Decision: F11 expects both `lang-toolkit:java-reviewer` and `security:security-reviewer` to be selected with no
+  degradation. A new fixture F12 (`--role build` on the same change) checks the "outside the role" case: both
+  reviewers fail the role filter, both slots degrade and the security slot sets `coverageGap`.
+- Alternatives rejected: a security exception in the role filter (the meaning of `--role` would differ per slot).
+
+### ADR-041 Dependency policy and install cost
+
+- Taxonomy-ID: ADR-T7
+- Status: accepted (plugin taxonomy).
+- Context: the deprecated `dev-toolkit` shell keeps old installs working by depending on the plugins that received its
+  elements. Each dependency adds always-on context cost.
+- Decision:
+  - The shell depends on the 13 plugins computed from the mapping (rows that leave `dev-toolkit`). It stays one minor
+    release and is removed in 3.2.0.
+  - `sdlc` has no hard dependency and 11 optional dependencies (the 10 plugins its workflows call plus `docs`, the
+    compatibility path for the four skills that left `sdlc`).
+  - allinone depends on every plugin except runguard (opt-in guard), obsidian (needs MCP setup), the shell and itself.
+  - The cost is published per install set. If the measured shell update cost exceeds 30,800 tokens (estimate 26,800
+    plus 15%), the cost check reports `shell-cost-trigger` and blocks the release until the user picks the 9-plugin
+    variant or accepts the cost.
+- Consequences: the hard dependency graph is shell to 13 plugins and allinone to its members, so it has no cycle.
+- Alternatives rejected: 9 dependencies by default (Java, infra and web elements would no longer arrive with an
+  update), hard dependencies from `sdlc` (every role plugin would become mandatory).
+
+### ADR-042 Task kinds for the Phase 2 approved patches
+
+- Taxonomy-ID: ADR-T8
+- Status: accepted (plugin taxonomy; the fields ship with the tasks.v1 schema).
+- Context: the Phase 2 approved patches D-2c-P and D-2d-P asked the pipeline to treat some tasks differently, but the
+  task file had no field to say so. Each patch item gets one field value.
+- Decision:
+
+| approved patch item | field value | meaning |
+|---|---|---|
+| D-2c-P #1 the session decides checkpoints and verify between waves | `kind:"gate"` | `implement.js` does not run a gate task; it returns it in `sessionTasks` |
+| D-2c-P #3 files of tasks marked "confirmed" are filled from the TASK-01 result | `kind:"spike"` | the spike result sets the input of later tasks; the session runs it |
+| D-2d-P #8 manual and non-blocking checks kept apart | `kind:"manual"` | an item that needs a human check |
+| D-2d-P #9 the session runs TASK-01, 08 and 09; only 02 to 07 go to `only` | `executor:"session"` | an edit task that the session runs |
+
+- Consequences: `kind` takes `edit` (default), `spike`, `gate` or `manual`; `executor` takes `workflow` (default) or
+  `session`.
+- Alternatives rejected: one free-text `note` field (not checkable), separate task files per kind (breaks the wave
+  order).
+
+### ADR-043 Taxonomy spike results and chosen branches
+
+- Taxonomy-ID: ADR-T9
+- Status: accepted (plugin taxonomy, B0; spikes recorded 2026-12-05).
+- Context: the taxonomy design fixed six spikes (S-1 to S-6) and, for each, the branch to take on pass and on fail.
+  The spikes ran through `scripts/tax_e2e.py spikes --write` with a temporary config directory and local directory
+  marketplaces, no model calls and no change to user settings. The machine-readable record is
+  [docs/taxonomy/spikes.json](../taxonomy/spikes.json) (CLI 2.1.332, base commit `b5af3c8`); this ADR keeps the
+  verdicts and the branch taken. Code that depends on a spike reads `spikes.json`, not this text.
+- Decision (spike, verdict, branch taken):
+  - S-1 `optionalDependencies` install: pass. Installing a plugin from a local marketplace enables its optional
+    dependencies, reports the one left out, and exits 0. Branch: as planned; the role bundles may start.
+  - S-2 `plugin update` installs a newly added optional dependency: fail. With the remote configuration reachable
+    it does; with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` it does not, and the verdict is pass only when both
+    do. Branch: fail. `deprecated-plugins.json` `partial[0].notice` is `"required"`, the SessionStart notice prints
+    the install commands every session, and the 3.0.0 CHANGELOG carries the manual commands, among them
+    `claude plugin install docs@act`, `claude plugin install research@act` and `claude plugin install review@act`.
+    `sdlc` keeps optional dependencies only (no hard dependency, ADR-041).
+  - S-3a re-adding the marketplace at the last 2.x GA tag (`v2.1.0`) installs the old version: deferred-conservative.
+    The synthetic run (a worktree of the tag as the source) installed the old version, but the remote `owner/repo#tag`
+    step needs the network and local sources reject `#ref`, so it was not run. Branch: procedure B (local clone) is
+    the primary documented rollback path; procedure A is listed after it as an alternative.
+  - S-3b local clone of the tag as a directory marketplace installs the old version: pass (installed `0.0.1` in the
+    fixture). Branch: procedure B is documented as the primary path; since one procedure passed, the "both fail"
+    stop on the 3.0.0 GA does not apply.
+  - S-4 uninstalling the shell first leaves its dependencies: pass, `cascade:false` (the fixture dependencies `a`
+    and `b` stayed). Branch: the trim guide reads "remove the shell, then remove each unwanted role":
+    `claude plugin uninstall dev-toolkit@act`, then `claude plugin uninstall <p>@act` per role not used.
+  - S-5 mutual optional dependency (research and data-db) finishes the install: pass (1.6 s, both enabled). Branch:
+    as planned; `research` keeps its optional dependency on `data-db` and no pair is marked `runtime-only`.
+  - S-6 `plugin details` Always-on value is stable: pass, `repeatEqual: true` (three runs each for `dev-toolkit` and
+    `security` gave the same value). Branch: one measurement per plugin; the three-run median is not needed.
+- Consequences: the S-2 fail branch makes the notice and the CHANGELOG commands the required path for users who only
+  update `sdlc`; `check_taxonomy docs` and `tax.docs.s2branch` check it against `spikes.json`. A new CLI version or
+  a rerun that changes a verdict changes `spikes.json`; the branch then follows the design table and this ADR gets a
+  dated line below its decision.
+- Alternatives rejected: a hard dependency from `sdlc` to work around S-2 (every role plugin would become mandatory),
+  procedure A as the primary rollback path without a remote check (it was not observed end to end).
+
 ## Configuration keys
 
 Priority: environment variable, then `<act>/config.json`, then `rg_core.DEFAULTS`. Missing, broken or out-of-range

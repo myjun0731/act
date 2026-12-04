@@ -2,6 +2,16 @@
 
 릴리스마다 `## [마켓플레이스 버전] - 날짜` 섹션을 하나씩 추가한다. `scripts/release.py`는 이 섹션이 없으면 태그를 만들지 않는다.
 
+## [2.2.0] - 2026-12-05
+
+**플러그인 역할별 재분류 준비 (B0).** 동작 변경은 없다. 요소를 옮기기 전에 판정·생성·관문 도구와 기준 데이터를 먼저 둔다.
+- 도구: 요소 인벤토리(`scripts/act_inventory.py`, `plugins/core/scripts/act_elements.py`), 분류·매핑 판정기(`scripts/check_taxonomy.py`와 `taxcheck_*` 모듈), 생성 엔진(`scripts/gen_taxonomy.py`와 `taxgen_*` 대상), 이동 스크립트(`scripts/taxonomy_move.py`), 이름 충돌 검사(`scripts/check_names.py`), 묶음 관문 실행기(`scripts/tax_gate.py`), 워크플로 mock 러너(`scripts/wfmock.cjs`), 설치 스파이크 E2E(`scripts/tax_e2e.py`).
+- `check_refs.py`: 선언되지 않은 참조, 워크플로 리프 표, 중첩 깊이, 셸 참조, 문서 토큰 검사를 더한다.
+- 데이터: `docs/taxonomy/`에 분류(`taxonomy.json`)·매핑(`mapping.json`, 419행)·오라클·스파이크 결과·비용 기준선·앵커를 둔다. `MAPPING.md`·`RENAMES.md`와 README의 역할 표는 생성 결과다.
+- 워크플로: dev-toolkit `pre-merge-gate`·`migration-readiness`·`onboard-pack`, sdlc `deliver`·`report`가 하위 워크플로 이름을 리프 표(`LEAF`)에서 읽는다. 호출 순서와 동작은 같다.
+- 결정: `docs/prd-ecosystem/DECISIONS.md`에 ADR-035~043(분류 ADR-T1~T9)을 더한다. ADR-043은 설치 스파이크 결과다. 업데이트로 새 선택 의존이 설치되지 않는 환경이 있어 3.0.0에서는 필수 안내와 수동 설치 명령을 함께 둔다.
+- 버전: core 0.5.8 → 0.5.9, dev-toolkit 0.12.7 → 0.12.8, sdlc 0.7.1 → 0.7.2.
+
 ## [2.1.0] - 2026-11-29
 
 **공개 위생 검사 허용 목록 (GA 준비).**

@@ -1,0 +1,5222 @@
+{
+  "version": 1,
+  "rows": [
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-architecture-audit",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-eval",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트 평가(R2>R3 시험)",
+      "tags": [
+        "qa"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-harness-construction",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-introspection-debugging",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-payment-x402",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트 결제 통제(보안은 부차)",
+      "tags": [
+        "security"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-runtime-gateway-smoke-test",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-security-hardening",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안>에이전트 우선",
+      "tags": [
+        "agentic"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        },
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agent-self-evaluation",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agentic-engineering",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "agentic-os",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "ai-first-engineering",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "autonomous-loops",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "benchmark-optimization-loop",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "blueprint",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "다중 에이전트 작업 계획(R2>R3 설계)",
+      "tags": [
+        "arch"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "context-budget",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "continuous-agent-loop",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "cost-aware-llm-pipeline",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "council",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "다중 관점 의사결정 방법",
+      "tags": [
+        "arch"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "council-multi-model",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "data-scraper-agent",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트 구축(수집 대상은 부차)",
+      "tags": [
+        "data"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "dev-team",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "역할 페르소나 시뮬레이션",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "dmux-workflows",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "dynamic-workflow-mode",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "enterprise-agent-ops",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "eval-harness",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "LLM 평가 하네스(R2>R3 시험)",
+      "tags": [
+        "qa"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "gan-style-harness",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "hookify-rules",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "iterative-retrieval",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "loop-design-check",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "parallel-execution-optimizer",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "prompt-caching-strategy",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "ralphinho-rfc-pipeline",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "recursive-decision-ledger",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "regex-vs-llm-structured-text",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "LLM 활용 판단 기준",
+      "tags": [
+        "build"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "rules-distill",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "santa-method",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "이중 검증 에이전트 방법(R2>R3 시험)",
+      "tags": [
+        "qa"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "skill-comply",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "skill-host-compat",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "스킬 호스트 호환 점검(R2 에이전트·호스트)",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "team-agent-orchestration",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "team-builder",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "token-budget-advisor",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트·LLM 하네스 운영",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "agentic",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "agentic",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of agentic; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "agentic",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "agentic",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "allinone",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "allinone",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of allinone; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "S",
+      "name": "config-gc",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "S",
+      "name": "mcp-dependency-review",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "S",
+      "name": "setup",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "S",
+      "name": "skill-scout",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "S",
+      "name": "skill-stocktake",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "C",
+      "name": "recall",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "C",
+      "name": "remember",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "호스트·설정·메모리. 훅 경로 고정",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of core; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "hooks",
+      "name": "hooks/format_on_edit.py",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to core",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "hooks",
+      "name": "hooks/guard_secrets.py",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to core",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "hooks",
+      "name": "hooks/hooks.json",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to core",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "hooks",
+      "name": "hooks/session_check.py",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to core",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "settings-payload",
+      "name": "settings/base.json",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: settings-payload asset follows R0; harness paths are fixed to core",
+      "tags": []
+    },
+    {
+      "current": "data-db",
+      "kind": "S",
+      "name": "clickhouse-io",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "데이터 엔진 대상; R2 object rule: the data object belongs to data-db",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "data-db",
+      "kind": "S",
+      "name": "redis-patterns",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "데이터 엔진 대상; R2 object rule: the data object belongs to data-db",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "data-db",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "data-db",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of data-db; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "data-db",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "data-db",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "data-db",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "data-db",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "animation-vocabulary",
+      "proposed": "design-eng",
+      "ruleId": "R8",
+      "reason": "외부 사본 팩, NOTICE 유지",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "apple-design",
+      "proposed": "design-eng",
+      "ruleId": "R8",
+      "reason": "외부 사본 팩, NOTICE 유지",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "emil-design-eng",
+      "proposed": "design-eng",
+      "ruleId": "R8",
+      "reason": "외부 사본 팩, NOTICE 유지",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "find-animation-opportunities",
+      "proposed": "design-eng",
+      "ruleId": "R8",
+      "reason": "외부 사본 팩, NOTICE 유지",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "improve-animations",
+      "proposed": "design-eng",
+      "ruleId": "R1",
+      "reason": "상대 링크 쌍",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "pick-ui-library",
+      "proposed": "design-eng",
+      "ruleId": "R8",
+      "reason": "외부 사본 팩, NOTICE 유지",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "S",
+      "name": "review-animations",
+      "proposed": "design-eng",
+      "ruleId": "R1",
+      "reason": "상대 링크 쌍",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "design-eng",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of design-eng; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "docs",
+      "name": "skills/improve-animations/AUDIT.md",
+      "proposed": "design-eng",
+      "ruleId": "R9",
+      "reason": "R9: document of skill improve-animations; follows that skill (R1) to design-eng",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "docs",
+      "name": "skills/improve-animations/PLAN-TEMPLATE.md",
+      "proposed": "design-eng",
+      "ruleId": "R9",
+      "reason": "R9: document of skill improve-animations; follows that skill (R1) to design-eng",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "docs",
+      "name": "skills/review-animations/STANDARDS.md",
+      "proposed": "design-eng",
+      "ruleId": "R9",
+      "reason": "R9: document of skill review-animations; follows that skill (R1) to design-eng",
+      "tags": []
+    },
+    {
+      "current": "design-eng",
+      "kind": "notice",
+      "name": "NOTICE.md",
+      "proposed": "design-eng",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "ai-regression-testing",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "api-connector-builder",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "api-design",
+      "proposed": "arch",
+      "ruleId": "R3",
+      "reason": "설계: API·계약·구조·결정",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "architecture-decision-records",
+      "proposed": "arch",
+      "ruleId": "R3",
+      "reason": "설계: API·계약·구조·결정",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "backend-patterns",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "benchmark",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "browser-qa",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "canary-watch",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "배포·컨테이너·모니터링",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "change-impact",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 조사·코드 이해·영향",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "click-path-audit",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "code-tour",
+      "proposed": "docs",
+      "ruleId": "R3",
+      "reason": "문서·지식 관리; R3 stage rule: docs work belongs to docs",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "codebase-onboarding",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 조사·코드 이해·영향",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "codehealth-mcp",
+      "proposed": "review",
+      "ruleId": "R3",
+      "reason": "코드·커밋 품질 관문",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "coding-standards",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "config-health",
+      "proposed": "core",
+      "ruleId": "R2",
+      "reason": "호스트(Claude Code·터미널) 대상",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "core",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "content-hash-cache-pattern",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "contract-first",
+      "proposed": "arch",
+      "ruleId": "R3",
+      "reason": "설계: API·계약·구조·결정",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "conventional-commit-review",
+      "proposed": "review",
+      "ruleId": "R3",
+      "reason": "코드·커밋 품질 관문",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "dashboard-builder",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "배포·컨테이너·모니터링",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "data-throughput-accelerator",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "대량 데이터 이동·적재",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "database-migration",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "스키마·데이터 마이그레이션. 이름 둘 다 유지",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "database-migrations",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "스키마·데이터 마이그레이션. 이름 둘 다 유지",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "deployment-patterns",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "배포·컨테이너·모니터링",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "docker-patterns",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "배포·컨테이너·모니터링",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "documentation-lookup",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 조사·코드 이해·영향",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "e2e-testing",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "error-handling",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "exa-search",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 조사·코드 이해·영향",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "finishing-a-development-branch",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 통합(git)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "git-workflow",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 통합(git)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "hexagonal-architecture",
+      "proposed": "arch",
+      "ruleId": "R3",
+      "reason": "설계: API·계약·구조·결정",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "inherit-legacy-style",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "intent-driven-development",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 요구·수용 기준 정리",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "java-coding-standards",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java/Spring 단일 스택. quarkus-patterns 선례",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "jira-integration",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 요구·수용 기준 정리",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "jpa-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java 영속 라이브러리. prisma·kotlin-exposed 선례(R4>R2)",
+      "tags": [
+        "data"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "knowledge-ops",
+      "proposed": "docs",
+      "ruleId": "R3",
+      "reason": "문서·지식 관리; R3 stage rule: docs work belongs to docs",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "latency-critical-systems",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "living-docs-governance",
+      "proposed": "docs",
+      "ruleId": "R3",
+      "reason": "문서·지식 관리; R3 stage rule: docs work belongs to docs",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "mailtrap-email-integration",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 패턴·표준; R3 stage rule: implement work belongs to build",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "mcp-builder",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트 도구(MCP 서버) 제작",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "module-regression",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "mybatis-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java 영속 라이브러리. prisma·kotlin-exposed 선례(R4>R2)",
+      "tags": [
+        "data"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "mysql-patterns",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 엔진·SQL 대상(언어 아님)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "plankton-code-quality",
+      "proposed": "review",
+      "ruleId": "R3",
+      "reason": "코드·커밋 품질 관문",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "postgres-patterns",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 엔진·SQL 대상(언어 아님)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "postgresql-table-design",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 엔진·SQL 대상(언어 아님)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "pypict",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "springboot-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java/Spring 단일 스택. quarkus-patterns 선례",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "springboot-security",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Spring 단일 스택. django-security 선례(R4>R2)",
+      "tags": [
+        "security"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "springboot-tdd",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Spring 단일 스택. django-tdd/-verification 선례",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "springboot-verification",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Spring 단일 스택. django-tdd/-verification 선례",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "sql-optimization-patterns",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 엔진·SQL 대상(언어 아님)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "systematic-debugging",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 중 결함 원인 추적",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "terminal-opener",
+      "proposed": "core",
+      "ruleId": "R2",
+      "reason": "호스트(Claude Code·터미널) 대상",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "core",
+          "r2": "agentic-host"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "test-collaboration",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "test-driven-development",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "using-git-worktrees",
+      "proposed": "build",
+      "ruleId": "R3",
+      "reason": "구현 통합(git)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "verification-before-completion",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "web-artifacts-builder",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "React·Tailwind 산출물 생성(프레임워크 결합)",
+      "tags": [
+        "build"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        },
+        {
+          "rule": "R3",
+          "dest": "build",
+          "stage": "implement"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "web-research-mcp",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 조사·코드 이해·영향",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "S",
+      "name": "windows-desktop-e2e",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험·검증; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "architect",
+      "proposed": "arch",
+      "ruleId": "R7",
+      "reason": "설계 에이전트(읽기 전용)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "arch"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "build-error-resolver",
+      "proposed": "build",
+      "ruleId": "R7",
+      "reason": "구현·빌드 복구 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "build"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "database-architect",
+      "proposed": "data-db",
+      "ruleId": "R7",
+      "reason": "DB 설계·튜닝 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "data-db"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "database-optimizer",
+      "proposed": "data-db",
+      "ruleId": "R7",
+      "reason": "DB 설계·튜닝 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "data-db"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "database-reviewer",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 리뷰는 목적어(데이터) 우선",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        },
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "doc-updater",
+      "proposed": "docs",
+      "ruleId": "R7",
+      "reason": "문서 갱신 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "docs"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "java-build-resolver",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java 빌드 복구. go-build-resolver 선례",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "java-pro",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java 구현 전문 에이전트",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "java-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "언어 리뷰어. go/python-reviewer 선례",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R7",
+          "dest": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "legacy-modernizer",
+      "proposed": "build",
+      "ruleId": "R7",
+      "reason": "구현·빌드 복구 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "build"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "react-reviewer",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "UI 프레임워크 리뷰어. react-build-resolver 선례",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        },
+        {
+          "rule": "R7",
+          "dest": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "security-reviewer",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상 에이전트",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        },
+        {
+          "rule": "R7",
+          "dest": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "sql-pro",
+      "proposed": "data-db",
+      "ruleId": "R7",
+      "reason": "DB 설계·튜닝 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "data-db"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "test-automator",
+      "proposed": "qa",
+      "ruleId": "R7",
+      "reason": "시험 작성 에이전트",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R7",
+          "dest": "qa"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "typescript-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "언어 리뷰어. go/python-reviewer 선례",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R7",
+          "dest": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "A",
+      "name": "vue-reviewer",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "UI 프레임워크 리뷰어. react-build-resolver 선례",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        },
+        {
+          "rule": "R7",
+          "dest": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "codebase-map",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석 산출물 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "db-diff",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 스키마·SQL 대상 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "design-approaches",
+      "proposed": "arch",
+      "ruleId": "R3",
+      "reason": "설계안 비교 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "impact-analysis",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석 산출물 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "migration-readiness",
+      "proposed": "data-db",
+      "ruleId": "R6",
+      "reason": "최종 산출물=이관 준비 판정. impact-analysis는 선택 의존",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "data-db"
+        },
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "migration-verify",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 스키마·SQL 대상 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "onboard-pack",
+      "proposed": "research",
+      "ruleId": "R6",
+      "reason": "최종 산출물=온보딩 문서. sql-db-audit는 선택 의존",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "research"
+        },
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "pre-merge-gate",
+      "proposed": "review",
+      "ruleId": "R6",
+      "reason": "최종 산출물=병합 판정. 다른 리프는 선택 의존",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "review"
+        },
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        },
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "review-changes",
+      "proposed": "review",
+      "ruleId": "R3",
+      "reason": "변경분 리뷰 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "sql-db-audit",
+      "proposed": "data-db",
+      "ruleId": "R2",
+      "reason": "DB 스키마·SQL 대상 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "data-db",
+          "r2": "data"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "W",
+      "name": "test-coverage-boost",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "시험 보강 워크플로",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "C",
+      "name": "test-coverage",
+      "proposed": "qa",
+      "ruleId": "R3",
+      "reason": "커버리지 커맨드; R3 stage rule: test work belongs to qa",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "dev-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of dev-toolkit; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "docs",
+      "name": "skills/systematic-debugging/condition-based-waiting.md",
+      "proposed": "build",
+      "ruleId": "R9",
+      "reason": "R9: document of skill systematic-debugging; follows that skill (R3) to build",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "docs",
+      "name": "skills/systematic-debugging/defense-in-depth.md",
+      "proposed": "build",
+      "ruleId": "R9",
+      "reason": "R9: document of skill systematic-debugging; follows that skill (R3) to build",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "docs",
+      "name": "skills/systematic-debugging/root-cause-tracing.md",
+      "proposed": "build",
+      "ruleId": "R9",
+      "reason": "R9: document of skill systematic-debugging; follows that skill (R3) to build",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "docs",
+      "name": "skills/test-driven-development/writing-good-tests.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: document of skill test-driven-development; follows that skill (R3) to qa",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "dev-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: split into generated per-plugin workflows/README.md files (REQ-037); the original stays until the shell is emptied",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "dev-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "dev-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/README.md",
+      "proposed": "security",
+      "ruleId": "R9",
+      "reason": "R9: payload README is split into a README per receiving plugin; the security copy keeps this key",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/common/security.md",
+      "proposed": "security",
+      "ruleId": "R9",
+      "reason": "R9: rule payload placed per file by R2 (security object)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/java/coding-style.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: rule payload placed per file by R4 (java stack)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/java/patterns.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: rule payload placed per file by R4 (java stack)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/java/security.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: rule payload placed per file by R4 (java stack)",
+      "tags": []
+    },
+    {
+      "current": "dev-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/java/testing.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: rule payload placed per file by R4 (java stack)",
+      "tags": []
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "cisco-ios-patterns",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "flox-environments",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "homelab-network-readiness",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "homelab-network-setup",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "homelab-pihole-dns",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "homelab-vlan-segmentation",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "homelab-wireguard-vpn",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "kubernetes-patterns",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "netmiko-ssh-automation",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "network-bgp-diagnostics",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "network-config-validation",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "network-interface-health",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "platform-factory",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "terraform-patterns",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "S",
+      "name": "uncloud",
+      "proposed": "infra-devops",
+      "ruleId": "R2",
+      "reason": "인프라 대상; R2 object rule: the infra object belongs to infra-devops",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "infra-devops",
+          "r2": "infra"
+        }
+      ]
+    },
+    {
+      "current": "infra-devops",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "infra-devops",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of infra-devops; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "infra-devops",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "infra-devops",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "infra-devops",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "infra-devops",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "bun-runtime",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "JS 런타임 단일 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        }
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "cpp-coding-standards",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "cpp-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "csharp-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "django-celery",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "django-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "django-security",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "django-tdd",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "django-verification",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "dotnet-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "fastapi-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "fsharp-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "generating-python-installer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Python 배포 도구",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "godot-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "godot-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "golang-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "golang-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "kotlin-exposed-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "data"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "kotlin-ktor-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "kotlin-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "kotlin-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "laravel-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "laravel-plugin-discovery",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "laravel-security",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "laravel-tdd",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "laravel-verification",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "nestjs-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "perl-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "perl-security",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "perl-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "prisma-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "data"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "python-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "python-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "quarkus-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "quarkus-security",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "quarkus-tdd",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "quarkus-verification",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "rails-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "rails-security",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "rust-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "rust-testing",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "tinystruct-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "Java 프레임워크(tinystruct)",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "S",
+      "name": "typescript-patterns",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "cpp-build-resolver",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "cpp-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "csharp-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "django-build-resolver",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "django-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "fastapi-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "fsharp-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "gdscript-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "go-build-resolver",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "build"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R7",
+          "dest": "build"
+        }
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "go-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "lang-toolkit"
+        },
+        {
+          "rule": "R7",
+          "dest": "review"
+        }
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "kotlin-build-resolver",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "kotlin-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "php-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "python-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "ruby-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "rust-build-resolver",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "A",
+      "name": "rust-reviewer",
+      "proposed": "lang-toolkit",
+      "ruleId": "R4",
+      "reason": "단일 언어·프레임워크",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of lang-toolkit; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "blender-motion-state-inspection",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "fal-ai-media",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "frontend-slides",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "google-workspace-ops",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(문서 작업 표면)",
+      "tags": [
+        "docs"
+      ]
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "manim-video",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "nutrient-document-processing",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(문서 변환 API)",
+      "tags": [
+        "docs"
+      ]
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "ui-demo",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "video-editing",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "S",
+      "name": "videodb",
+      "proposed": "media-docs",
+      "ruleId": "R8",
+      "reason": "도메인 팩(미디어·문서 제작)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "media-docs",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of media-docs; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "docs",
+      "name": "skills/frontend-slides/STYLE_PRESETS.md",
+      "proposed": "media-docs",
+      "ruleId": "R9",
+      "reason": "R9: document of skill frontend-slides; follows that skill (R8) to media-docs",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "docs",
+      "name": "skills/frontend-slides/animation-patterns.md",
+      "proposed": "media-docs",
+      "ruleId": "R9",
+      "reason": "R9: document of skill frontend-slides; follows that skill (R8) to media-docs",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "docs",
+      "name": "skills/frontend-slides/html-template.md",
+      "proposed": "media-docs",
+      "ruleId": "R9",
+      "reason": "R9: document of skill frontend-slides; follows that skill (R8) to media-docs",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "media-docs",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "media-docs",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "media-docs",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "S",
+      "name": "bengali-nlp",
+      "proposed": "ml",
+      "ruleId": "R8",
+      "reason": "도메인 팩(ML)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "S",
+      "name": "ml-adoption-playbook",
+      "proposed": "ml",
+      "ruleId": "R8",
+      "reason": "도메인 팩(ML)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "S",
+      "name": "mle-workflow",
+      "proposed": "ml",
+      "ruleId": "R8",
+      "reason": "도메인 팩(ML)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "S",
+      "name": "pytorch-patterns",
+      "proposed": "ml",
+      "ruleId": "R8",
+      "reason": "도메인 팩(ML)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "S",
+      "name": "recsys-pipeline-architect",
+      "proposed": "ml",
+      "ruleId": "R8",
+      "reason": "도메인 팩(ML)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "A",
+      "name": "pytorch-build-resolver",
+      "proposed": "ml",
+      "ruleId": "R8",
+      "reason": "도메인 팩(ML)",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "ml",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "ml",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of ml; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "ml",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "ml",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "ml",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "mobile",
+      "kind": "S",
+      "name": "android-clean-architecture",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": []
+    },
+    {
+      "current": "mobile",
+      "kind": "S",
+      "name": "compose-multiplatform-patterns",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": []
+    },
+    {
+      "current": "mobile",
+      "kind": "S",
+      "name": "dart-flutter-patterns",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": []
+    },
+    {
+      "current": "mobile",
+      "kind": "S",
+      "name": "flutter-dart-code-review",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "mobile",
+      "kind": "S",
+      "name": "kotlin-coroutines-flows",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "mobile"
+        }
+      ]
+    },
+    {
+      "current": "mobile",
+      "kind": "A",
+      "name": "dart-build-resolver",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "mobile",
+      "kind": "A",
+      "name": "flutter-reviewer",
+      "proposed": "mobile",
+      "ruleId": "R4",
+      "reason": "모바일 스택",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "mobile",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "mobile",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of mobile; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "mobile",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "mobile",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "mobile",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "mobile",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "obsidian",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "obsidian",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of obsidian; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "overkill",
+      "kind": "S",
+      "name": "overkill",
+      "proposed": "overkill",
+      "ruleId": "R8",
+      "reason": "외부 사본, 이름 유지",
+      "tags": []
+    },
+    {
+      "current": "overkill",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "overkill",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of overkill; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "overkill",
+      "kind": "notice",
+      "name": "LICENSE",
+      "proposed": "overkill",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "overkill",
+      "kind": "notice",
+      "name": "NOTICE.md",
+      "proposed": "overkill",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "qa",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of qa; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "qa",
+      "kind": "docs",
+      "name": "docs/browser-layers.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: role document of qa; moves with the plugin, not with an element",
+      "tags": []
+    },
+    {
+      "current": "qa",
+      "kind": "docs",
+      "name": "docs/roles.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: role document of qa; moves with the plugin, not with an element",
+      "tags": []
+    },
+    {
+      "current": "qa",
+      "kind": "docs",
+      "name": "docs/visual-baseline.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: role document of qa; moves with the plugin, not with an element",
+      "tags": []
+    },
+    {
+      "current": "qa",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "recursive-research",
+      "kind": "S",
+      "name": "recursive-research",
+      "proposed": "recursive-research",
+      "ruleId": "R8",
+      "reason": "외부 사본, 이름 유지",
+      "tags": []
+    },
+    {
+      "current": "recursive-research",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "recursive-research",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of recursive-research; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "recursive-research",
+      "kind": "notice",
+      "name": "LICENSE",
+      "proposed": "recursive-research",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "recursive-research",
+      "kind": "notice",
+      "name": "NOTICE.md",
+      "proposed": "recursive-research",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "A",
+      "name": "delegation-pilot",
+      "proposed": "runguard",
+      "ruleId": "R0",
+      "reason": "실행 가드. 하네스 경로 1,158건 고정",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "C",
+      "name": "enable",
+      "proposed": "runguard",
+      "ruleId": "R0",
+      "reason": "실행 가드. 하네스 경로 1,158건 고정",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "C",
+      "name": "freeze",
+      "proposed": "runguard",
+      "ruleId": "R0",
+      "reason": "실행 가드. 하네스 경로 1,158건 고정",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "C",
+      "name": "rollback",
+      "proposed": "runguard",
+      "ruleId": "R0",
+      "reason": "실행 가드. 하네스 경로 1,158건 고정",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "C",
+      "name": "unfreeze",
+      "proposed": "runguard",
+      "ruleId": "R0",
+      "reason": "실행 가드. 하네스 경로 1,158건 고정",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "docs",
+      "name": "CHANGELOG.md",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of runguard; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of runguard; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/breaker.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/edit.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/gate.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/hooks.json",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/record.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_breaker.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_cache.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_caps.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_chain.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_claims.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_compact.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_core.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_events.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_feat.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_freeze.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_gate.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_inventory.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_log.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_mask.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_notify.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_registry.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_runs.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_scope.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_shparse.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_signals.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_store.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_tokens.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/rg_wt.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "brownfield-retrospective",
+      "proposed": "sdlc",
+      "ruleId": "R6",
+      "reason": "단계 전체 회고 공정",
+      "tags": [
+        "docs"
+      ],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "sdlc"
+        },
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "context-and-decisions",
+      "proposed": "docs",
+      "ruleId": "R3",
+      "reason": "문서 거버넌스·결정 기록",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "docs-governance",
+      "proposed": "docs",
+      "ruleId": "R3",
+      "reason": "문서 거버넌스·결정 기록",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "growth-log",
+      "proposed": "docs",
+      "ruleId": "R3",
+      "reason": "문서 거버넌스·결정 기록",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "issue-review",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "요구 분석(이름의 review보다 단계 우선)",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze",
+          "primary": true
+        },
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "module-governance",
+      "proposed": "docs",
+      "ruleId": "R1",
+      "reason": "docs-governance 스크립트 호출 쌍",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "opensource-pipeline",
+      "proposed": "sdlc",
+      "ruleId": "R6",
+      "reason": "다단계 공개 준비 공정",
+      "tags": [
+        "security"
+      ],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "sdlc"
+        },
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "orch-add-feature",
+      "proposed": "sdlc",
+      "ruleId": "R1",
+      "reason": "orch-pipeline 상대 링크 묶음, 호출명 유지",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "orch-build-mvp",
+      "proposed": "sdlc",
+      "ruleId": "R1",
+      "reason": "orch-pipeline 상대 링크 묶음, 호출명 유지",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "orch-change-feature",
+      "proposed": "sdlc",
+      "ruleId": "R1",
+      "reason": "orch-pipeline 상대 링크 묶음, 호출명 유지",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "orch-fix-defect",
+      "proposed": "sdlc",
+      "ruleId": "R1",
+      "reason": "orch-pipeline 상대 링크 묶음, 호출명 유지",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "orch-pipeline",
+      "proposed": "sdlc",
+      "ruleId": "R1",
+      "reason": "orch-pipeline 상대 링크 묶음, 호출명 유지",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "orch-refine-code",
+      "proposed": "sdlc",
+      "ruleId": "R1",
+      "reason": "orch-pipeline 상대 링크 묶음, 호출명 유지",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "pipeline",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "product-capability",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 요구→역량, 선행 조사",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "production-audit",
+      "proposed": "review",
+      "ruleId": "R3",
+      "reason": "출시 준비 리뷰; R3 stage rule: review work belongs to review",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "review",
+          "stage": "review"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "retro",
+      "proposed": "sdlc",
+      "ruleId": "R6",
+      "reason": "phase-spanning retrospective process triggered by the pipeline report stage; stays with sdlc",
+      "tags": [
+        "docs"
+      ],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "sdlc"
+        },
+        {
+          "rule": "R3",
+          "dest": "docs",
+          "stage": "docs"
+        }
+      ],
+      "adr": "ADR-T5"
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "search-first",
+      "proposed": "research",
+      "ruleId": "R3",
+      "reason": "분석: 요구→역량, 선행 조사",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "S",
+      "name": "story-lifecycle",
+      "proposed": "sdlc",
+      "ruleId": "R6",
+      "reason": "에픽→스토리 공정 관리",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R6",
+          "dest": "sdlc"
+        }
+      ]
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "analyze",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "deliver",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "design",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "implement",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "report",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "review",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "W",
+      "name": "test",
+      "proposed": "sdlc",
+      "ruleId": "R0",
+      "reason": "sdlc:* 호출명 고정(참조 263건)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "sdlc",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of sdlc; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "docs",
+      "name": "skills/pipeline/hitl-gate.md",
+      "proposed": "sdlc",
+      "ruleId": "R9",
+      "reason": "R9: document of skill pipeline; follows that skill (R0) to sdlc",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "sdlc",
+      "ruleId": "R9",
+      "reason": "R9: generated workflow table of sdlc (REQ-037); stays with sdlc",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "sdlc",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "sdlc",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "sdlc",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "security",
+      "kind": "S",
+      "name": "leanrea",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상; R2 object rule: the security object belongs to security",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "security",
+      "kind": "S",
+      "name": "llm-trading-agent-security",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상; R2 object rule: the security object belongs to security",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "security",
+      "kind": "S",
+      "name": "security-bounty-hunter",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상; R2 object rule: the security object belongs to security",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "security",
+      "kind": "S",
+      "name": "security-review",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상; R2 object rule: the security object belongs to security",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "security",
+      "kind": "S",
+      "name": "security-scan",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상; R2 object rule: the security object belongs to security",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "security",
+      "kind": "S",
+      "name": "web-perimeter-owasp-2025-audit",
+      "proposed": "security",
+      "ruleId": "R2",
+      "reason": "보안 대상; R2 object rule: the security object belongs to security",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "security",
+          "r2": "security"
+        }
+      ]
+    },
+    {
+      "current": "security",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "security",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of security; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "security",
+      "kind": "docs",
+      "name": "skills/security-review/cloud-infrastructure-security.md",
+      "proposed": "security",
+      "ruleId": "R9",
+      "reason": "R9: document of skill security-review; follows that skill (R2) to security",
+      "tags": []
+    },
+    {
+      "current": "security",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "security",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "security",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "security",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "accessibility",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "angular-developer",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "design-system",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        }
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "frontend-a11y",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "frontend-design-direction",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "frontend-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "i18n-sync",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "make-interfaces-feel-better",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        }
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "motion-advanced",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        }
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "motion-foundations",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        }
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "motion-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": [],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        }
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "nextjs-turbopack",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "nuxt4-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "react-native-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "react-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "react-performance",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "react-testing",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": [
+        "qa"
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "seo",
+      "proposed": "web-frontend",
+      "ruleId": "R1",
+      "reason": "교차 상대 링크 묶음(18건)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "ui-to-vue",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "vite-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "vue-patterns",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "S",
+      "name": "yoruba-localization-testing",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 i18n 시험(스택 결합)",
+      "tags": [
+        "qa"
+      ],
+      "candidates": [
+        {
+          "rule": "R4",
+          "dest": "web-frontend"
+        },
+        {
+          "rule": "R3",
+          "dest": "qa",
+          "stage": "test"
+        }
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "A",
+      "name": "react-build-resolver",
+      "proposed": "web-frontend",
+      "ruleId": "R4",
+      "reason": "웹 UI 스택",
+      "tags": [
+        "build"
+      ]
+    },
+    {
+      "current": "web-frontend",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "web-frontend",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of web-frontend; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "web-frontend",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "web-frontend",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "web-frontend",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "web3",
+      "kind": "S",
+      "name": "defi-amm-security",
+      "proposed": "web3",
+      "ruleId": "R8",
+      "reason": "도메인 팩(web3)",
+      "tags": [
+        "security"
+      ]
+    },
+    {
+      "current": "web3",
+      "kind": "S",
+      "name": "evm-token-decimals",
+      "proposed": "web3",
+      "ruleId": "R8",
+      "reason": "도메인 팩(web3)",
+      "tags": []
+    },
+    {
+      "current": "web3",
+      "kind": "S",
+      "name": "nodejs-keccak256",
+      "proposed": "web3",
+      "ruleId": "R8",
+      "reason": "도메인 팩(web3)",
+      "tags": []
+    },
+    {
+      "current": "web3",
+      "kind": "S",
+      "name": "prediction-market-oracle-research",
+      "proposed": "web3",
+      "ruleId": "R8",
+      "reason": "도메인 팩(web3)",
+      "tags": []
+    },
+    {
+      "current": "web3",
+      "kind": "S",
+      "name": "prediction-market-risk-review",
+      "proposed": "web3",
+      "ruleId": "R8",
+      "reason": "도메인 팩(web3)",
+      "tags": [
+        "review"
+      ]
+    },
+    {
+      "current": "web3",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "web3",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of web3; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "web3",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "web3",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "web3",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "web3",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    }
+  ]
+}

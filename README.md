@@ -50,9 +50,9 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | 플러그인 | 상태 | 내용 |
 |---|---|---|
 | allinone | 0.5.5 | act의 기본 묶음을 한 번에 설치하는 메타 플러그인이다. core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research와 공식 플러그인 8종이 함께 설치된다. |
-| dev-toolkit | 0.12.7 | Java·Spring·DB·레거시 개발에 쓰는 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개를 담은 기본 개발 도구다. 설계, 디버깅, TDD, PICT 조합 시험, 코드 품질 점검, Jira·CodeScene 같은 외부 연동(MCP 필요)까지 다룬다. allinone 포함. |
-| core | 0.5.8 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 5개로 `~/.claude` 설정을 정리하고 스킬 품질을 점검한다. allinone 포함. |
-| sdlc | 0.7.1 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
+| dev-toolkit | 0.12.8 | Java·Spring·DB·레거시 개발에 쓰는 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개를 담은 기본 개발 도구다. 설계, 디버깅, TDD, PICT 조합 시험, 코드 품질 점검, Jira·CodeScene 같은 외부 연동(MCP 필요)까지 다룬다. allinone 포함. |
+| core | 0.5.9 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 5개로 `~/.claude` 설정을 정리하고 스킬 품질을 점검한다. allinone 포함. |
+| sdlc | 0.7.2 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
 | agentic | 0.4.6 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
 | design-eng | 0.2.3 | UI 디자인과 애니메이션 작업용 스킬 7개다. 화면 동작을 다듬거나 애니메이션을 넣을 곳을 찾을 때 쓴다. allinone 포함. |
 | overkill | 0.1.4 | 실용적인 답 대신 고급 자료구조·분산 알고리즘·니치 프레임워크 같은 극대화된 대안을 복잡도 점수와 함께 보여 준다. 지금 방식보다 나은 선택지가 있는지 넓게 살펴볼 때 쓴다. allinone 포함. |
@@ -69,6 +69,37 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | obsidian | 0.1.4 | Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버다. API 키는 설치할 때 입력하며, allinone 미포함. |
 | qa | 0.1.1 | 브라우저 시험 도구의 역할, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 방법을 정리한 안내 문서다(훅·스킬 없음). allinone 미포함. |
 | runguard | 0.6.1 | 위험한 셸 명령을 막고 실행 기록, 반복 실패 차단, 편집 범위 freeze, 기대 플러그인 목록 대조, StopFailure 기록을 제공하는 안전 훅이다(레포마다 `/runguard:enable`로 켬). 훅이 명령을 막고 레포에 기록을 쓰기 때문에 따로 설치하게 했고, 설치한 사람만 레지스트리 대조와 StopFailure 기록을 받는다(CLI 2.1.322·2.1.331에서 확인). allinone 미포함. |
+
+## 역할별 플러그인
+
+아래 표는 `scripts/gen_taxonomy.py`가 `docs/taxonomy/taxonomy.json`에서 만든다. 손으로 고치지 않는다.
+
+<!-- gen:roles -->
+| 역할 | 플러그인 | 요소 수 | 설치 명령 | allinone 포함 | 상시 토큰 |
+|---|---|---|---|---|---|
+| foundation | core | 7 | `claude plugin install core@act` | 포함 | 379 |
+| foundation | runguard | 5 | `claude plugin install runguard@act` | 미포함 | - |
+| foundation | sdlc | 26 | `claude plugin install sdlc@act` | 포함 | 1,785 |
+| qa | qa | 0 | `claude plugin install qa@act` | 포함 | 0 |
+| object | agentic | 41 | `claude plugin install agentic@act` | 포함 | 3,632 |
+| object | data-db | 2 | `claude plugin install data-db@act` | 포함 | 134 |
+| object | infra-devops | 15 | `claude plugin install infra-devops@act` | 포함 | 1,320 |
+| object | security | 6 | `claude plugin install security@act` | 포함 | 483 |
+| stack | lang-toolkit | 60 | `claude plugin install lang-toolkit@act` | 포함 | 4,021 |
+| stack | mobile | 7 | `claude plugin install mobile@act` | 포함 | 535 |
+| stack | web-frontend | 23 | `claude plugin install web-frontend@act` | 포함 | 1,794 |
+| domain | design-eng | 7 | `claude plugin install design-eng@act` | 포함 | 647 |
+| domain | media-docs | 9 | `claude plugin install media-docs@act` | 포함 | 694 |
+| domain | ml | 6 | `claude plugin install ml@act` | 포함 | 457 |
+| domain | obsidian | 0 | `claude plugin install obsidian@act` | 미포함 | - |
+| domain | web3 | 5 | `claude plugin install web3@act` | 포함 | 419 |
+| vendored | overkill | 1 | `claude plugin install overkill@act` | 포함 | 240 |
+| vendored | recursive-research | 1 | `claude plugin install recursive-research@act` | 포함 | 81 |
+| shell | dev-toolkit | 90 | `claude plugin install dev-toolkit@act` | 미포함 | 6,190 |
+| bundle | allinone | 0 | `claude plugin install allinone@act` | - | - |
+
+> 요소 수는 skill·agent·workflow·command 합이다. 상시 토큰은 `docs/taxonomy/cost-baseline.json` 값이다.
+<!-- /gen:roles -->
 
 ## 메인테이너
 

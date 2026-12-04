@@ -1,0 +1,24 @@
+{
+  "cliVersion": "2.1.332",
+  "commit": "b5af3c8064161a2d5e64d086d926481ed196c4bc",
+  "perPlugin": {
+    "agentic": 3632,
+    "core": 379,
+    "data-db": 134,
+    "design-eng": 647,
+    "dev-toolkit": 6190,
+    "infra-devops": 1320,
+    "lang-toolkit": 4021,
+    "media-docs": 694,
+    "ml": 457,
+    "mobile": 535,
+    "overkill": 240,
+    "qa": 0,
+    "recursive-research": 81,
+    "sdlc": 1785,
+    "security": 483,
+    "web-frontend": 1794,
+    "web3": 419
+  },
+  "sum": 22811
+}
