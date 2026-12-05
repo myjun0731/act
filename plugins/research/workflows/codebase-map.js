@@ -64,7 +64,7 @@ const summaries = (await parallel(
     const out = await agent(
       `Read the structure of area "${ar.name}" (${paths}) and summarize it: responsibilities, key files (keyFiles), ` +
         'entry points (entryPoints), dependencies. Apply the codebase-onboarding skill guidance if it is available.',
-      { agentType: 'dev-toolkit:architect', schema: AREA_SCHEMA, phase: 'Analyze', label: `Analyze:${ar.name}` },
+      { agentType: 'arch:architect', schema: AREA_SCHEMA, phase: 'Analyze', label: `Analyze:${ar.name}` },
     )
     return out || { name: ar.name, responsibilities: '(read failed)' }
   }),
@@ -78,7 +78,7 @@ const map = await agent(
     'Structure: (1) overall overview (layers, data flow), (2) per-area responsibilities, entry points and dependencies, (3) cross-cutting concerns (authentication, logging, transactions, etc.), (4) notable coupling/risks. ' +
     'Write from an architect\'s perspective.\n\n' +
     JSON.stringify(summaries),
-  { agentType: 'dev-toolkit:architect', label: 'Architecture map' },
+  { agentType: 'arch:architect', label: 'Architecture map' },
 )
 // The report agent occasionally leaks its tool call into the body (`SubagentHandback({message: `…`})` + a trailer — observed in a real run). Keep only the body.
 function cleanReport(s) {

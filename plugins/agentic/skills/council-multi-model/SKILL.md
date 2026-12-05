@@ -179,4 +179,4 @@ truth. Do not create a running review log.
 
 - `council` - required base workflow.
 - `santa-method` - verification rather than decision critique.
-- (if the dev-toolkit plugin is installed) `dev-toolkit:architecture-decision-records` - preserve a durable decision when warranted.
+- (if the dev-toolkit plugin is installed) `arch:architecture-decision-records` - preserve a durable decision when warranted.

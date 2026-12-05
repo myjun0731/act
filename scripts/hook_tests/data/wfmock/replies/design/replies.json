@@ -2,7 +2,7 @@
   "rules": [
     {
       "label": "^approach:mvp$",
-      "throw": "agent type 'dev-toolkit:architect' not found"
+      "throw": "agent type 'arch:architect' not found"
     },
     {
       "label": "^approach:",

@@ -1,6 +1,6 @@
 # 출처 (Attribution)
 
-> **B2 재분류 뒤 상태.** 아래 기록은 내재화 당시 그대로 두고, 다른 역할 플러그인으로 옮긴 요소에는 `(→ 플러그인)`을 붙였다.
+> **B2·B3 재분류 뒤 상태.** 아래 기록은 내재화 당시 그대로 두고, 다른 역할 플러그인으로 옮긴 요소에는 `(→ 플러그인)`을 붙였다.
 > 옮긴 요소의 출처·변경 기록은 받는 플러그인의 `ATTRIBUTION.md`/`THIRD_PARTY_NOTICES.md`가 이어받는다(AC-010-2).
 > 이 플러그인에 남은 외부 출처 요소의 고지는 이 파일과 `THIRD_PARTY_NOTICES.md`가 계속 담당한다.
 
@@ -12,6 +12,9 @@
 | infra-devops | 스킬 docker-patterns, deployment-patterns, canary-watch, dashboard-builder |
 | data-db | 스킬 data-throughput-accelerator, postgresql-table-design, sql-optimization-patterns, database-migration / 에이전트 sql-pro, database-architect, database-optimizer |
 | core | 스킬 config-health(동봉 스크립트 포함), terminal-opener |
+| arch | 스킬 hexagonal-architecture, contract-first / 에이전트 architect |
+| research | 스킬 codebase-onboarding, documentation-lookup, web-research-mcp, exa-search, jira-integration |
+| docs | 스킬 living-docs-governance, code-tour, knowledge-ops / 에이전트 doc-updater |
 
 아래 항목은 ECC(https://github.com/affaan-m/ECC, MIT License, © 2026 Affaan Mustafa)에서 선별 내재화했다.
 
@@ -22,29 +25,29 @@ QA 스킬: browser-qa, ai-regression-testing, test-collaboration, windows-deskto
 (나머지 dev-toolkit 스킬은 act 자체 저작물.)
 
 ## 2차 추가 (배포·아키텍처)
-스킬: docker-patterns(→ infra-devops), deployment-patterns(→ infra-devops), canary-watch(→ infra-devops), hexagonal-architecture (출처 ECC, MIT)
-에이전트: architect (출처 ECC, MIT)
+스킬: docker-patterns(→ infra-devops), deployment-patterns(→ infra-devops), canary-watch(→ infra-devops), hexagonal-architecture(→ arch) (출처 ECC, MIT)
+에이전트: architect(→ arch) (출처 ECC, MIT)
 
 ## 3차 추가 (아키텍처·데이터·빌드)
-스킬: contract-first, data-throughput-accelerator(→ data-db), backend-patterns (출처 ECC, MIT)
+스킬: contract-first(→ arch), data-throughput-accelerator(→ data-db), backend-patterns (출처 ECC, MIT)
 에이전트: build-error-resolver (출처 ECC, MIT; Node/TS 빌드용 — lang-toolkit의 java-build-resolver 보완)
 
 ## 4차 추가 (분석·관측·성능·설정)
-codebase-onboarding, dashboard-builder(→ infra-devops), benchmark, config-health(→ core) — 출처 ECC, MIT
+codebase-onboarding(→ research), dashboard-builder(→ infra-devops), benchmark, config-health(→ core) — 출처 ECC, MIT
 
 ## 5차 추가 (문서)
-스킬: living-docs-governance, documentation-lookup (출처 ECC, MIT)
-에이전트: doc-updater (출처 ECC, MIT)
+스킬: living-docs-governance(→ docs), documentation-lookup(→ research) (출처 ECC, MIT)
+에이전트: doc-updater(→ docs) (출처 ECC, MIT)
 
 ## 6차 추가 (ECC 내재화 W2, 0.11.0)
-스킬: coding-standards, error-handling, content-hash-cache-pattern, latency-critical-systems, code-tour, terminal-opener(→ core) (출처 ECC@`4adeee6`, MIT)
+스킬: coding-standards, error-handling, content-hash-cache-pattern, latency-critical-systems, code-tour(→ docs), terminal-opener(→ core) (출처 ECC@`4adeee6`, MIT)
 - terminal-opener: ECC 기여자 haelyra (원본에 origin 없음 → `community`로 기록)
 - 변경: coding-standards — ECC 규칙 파일 안내 삭제, `frontend-patterns`를 web-frontend 플러그인 조건부 안내로, "narrower ECC skill" → "narrower skill".
   code-tour — 관련 목록에서 `council`(act 미보유) 삭제. latency-critical-systems — 스킬 frontmatter에 무의미한 `tools:` 삭제. error-handling — Go 예시를 pgx v5(`QueryRow(...).Scan`, `pgx.ErrNoRows`)로, fetch 재시도 예시가 HTTP 오류 상태를 `AppError`로 바꿔 5xx도 재시도하게. content-hash-cache-pattern — 캐시 파일 이름에 `EXTRACTOR_VERSION`을 넣어 추출기가 바뀌면 무효화되게, 읽기 오류(`OSError`·`TypeError`)도 캐시 미스로.
   terminal-opener — Codex 메타(`agents/openai.yaml`) 삭제, 스크립트 경로를 `${CLAUDE_PLUGIN_ROOT}` 기준으로, 환경변수 `ECC_TERMINAL` → `TERMINAL_OPENER`, description의 "Codex" → "you".
 
 ## 7차 추가 (ECC 내재화 W5 — 외부 MCP·API 필요, 0.11.0에 포함)
-스킬: api-connector-builder, codehealth-mcp, web-research-mcp, exa-search, jira-integration, knowledge-ops, mailtrap-email-integration, plankton-code-quality (출처 ECC@`4adeee6`, MIT)
+스킬: api-connector-builder, codehealth-mcp, web-research-mcp(→ research), exa-search(→ research), jira-integration(→ research), knowledge-ops(→ docs), mailtrap-email-integration, plankton-code-quality (출처 ECC@`4adeee6`, MIT)
 - 원 기여자: codehealth-mcp·plankton-code-quality — origin `community`(Plankton 원작 @alxfazio 표기 유지). api-connector-builder — `ECC direct-port adaptation`.
 - **web-research-mcp**: ECC `deep-research`를 이름만 바꿔 넣었다(다른 `deep-research` 스킬과 충돌 방지).
 - 외부 의존이 있는 스킬은 제목 아래에 `> **Requires:**` 줄로 필요한 MCP·API 키·도구를 적었다.

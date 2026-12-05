@@ -1,6 +1,6 @@
 # db-diff design (new dev-toolkit dynamic workflow)
 
-> Source: output of the `dev-toolkit:design-approaches` workflow (16 agents; 3 approaches × 4 judging lenses → synthesis).
+> Source: output of the `arch:design-approaches` workflow (16 agents; 3 approaches × 4 judging lenses → synthesis).
 > Status: implemented (phases 1 and 2, since dev-toolkit 0.10.3). This document is the design rationale (ADR) for `db-diff.js`.
 > db-diff analyzes structural differences between two or more DB targets, read-only. It is meant for migration preparation, comparison against the production original, and dialect-switch verification.
 

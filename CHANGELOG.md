@@ -4,6 +4,14 @@
 
 ## [3.0.0] - 2026-12-05
 
+**역할별 재분류 2차 이동 (B3).** 조사·문서·설계 요소 27개를 역할 플러그인으로 옮긴다.
+- research: `change-impact`·`codebase-onboarding`·`documentation-lookup`·`exa-search`·`intent-driven-development`·`jira-integration`·`web-research-mcp`(dev-toolkit), `issue-review`·`product-capability`·`search-first`(sdlc), `codebase-map`·`impact-analysis`·`onboard-pack` 워크플로.
+- docs: `code-tour`·`knowledge-ops`·`living-docs-governance`·`doc-updater`(dev-toolkit), `context-and-decisions`·`docs-governance`·`growth-log`·`module-governance`(sdlc).
+- arch: `api-design`·`architecture-decision-records`·`contract-first`·`hexagonal-architecture`, `architect` 에이전트, `design-approaches` 워크플로.
+- sdlc·dev-toolkit: research·arch·docs를 선택 의존으로 둔다. sdlc `design` 워크플로는 `arch:architect`를 부른다.
+- 영향: 옮긴 요소를 옛 이름으로 부르던 설정은 새 이름으로 바꿔야 한다. sdlc만 설치한 경우 이 기능을 쓰려면 research·arch·docs를 함께 설치한다.
+- 버전: agentic 0.4.8, core 0.5.11, lang-toolkit 0.2.6과 이동이 있었던 플러그인들.
+
 **역할별 재분류 1차 이동 (B2).** dev-toolkit·agentic의 요소 44개를 역할이 맞는 플러그인으로 옮긴다. 옛 이름(`dev-toolkit:<이름>`)으로 부르던 곳은 새 이름으로 바꿨다. 각 플러그인 README의 "옮겨 온 요소"·"옮겨 간 요소" 표와 `docs/taxonomy/RENAMES.md`에 전후 이름이 있다.
 - data-db: DB 설계·최적화·리뷰 에이전트 4개, DB 스킬 7개, `db-diff`·`migration-readiness`·`migration-verify`·`sql-db-audit` 워크플로.
 - lang-toolkit: Java·Spring·JPA·MyBatis 스킬 7개, Java·TypeScript 에이전트 4개, Java 규칙 페이로드 4개.

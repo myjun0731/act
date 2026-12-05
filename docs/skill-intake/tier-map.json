@@ -634,7 +634,7 @@
  },
  "code-tour": {
   "tier": "A",
-  "plugin": "dev-toolkit",
+  "plugin": "docs",
   "domain": "general",
   "note": "",
   "description": "Create CodeTour `.tour` files — persona-targeted, step-by-step walkthroughs with real file and line anchors. Use for onboarding tours, architecture walkthroughs, PR tours, RCA tours, and structured \"e",
@@ -875,7 +875,7 @@
  },
  "context-and-decisions": {
   "tier": "B",
-  "plugin": "sdlc",
+  "plugin": "docs",
   "domain": "process",
   "note": "ECC agents/commands; ECC epic-* commands",
   "description": ">-",
@@ -1545,7 +1545,7 @@
  },
  "docs-governance": {
   "tier": "B",
-  "plugin": "sdlc",
+  "plugin": "docs",
   "domain": "process",
   "note": "ECC agents/commands; ECC epic-* commands",
   "description": "Route broad documentation-governance requests to existing ECC skills and run an opt-in, read-only audit of mapped documentation roles, links, ADR indexes, and evidence references. Use when a user asks",
@@ -1884,7 +1884,7 @@
  },
  "exa-search": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "research",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Neural search via Exa MCP for web, code, and company research. Use when the user needs web search, code examples, company intel, people lookup, or AI-powered deep research with Exa's neural search eng",
@@ -2364,7 +2364,7 @@
  },
  "growth-log": {
   "tier": "B",
-  "plugin": "sdlc",
+  "plugin": "docs",
   "domain": "process",
   "note": "ECC agents/commands; ECC epic-* commands",
   "description": "Write growth log entries that extract reusable patterns from completed work — root cause, transferable rule, and a recognizable signal — instead of diary-style event narration, with a 4-8 sentence tem",
@@ -2772,7 +2772,7 @@
  },
  "issue-review": {
   "tier": "B",
-  "plugin": "sdlc",
+  "plugin": "research",
   "domain": "process",
   "note": "ECC agents/commands; ECC epic-* commands",
   "description": "Review a GitHub issue the way /code-review reviews a PR. Fetches the issue with the gh CLI, checks the report against the current codebase, searches for duplicates and prior fixes, scores completeness",
@@ -2889,7 +2889,7 @@
  },
  "jira-integration": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "research",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Retrieves Jira tickets, analyzes requirements, updates ticket status, adds comments, or transitions issues via MCP or direct REST API patterns.",
@@ -2911,7 +2911,7 @@
  },
  "knowledge-ops": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "docs",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Knowledge base management, ingestion, sync, and retrieval across multiple storage layers (local files, MCP memory, vector stores, Git repos). Use when the user wants to save, organize, sync, deduplica",
@@ -3561,7 +3561,7 @@
  },
  "module-governance": {
   "tier": "B",
-  "plugin": "sdlc",
+  "plugin": "docs",
   "domain": "process",
   "note": "ECC agents/commands; ECC epic-* commands",
   "description": ">-",
@@ -4407,7 +4407,7 @@
  },
  "product-capability": {
   "tier": "B",
-  "plugin": "sdlc",
+  "plugin": "research",
   "domain": "process",
   "note": "ECC agents/commands; ECC epic-* commands",
   "description": "Translate PRD intent, roadmap asks, or product discussions into an implementation-ready capability plan that exposes constraints, invariants, interfaces, and unresolved decisions before multi-service ",
@@ -5391,7 +5391,7 @@
  },
  "search-first": {
   "tier": "A",
-  "plugin": "sdlc",
+  "plugin": "research",
   "domain": "process",
   "note": "",
   "description": "Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, or build. Launches the researcher agent for non-tri",

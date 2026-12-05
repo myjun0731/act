@@ -58,7 +58,7 @@ if (!A.previous) {
         `Propose one design approach from the perspective "${g.ask}". name·summary·design (core structure, interfaces, changed files)·tradeoffs·risks.`
     let r = null
     try {
-      r = await agent(prompt, { agentType: 'dev-toolkit:architect', schema: APPROACH_SCHEMA, phase: 'Approaches', label: `approach:${g.key}` })
+      r = await agent(prompt, { agentType: 'arch:architect', schema: APPROACH_SCHEMA, phase: 'Approaches', label: `approach:${g.key}` })
     } catch (e) { log(`approach:${g.key} architect skipped (exception) — falling back to generic`) }
     if (!r) r = await agent(prompt, { schema: APPROACH_SCHEMA, phase: 'Approaches', label: `approach:${g.key}(generic)` })
     return r ? Object.assign({ angle: g.key }, r) : null
@@ -96,7 +96,7 @@ async function draft(round, prev, gaps) {
       `\nFor design quality, apply api-design·hexagonal-architecture·contract-first·architecture-decision-records skill guidance if available.` +
       `\nWrite the finished document to the file ${path} (create the directory if it does not exist). Do not modify code files.\n` +
       writeAck(),
-    // No agentType (general-purpose) — write tools are required. dev-toolkit:architect only has Read·Grep·Glob,
+    // No agentType (general-purpose) — write tools are required. arch:architect only has Read·Grep·Glob,
     // so it cannot write files, which made the design phase always fail in 0.4.0 (docs/defects/sdlc-0.4.0-design-writer-readonly.md).
     { schema: writeSchema(), phase: 'Write', label: `write r${round}` },
   )

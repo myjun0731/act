@@ -764,6 +764,26 @@
       "tags": []
     },
     {
+      "current": "arch",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "arch",
+      "ruleId": "R9",
+      "reason": "R9: generated workflow table of arch (REQ-037); stays with arch",
+      "tags": [],
+      "added": "B3"
+    },
+    {
+      "current": "arch",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "arch",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": [],
+      "added": "B3"
+    },
+    {
       "current": "build",
       "kind": "docs",
       "name": "README.md",
@@ -2683,6 +2703,16 @@
       "tags": []
     },
     {
+      "current": "docs",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "docs",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": [],
+      "added": "B3"
+    },
+    {
       "current": "infra-devops",
       "kind": "S",
       "name": "cisco-ios-patterns",
@@ -4090,6 +4120,26 @@
       "ruleId": "R9",
       "reason": "R9: plugin-level document of research; each plugin keeps its own (REQ-030)",
       "tags": []
+    },
+    {
+      "current": "research",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "research",
+      "ruleId": "R9",
+      "reason": "R9: generated workflow table of research (REQ-037); stays with research",
+      "tags": [],
+      "added": "B3"
+    },
+    {
+      "current": "research",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "research",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": [],
+      "added": "B3"
     },
     {
       "current": "review",

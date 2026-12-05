@@ -61,7 +61,7 @@ const approaches = (await parallel(
       `Design brief:\n${brief}\n\nDesign a solution to the problem above from the perspective "${a.ask}". ` +
         'Apply the api-design, hexagonal-architecture, contract-first and architecture-decision-records skill guidance if available. ' +
         'Return name, summary, design (the core design), tradeoffs and risks.',
-      { agentType: 'dev-toolkit:architect', schema: APPROACH_SCHEMA, phase: 'Approaches', label: `Approach:${a.key}` },
+      { agentType: 'arch:architect', schema: APPROACH_SCHEMA, phase: 'Approaches', label: `Approach:${a.key}` },
     )
     return out ? Object.assign({ angle: a.key }, out) : null
   }),
@@ -112,7 +112,7 @@ const doc = await agent(
   'Below are the design brief, the generated approaches and the judging scores (JSON). From an architecture-decision-records perspective, write a Markdown "design proposal" in the user\'s language (Korean if unknown). ' +
     'Structure: (1) recommended design (centered on the top-scoring approach) and rationale, (2) good ideas to graft in from the other approaches, (3) tradeoffs, risks and mitigations, (4) decision record (context, alternatives, decision, consequences).\n\n' +
     'Brief: ' + brief + '\nApproaches: ' + JSON.stringify(approaches) + '\nRanking: ' + JSON.stringify(ranked),
-  { agentType: 'dev-toolkit:architect', label: 'Design synthesis' },
+  { agentType: 'arch:architect', label: 'Design synthesis' },
 )
 // The report agent occasionally leaks its tool call into the body (`SubagentHandback({message: `…`})` + a trailer — observed in a real run). Keep only the body.
 function cleanReport(s) {

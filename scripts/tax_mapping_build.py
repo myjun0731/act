@@ -89,6 +89,11 @@ NONELEM_ADDED = {
     "agentic|notice|THIRD_PARTY_NOTICES.md": "B2",
     "data-db|docs|workflows/README.md": "B2",
     "lang-toolkit|rules-payload|rules-payload/README.md": "B2",
+    "arch|docs|workflows/README.md": "B3",
+    "arch|notice|ATTRIBUTION.md": "B3",
+    "docs|notice|ATTRIBUTION.md": "B3",
+    "research|docs|workflows/README.md": "B3",
+    "research|notice|ATTRIBUTION.md": "B3",
 }
 
 

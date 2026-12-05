@@ -123,7 +123,7 @@ only when a failure points to a design defect.
 
 | Phase | Primary | Fallback / escalation |
 |-------|---------|----------------------|
-| Intake / understand | read-only exploration pass; `codebase-onboarding` skill | `dev-toolkit:codebase-map` workflow for a large module; trace existing paths before a tweak, fix, or refactor |
+| Intake / understand | read-only exploration pass; `codebase-onboarding` skill | `research:codebase-map` workflow for a large module; trace existing paths before a tweak, fix, or refactor |
 | Research | `sdlc:analyze` + `search-first` skill | — |
 | Plan | `sdlc:design` (uses `architect`) | `architect` agent directly for a light plan |
 | Implement | `sdlc:implement` + `sdlc:test`, `test-driven-development` skill | `build-error-resolver` (Node/TS) or `java-build-resolver` on build breaks |

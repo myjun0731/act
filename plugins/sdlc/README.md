@@ -18,6 +18,22 @@ claude plugin install sdlc@act
 - 회고(`/sdlc:retro`)는 모델이 스스로 부르지 않는다(`disable-model-invocation: true`). 프런트매터는 `allowed-tools: Read, Grep, Glob`, `disallowed-tools: Edit, MultiEdit, NotebookEdit, Write`다. In the retro skill the tool restriction is advisory: it was not verified in a run (S3-03 not run). 그래서 쓰기 방지는 모델 자동 호출 금지와 본문 규칙(승인 전 쓰기 없음, Read·Grep·Glob만 사용)에 기댄다.
 - 산출물은 대상 레포의 `.sdlc/<slug>/`에 쌓이고, `state.json`으로 중단 후 재개한다. 어떤 단계도 커밋하지 않는다.
 
+## 이전 위치
+
+역할 재분류로 다른 플러그인으로 옮긴 요소다. 옛 호출명은 남기지 않으므로 새 호출명으로 부른다.
+
+<!-- gen:moved-out -->
+| 종류 | 이전 호출명 | 새 호출명 |
+|---|---|---|
+| skill | `sdlc:context-and-decisions` | `docs:context-and-decisions` |
+| skill | `sdlc:docs-governance` | `docs:docs-governance` |
+| skill | `sdlc:growth-log` | `docs:growth-log` |
+| skill | `sdlc:module-governance` | `docs:module-governance` |
+| skill | `sdlc:issue-review` | `research:issue-review` |
+| skill | `sdlc:product-capability` | `research:product-capability` |
+| skill | `sdlc:search-first` | `research:search-first` |
+<!-- /gen:moved-out -->
+
 ## 구성
 
 | 커맨드 | 종류 | 하는 일 |
@@ -91,6 +107,8 @@ args.quality = {
 ## 전제·주의
 
 - 의존성으로 `dev-toolkit`를 선언한다(전문 리뷰어·에이전트·스킬을 쓰기 위해서다). allinone으로 설치하면 함께 깔리고, 단독 설치해도 dev-toolkit가 따라 설치된다. dev-toolkit 에이전트가 없으면 빌드 검증·테스트 작성·보안 상시 레인은 같은 지시로 제네릭 에이전트가 맡고(`agent()`는 설치되지 않은 `agentType`에 `agent type '…' not found` 오류를 던진다), 유형별 전문 리뷰만 생략된다. 에이전트가 있는데 결과 없이 끝나면(사용자가 멈췄거나 실패) 제네릭으로 다시 돌리지 않고 실패로 기록한다. 사용자가 권한 거부 규칙으로 `security-reviewer`를 막으면 보안 레인이 실패로 기록되어 deliver는 매번 `partial`로 끝난다.
+- 역할 플러그인은 `optionalDependencies`로 선언한다. 지금은 data-db, security, lang-toolkit, web-frontend, mobile, research, arch, docs다. 단계가 이 플러그인의 에이전트·스킬을 부르기 때문이다(예: 설계 접근안의 `architect`, 분석의 `codebase-onboarding`). 새로 설치하면 함께 깔리고, 필요 없으면 설치 뒤 따로 지워도 된다. 지운 플러그인의 전문 디스패치는 위와 같이 제네릭으로 내려간다.
+- sdlc에 있던 스킬 중 `context-and-decisions`, `docs-governance`, `growth-log`, `module-governance`는 docs로, `issue-review`, `product-capability`, `search-first`는 research로 옮겼다. 새 이름은 `docs:growth-log`처럼 바뀐 플러그인 이름을 쓴다.
 - 레포를 바꾸는 단계는 implement·test·review(fix)다. 커밋은 하지 않는다. 보고서를 보고 사용자가 정한다.
 - 작업 트리가 깨끗한 상태에서 시작하는 것이 좋다(리뷰가 `baseRef` 대비 변경을 본다).
 - 규모: 분석·설계 1라운드 ≈ 작성 1 + 심사 N, 구현 ≈ 작업 수 + 2, 리뷰 ≈ 제네릭 4 + 유형 수 + 보안 1 + 지적 수 + 수정 파일 수.

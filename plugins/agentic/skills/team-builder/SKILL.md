@@ -52,7 +52,7 @@ Agents are discovered by globbing agent markdown files, merged and deduplicated 
 
 - `./.claude/agents/**/*.md` — project agents
 - `~/.claude/agents/**/*.md` — global user agents
-- `agents/**/*.md` inside each installed plugin — plugin agents (e.g. `dev-toolkit:architect`), namespaced by plugin name
+- `agents/**/*.md` inside each installed plugin — plugin agents (e.g. `arch:architect`), namespaced by plugin name
 - `./agents/**/*.md` — only when the current repo is itself a plugin
 
 Earlier sources take precedence when names collide: project agents > user agents > plugin agents. A custom path can be used instead if the user specifies one. If discovery comes up short, ask the user to run `/agents` to see what Claude Code has loaded.

@@ -35,8 +35,8 @@ Examples:
 | Instead of council | Use |
 | --- | --- |
 | Verifying whether output is correct | `santa-method` |
-| Breaking a feature into implementation steps | a planning pass ((if the dev-toolkit plugin is installed) the `dev-toolkit:architect` agent) |
-| Designing system architecture | (if the dev-toolkit plugin is installed) the `dev-toolkit:architect` agent |
+| Breaking a feature into implementation steps | a planning pass ((if the arch plugin is installed) the `arch:architect` agent) |
+| Designing system architecture | (if the arch plugin is installed) the `arch:architect` agent |
 | Reviewing code for bugs or security | `santa-method`, or the `code-reviewer` agent if the pr-review-toolkit plugin is installed |
 | Straight factual questions | just answer directly |
 | Obvious execution tasks | just do the task |
@@ -183,8 +183,8 @@ If the user wants another round:
 
 - `santa-method` — adversarial verification
 - `council-multi-model` — optional external Codex critique of the synthesis
-- (if the sdlc plugin is installed) `sdlc:search-first` — gather external reference material before the council if needed
-- (if the dev-toolkit plugin is installed) `dev-toolkit:architecture-decision-records` — formalize the outcome when the decision becomes long-lived system policy
+- (if the research plugin is installed) `research:search-first` — gather external reference material before the council if needed
+- (if the dev-toolkit plugin is installed) `arch:architecture-decision-records` — formalize the outcome when the decision becomes long-lived system policy
 
 ## Example
 

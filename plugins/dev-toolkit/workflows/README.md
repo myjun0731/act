@@ -9,10 +9,10 @@
 | `/dev-toolkit:review-changes` | 변경 파일을 유형별(Java·SQL/매퍼·프론트·이관/스키마)로 분류 → 전문 리뷰어 팬아웃 → 지적 반박 검증 → 심각도순 단일 리포트 | PR 번호·브랜치·경로. 없으면 작업 트리(git diff HEAD) |
 | `/data-db:sql-db-audit` | SQL/매퍼/DDL 수집 → 정확성·5방언 일관성·PG 이관함정·최적화/스키마 다차원 병렬 감사 → 검증 → 리포트 | 경로·글롭·PR·브랜치. 없으면 작업 트리의 SQL/매퍼/DDL |
 | `/data-db:migration-verify` | 이관 단위 수집 → 접근/위험·동등성·이관함정·롤백/무중단·테스트공백 검증 → 완전성 보강 1회 → 이관 검증 리포트 | 경로·PR·브랜치. 없으면 작업 트리의 이관 관련 변경 |
-| `/dev-toolkit:impact-analysis` | 변경 식별 → 호출·데이터·화면·모듈 4각도 멀티모달 스위프 → 영향 검증 → 회귀 테스트 계획 | PR·브랜치·경로·심볼. 없으면 작업 트리의 변경 |
-| `/dev-toolkit:codebase-map` | 대상을 영역으로 구획 → 영역별 병렬 리더 요약 → 아키텍트가 아키텍처 맵으로 통합 | 경로·모듈. 없으면 레포 전체 |
+| `/research:impact-analysis` | 변경 식별 → 호출·데이터·화면·모듈 4각도 멀티모달 스위프 → 영향 검증 → 회귀 테스트 계획 | PR·브랜치·경로·심볼. 없으면 작업 트리의 변경 |
+| `/research:codebase-map` | 대상을 영역으로 구획 → 영역별 병렬 리더 요약 → 아키텍트가 아키텍처 맵으로 통합 | 경로·모듈. 없으면 레포 전체 |
 | `/dev-toolkit:test-coverage-boost` | 테스트 공백 탐색 → 유닛별 **새 테스트 파일 생성**(기존 미수정) → 빌드 1회 검증 → 보강 보고 | 경로·모듈. 없으면 작업 트리의 변경 유닛. ⚠️ 레포에 파일 생성 |
-| `/dev-toolkit:design-approaches` | 설계 브리프 → 서로 다른 각도로 N개 접근안 생성 → 심사 패널 채점 → 최고안+장점 접목 설계안(결정 기록) | 설계 브리프(무엇을·목표·제약). 코드 대상 아님 |
+| `/arch:design-approaches` | 설계 브리프 → 서로 다른 각도로 N개 접근안 생성 → 심사 패널 채점 → 최고안+장점 접목 설계안(결정 기록) | 설계 브리프(무엇을·목표·제약). 코드 대상 아님 |
 | `/data-db:db-diff` | 2개 이상 DB의 정규 스키마 스냅샷(계약)의 구조 차이를 **결정적으로 계산** → 에이전트가 이관 심각도·방언 함정 분류(전수, 삭제 불가) → 심각도순 이관 리포트+ADR. opt-in으로 데이터 프로파일(행수·NULL비율·distinct) 차이도. **DB 직접 접속 안 함**(스냅샷 없으면 읽기 전용 조회 지시서 출력 → 외부 DB 조회 도구로 떠서 재투입) | 스냅샷 2개+(파일 경로/인라인 JSON) + scope. `options.dataProfile`·`profiles` |
 
 > SDLC 매핑: **분석**(codebase-map·impact-analysis) · **설계**(design-approaches) · **테스트**(test-coverage-boost) · **유지보수·이관**(review-changes·sql-db-audit·migration-verify·db-diff). 구현은 전용 워크플로를 두지 않는다(병렬 코드 생성은 충돌·중복 위험 — `feature-dev`/대화가 적합).
@@ -27,7 +27,7 @@
 |---|---|---|
 | `/dev-toolkit:pre-merge-gate` | review-changes + sql-db-audit + impact-analysis | 병합/배포 전 **GO/NO-GO 게이트** |
 | `/data-db:migration-readiness` | migration-verify + impact-analysis + db-diff | **이관 준비도** 리포트(읽기 전용; 테스트 생성은 test-coverage-boost 별도) |
-| `/dev-toolkit:onboard-pack` | codebase-map + sql-db-audit | 모듈 **온보딩 팩**(구조+DB 품질) |
+| `/research:onboard-pack` | codebase-map + sql-db-audit | 모듈 **온보딩 팩**(구조+DB 품질) |
 
 - 리프는 순차 실행하고(동시성·토큰 예산 공유라 예측 가능), 실패한 리프는 "미실행"으로 표시하고 계속한다.
 - 이름 해석(`dev-toolkit:<리프>`)은 설치 후 런타임에서만 검증된다.

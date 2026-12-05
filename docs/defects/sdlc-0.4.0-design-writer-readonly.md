@@ -34,12 +34,12 @@
 ```js
 const out = await agent(
   `...완성본을 ${path} 에 쓰고, 쓴 경로 한 줄만 반환하라. 코드 파일은 수정하지 마라.`,
-  { agentType: 'dev-toolkit:architect', phase: '작성', label: `작성 r${round}` },   // :91
+  { agentType: 'arch:architect', phase: '작성', label: `작성 r${round}` },   // :91
 )
 return out ? path : null                                                            // :93
 ```
 - The prompt says: write the finished document to `${path}`, return only the written path as one line, and do not modify code files.
-- `dev-toolkit:architect`, the agent named as the writer, has only `tools: Read, Grep, Glob`.
+- `arch:architect`, the agent named as the writer, has only `tools: Read, Grep, Glob`.
   - Evidence: `plugins/dev-toolkit/agents/architect.md:4`. The same in 0.10.0, 0.10.1 and 0.10.2.
 - Yet the prompt requires writing a file, so this combination can never succeed.
 - The writer agent of the analysis phase, `analyze.js:86-93`, does not set `agentType`. The default general-purpose agent is used, which has write tools, so it works.
@@ -54,7 +54,7 @@ The output of `grep -n "agentType" plugins/sdlc/workflows/*.js` was compared wit
 
 | Location | agentType | Required action | Tools | Verdict |
 |---|---|---|---|---|
-| design.js:91 | dev-toolkit:architect | write the design file | Read, Grep, Glob | **Defect** |
+| design.js:91 | arch:architect | write the design file | Read, Grep, Glob | **Defect** |
 | design.js:133 (task list extraction) | not set (general-purpose) | copy files, save JSON | all | OK |
 | implement.js:139 | dev-toolkit:build-error-resolver | fix the build | Read, Write, Edit, Bash, Grep, Glob | OK |
 | test.js:73 | dev-toolkit:test-automator | write test files | all | OK |

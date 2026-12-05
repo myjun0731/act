@@ -12,7 +12,7 @@ export const meta = {
 // Leaf -> owning plugin. Every leaf call goes through this table; scripts/check_refs.py resolves each entry strictly
 // (an unresolved entry is an ERROR). Generated region — edit docs/taxonomy/mapping.json, not this block.
 // <gen:leaf-table>
-const LEAF = { 'review-changes': 'dev-toolkit', 'sql-db-audit': 'data-db', 'impact-analysis': 'dev-toolkit' }
+const LEAF = { 'review-changes': 'dev-toolkit', 'sql-db-audit': 'data-db', 'impact-analysis': 'research' }
 // </gen:leaf-table>
 async function runLeaf(name, a) {
   try {

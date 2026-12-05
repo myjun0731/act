@@ -1,7 +1,7 @@
 {
   "name": "dev-toolkit",
-  "version": "0.12.9",
-  "description": "범용 개발 도구: 레거시·품질, 설계·협업, 디버깅·TDD·브랜치 워크플로, PICT 테스트 설계, 코딩 표준·에러 처리·지연 최적화 스킬과 변경 리뷰·영향 분석 워크플로. Java·DB·인프라·프론트·보안 요소는 역할 플러그인(lang-toolkit·data-db·infra-devops·web-frontend·security 등)으로 옮겼다",
+  "version": "0.12.10",
+  "description": "범용 개발 도구: 레거시·품질, 협업, 디버깅·TDD·브랜치 워크플로, PICT 테스트 설계, 코딩 표준·에러 처리·지연 최적화 스킬과 변경 리뷰·병합 전 점검 워크플로. Java·DB·인프라·프론트·보안·분석·설계·문서 요소는 역할 플러그인(lang-toolkit·data-db·infra-devops·web-frontend·security·research·arch·docs 등)으로 옮겼다",
   "author": {
     "name": "Kim Myoung-jun"
   },
@@ -10,15 +10,15 @@
     "data-db",
     "lang-toolkit",
     "web-frontend",
-    "security"
+    "security",
+    "research",
+    "arch",
+    "docs"
   ],
   "keywords": [
     "legacy",
-    "impact-analysis",
     "regression",
-    "api-design",
     "playwright",
-    "adr",
     "git",
     "debugging",
     "tdd",
@@ -26,7 +26,6 @@
     "pict",
     "coding-standards",
     "error-handling",
-    "latency",
-    "codetour"
+    "latency"
   ]
 }

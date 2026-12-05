@@ -237,4 +237,4 @@ The detailed response includes:
 - `laravel-patterns` — Laravel architecture and patterns
 - `laravel-tdd` — Test-driven development for Laravel
 - `laravel-security` — Laravel security best practices
-- (if the dev-toolkit plugin is installed) `dev-toolkit:documentation-lookup` — General library documentation lookup (Context7)
+- (if the research plugin is installed) `research:documentation-lookup` — General library documentation lookup (Context7)
