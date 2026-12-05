@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "ACT : Agentic Claude Toolkit. Claude Code 올인원 플러그인 마켓플레이스",
-    "version": "2.2.0-dev.0"
+    "version": "2.2.0-dev.1"
   },
   "plugins": [
     {
@@ -107,6 +107,31 @@
       "name": "qa",
       "source": "./plugins/qa",
       "description": "QA 자동화·시각 회귀 안내 문서: 브라우저 시험 역할 표, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 안내 (opt-in)"
+    },
+    {
+      "name": "research",
+      "source": "./plugins/research",
+      "description": "분석 역할: 요구·수용 기준 정리, 선행 조사, 코드 이해, 영향 분석. 설계 결정은 arch가 맡는다"
+    },
+    {
+      "name": "arch",
+      "source": "./plugins/arch",
+      "description": "설계 역할 플러그인: 아키텍처, API·계약, ADR, 설계안 비교를 맡는다. 구현 패턴은 build가 맡는다."
+    },
+    {
+      "name": "build",
+      "source": "./plugins/build",
+      "description": "구현 역할 플러그인: 언어 중립 코딩 표준·구현 패턴, 빌드 오류 복구, 체계적 디버깅, git 통합(브랜치·워크트리) 요소를 담는다. 단일 스택 요소는 lang-toolkit 등 스택 플러그인에 둔다."
+    },
+    {
+      "name": "review",
+      "source": "./plugins/review",
+      "description": "리뷰 단계 역할 플러그인: 변경·커밋·릴리스 준비 리뷰와 머지 게이트. 언어별 리뷰어는 lang-toolkit, 보안·DB 리뷰어는 security·data-db에 있다."
+    },
+    {
+      "name": "docs",
+      "source": "./plugins/docs",
+      "description": "문서 역할 플러그인: 문서 거버넌스, 의사결정 기록(ADR), 지식 관리, 모듈 거버넌스, 성장 기록, 코드 투어를 맡는다"
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

@@ -53,6 +53,11 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | dev-toolkit | 0.12.8 | Java·Spring·DB·레거시 개발에 쓰는 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개를 담은 기본 개발 도구다. 설계, 디버깅, TDD, PICT 조합 시험, 코드 품질 점검, Jira·CodeScene 같은 외부 연동(MCP 필요)까지 다룬다. allinone 포함. |
 | core | 0.5.9 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 5개로 `~/.claude` 설정을 정리하고 스킬 품질을 점검한다. allinone 포함. |
 | sdlc | 0.7.2 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
+| research | 0.1.0 | 분석 역할 플러그인이다. 요구·수용 기준 정리, 선행 조사, 코드 이해, 영향 분석을 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
+| arch | 0.1.0 | 설계 역할 플러그인이다. 아키텍처, API·계약, ADR, 설계안 비교를 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
+| build | 0.1.0 | 구현 역할 플러그인이다. 언어 중립 코딩 표준·구현 패턴, 빌드 오류 복구, 체계적 디버깅, git 통합을 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
+| review | 0.1.0 | 리뷰 역할 플러그인이다. 변경·커밋·릴리스 준비 리뷰와 머지 게이트를 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
+| docs | 0.1.0 | 문서 역할 플러그인이다. 문서 거버넌스, ADR, 지식 관리, 모듈 거버넌스, 성장 기록, 코드 투어를 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
 | agentic | 0.4.6 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
 | design-eng | 0.2.3 | UI 디자인과 애니메이션 작업용 스킬 7개다. 화면 동작을 다듬거나 애니메이션을 넣을 곳을 찾을 때 쓴다. allinone 포함. |
 | overkill | 0.1.4 | 실용적인 답 대신 고급 자료구조·분산 알고리즘·니치 프레임워크 같은 극대화된 대안을 복잡도 점수와 함께 보여 준다. 지금 방식보다 나은 선택지가 있는지 넓게 살펴볼 때 쓴다. allinone 포함. |
@@ -66,9 +71,11 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | web3 | 0.1.3 | DeFi AMM 보안, EVM 토큰 소수점, keccak256 해시, 예측시장 오라클과 리스크를 검토하는 스킬 5개다. allinone 미포함. |
 | ml | 0.2.3 | PyTorch 패턴, ML 도입, 추천 파이프라인, 벵골어 NLP, MLE 워크플로 스킬 5개와 PyTorch 빌드 해결 에이전트다. allinone 미포함. |
 | media-docs | 0.1.6 | Manim 영상, UI 데모 녹화, HTML 슬라이드와 fal.ai·VideoDB·Nutrient·Google Workspace·Blender 연동 스킬 9개다. allinone 미포함. |
-| obsidian | 0.1.4 | Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버다. API 키는 설치할 때 입력하며, allinone 미포함. |
+| obsidian | 0.1.4 | Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버다. allinone 미포함. MCP 서버와 설치 때 입력하는 API 키(userConfig)가 있어야 동작하므로 필요한 사람만 따로 설치한다: `claude plugin install obsidian@act`. |
 | qa | 0.1.1 | 브라우저 시험 도구의 역할, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 방법을 정리한 안내 문서다(훅·스킬 없음). allinone 미포함. |
-| runguard | 0.6.1 | 위험한 셸 명령을 막고 실행 기록, 반복 실패 차단, 편집 범위 freeze, 기대 플러그인 목록 대조, StopFailure 기록을 제공하는 안전 훅이다(레포마다 `/runguard:enable`로 켬). 훅이 명령을 막고 레포에 기록을 쓰기 때문에 따로 설치하게 했고, 설치한 사람만 레지스트리 대조와 StopFailure 기록을 받는다(CLI 2.1.322·2.1.331에서 확인). allinone 미포함. |
+| runguard | 0.6.1 | 위험한 셸 명령을 막고 실행 기록, 반복 실패 차단, 편집 범위 freeze, 기대 플러그인 목록 대조, StopFailure 기록을 제공하는 안전 훅이다(레포마다 `/runguard:enable`로 켬). allinone 미포함. opt-in 가드라서, 훅이 명령을 막고 레포에 기록을 쓰기 때문에 따로 설치하게 했다: `claude plugin install runguard@act`. 설치한 사람만 레지스트리 대조와 StopFailure 기록을 받는다(CLI 2.1.322·2.1.331에서 확인). |
+
+> **`core` 이름 주의**: 다른 마켓에도 `core`라는 이름의 플러그인이 있을 수 있다. act의 `core`는 이름을 바꾸지 않으므로, 두 마켓의 `core`를 함께 켜면 `/core:...` 커맨드와 스킬이 어느 쪽 것인지 헷갈릴 수 있다. 같은 이름의 플러그인이 여러 마켓에서 켜져 있으면 세션 시작 때 core의 `session_check.py`가 경고하니, 그때는 한쪽(`claude plugin disable core@<다른 마켓>`)을 끈다. 새 역할 플러그인(research, arch, build, review, docs)의 이름은 다른 마켓과 겹치지 않는지 `scripts/check_names.py`로 확인했다.
 
 ## 역할별 플러그인
 
@@ -80,7 +87,12 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | foundation | core | 7 | `claude plugin install core@act` | 포함 | 379 |
 | foundation | runguard | 5 | `claude plugin install runguard@act` | 미포함 | - |
 | foundation | sdlc | 26 | `claude plugin install sdlc@act` | 포함 | 1,785 |
+| research | research | 0 | `claude plugin install research@act` | 포함 | - |
+| arch | arch | 0 | `claude plugin install arch@act` | 포함 | - |
+| build | build | 0 | `claude plugin install build@act` | 포함 | - |
 | qa | qa | 0 | `claude plugin install qa@act` | 포함 | 0 |
+| review | review | 0 | `claude plugin install review@act` | 포함 | - |
+| docs | docs | 0 | `claude plugin install docs@act` | 포함 | - |
 | object | agentic | 41 | `claude plugin install agentic@act` | 포함 | 3,632 |
 | object | data-db | 2 | `claude plugin install data-db@act` | 포함 | 134 |
 | object | infra-devops | 15 | `claude plugin install infra-devops@act` | 포함 | 1,320 |

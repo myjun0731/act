@@ -4,6 +4,10 @@
 
 ## [2.2.0] - 2026-12-05
 
+**역할 플러그인 골격 (B1).** 빈 역할 플러그인 5개 `research`·`arch`·`build`·`review`·`docs`(0.1.0)를 마켓에 더한다. 요소는 3.0.0 개편에서 옮겨 온다. 각 README에 이동해 온 요소 표(생성 영역)를 둔다.
+- README: 설치 표에 새 플러그인 5개 행과 runguard·obsidian의 allinone 미포함 사유, `core` 이름 중복 안내를 더한다.
+- 도구: `tax_e2e.py`에 플러그인 하나만 설치하는 시나리오(`single-install-<p>`)를 더한다. `check_refs.py`는 `docs:guide.md` 같은 파일 이름 예시를 참조로 세지 않는다.
+
 **플러그인 역할별 재분류 준비 (B0).** 동작 변경은 없다. 요소를 옮기기 전에 판정·생성·관문 도구와 기준 데이터를 먼저 둔다.
 - 도구: 요소 인벤토리(`scripts/act_inventory.py`, `plugins/core/scripts/act_elements.py`), 분류·매핑 판정기(`scripts/check_taxonomy.py`와 `taxcheck_*` 모듈), 생성 엔진(`scripts/gen_taxonomy.py`와 `taxgen_*` 대상), 이동 스크립트(`scripts/taxonomy_move.py`), 이름 충돌 검사(`scripts/check_names.py`), 묶음 관문 실행기(`scripts/tax_gate.py`), 워크플로 mock 러너(`scripts/wfmock.cjs`), 설치 스파이크 E2E(`scripts/tax_e2e.py`).
 - `check_refs.py`: 선언되지 않은 참조, 워크플로 리프 표, 중첩 깊이, 셸 참조, 문서 토큰 검사를 더한다.

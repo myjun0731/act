@@ -21,6 +21,9 @@ Scenarios (design 2.10 / 2.8)
   s5-optcycle         S-5  pr <-> pdb optional cycle: install pr ends in 120 s, both enabled
   s6-details          S-6  `claude --plugin-dir <p> plugin details <p>` Always-on value equal over 3 runs
                            (plugins taken from `git archive <baseCommit>`, so concurrent edits do not matter)
+  single-install-<p>  AC-006-3 copy of the working tree (.claude-plugin + plugins/) as a local directory marketplace:
+                           install <p>@act -> exit 0, <p> enabled at its plugin.json version, act entries =
+                           {p} + hard deps + optional deps present in the marketplace. <p> = any ./plugins entry.
 
 Config directory
   CLAUDE_CONFIG_DIR, when set, is a base directory: each scenario uses <base>/<scenario>. Without it a new
@@ -451,6 +454,101 @@ SCENARIOS = {"s1-optional": s1_optional, "s2-optupdate": s2_optupdate, "s3a-roll
              "s6-details": s6_details}
 
 
+# ---------------------------------------------------------------- single-install-<p> (AC-006-3)
+
+SINGLE_PREFIX = "single-install-"
+MARKET_JSON = os.path.join(ROOT, ".claude-plugin", "marketplace.json")
+COPY_IGNORE = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", "node_modules", ".act", ".runguard")
+
+
+def _read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def market_plugins(path=MARKET_JSON):
+    """{name: source} of the marketplace entries with a local ./plugins/<name> source."""
+    try:
+        doc = _read_json(path)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for e in doc.get("plugins") or []:
+        src = e.get("source")
+        if isinstance(src, str) and src.startswith("./"):
+            out[e.get("name")] = src
+    return out
+
+
+def _dep_names(items, market):
+    """Same-marketplace names of a dependencies/optionalDependencies list (strings or objects)."""
+    out = []
+    for d in items or []:
+        if isinstance(d, str):
+            name, _, mk = d.partition("@")
+        elif isinstance(d, dict):
+            name, mk = d.get("name") or "", d.get("marketplace") or ""
+        else:
+            continue
+        if name and (not mk or mk == market):
+            out.append(name)
+    return out
+
+
+def expected_set(mk, market, start):
+    """{start} plus hard deps plus optional deps present in the marketplace, transitively (AC-006-3)."""
+    entries = market_plugins(os.path.join(mk, ".claude-plugin", "marketplace.json"))
+    seen, todo = set(), [start]
+    while todo:
+        p = todo.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        src = entries.get(p)
+        if not src:
+            continue
+        man = _read_json(os.path.join(mk, src[2:], ".claude-plugin", "plugin.json"))
+        todo += _dep_names(man.get("dependencies"), market)
+        todo += [d for d in _dep_names(man.get("optionalDependencies"), market) if d in entries]
+    return seen
+
+
+def single_install(ctx, plugin):
+    """Copy of the working tree (marketplace.json + plugins/) as a local directory marketplace; install plugin@act."""
+    mk = os.path.join(ctx.work, "mk-act")
+    shutil.copytree(os.path.join(ROOT, ".claude-plugin"), os.path.join(mk, ".claude-plugin"), ignore=COPY_IGNORE)
+    shutil.copytree(os.path.join(ROOT, "plugins"), os.path.join(mk, "plugins"), ignore=COPY_IGNORE)
+    market = _read_json(os.path.join(mk, ".claude-plugin", "marketplace.json")).get("name")
+    if plugin not in market_plugins(os.path.join(mk, ".claude-plugin", "marketplace.json")):
+        raise RuntimeError("plugin not in the marketplace: " + plugin)
+    want = expected_set(mk, market, plugin)
+    version = _read_json(os.path.join(mk, "plugins", plugin, ".claude-plugin", "plugin.json")).get("version")
+    add_market(ctx, mk)
+    r = ctx.claude("plugin", "install", "%s@%s" % (plugin, market))
+    inst = ctx.installed(market)
+    got = set(inst)
+    checks = {"exit0": r["exit"] == 0,
+              "enabled": inst.get(plugin, (None, False))[1],
+              "version": inst.get(plugin, (None,))[0] == version,
+              "setEqual": got == want}
+    return {"verdict": "pass" if all(checks.values()) else "fail", "checks": checks, "plugin": plugin,
+            "marketplace": market, "expected": sorted(want), "installed": sorted(got),
+            "missing": sorted(want - got), "extra": sorted(got - want), "output": excerpt(ctx, r)}
+
+
+def run_single(name, keep):
+    plugin = name[len(SINGLE_PREFIX):]
+    cfg_base = os.environ.get("CLAUDE_CONFIG_DIR") or None
+    ctx = Ctx(name, cfg_base, keep)
+    try:
+        res = single_install(ctx, plugin)
+    finally:
+        ctx.close()
+    res["scenario"] = name
+    res["calls"] = ctx.log
+    return res
+
+
 # ---------------------------------------------------------------- running
 
 def load_recorded():
@@ -570,7 +668,8 @@ def emit(obj, as_json):
 
 def main():
     ap = argparse.ArgumentParser(description="taxonomy E2E scenarios and spikes")
-    ap.add_argument("scenario", choices=sorted(SCENARIOS) + ["spikes", "containslist"])
+    ap.add_argument("scenario", choices=sorted(SCENARIOS) + ["spikes", "containslist"]
+                    + sorted(SINGLE_PREFIX + p for p in market_plugins()))
     ap.add_argument("paths", nargs="*")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--keep", action="store_true", help="keep the temporary directories")
@@ -585,6 +684,8 @@ def main():
         if a.scenario == "spikes":
             res = run_spikes(a.write, a.keep)
             res["mode"] = "spikes"
+        elif a.scenario.startswith(SINGLE_PREFIX):
+            res = run_single(a.scenario, a.keep)
         else:
             res = run_scenario(a.scenario, a.keep)
     except Refused as e:

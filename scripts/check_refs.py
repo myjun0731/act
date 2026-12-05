@@ -481,11 +481,13 @@ def doc_files(root, plugins):
 
 def doc_tokens(text, plugins):
     """(plugin, name) for each `plugin:name` token whose plugin is a local plugin. A token glued to a word, path, URL or
-    @ on its left (foo-core:x, a/core:x, x@core:y) is not a reference."""
+    @ on its left (foo-core:x, a/core:x, x@core:y) is not a reference, nor is one that continues as a file name on its
+    right (docs:guide.md)."""
     if not plugins:
         return []
     alt = "|".join(re.escape(p) for p in sorted(plugins, key=len, reverse=True))
-    return [(m.group(1), m.group(2)) for m in re.finditer(rf"(?<![\w./@:-])({alt}):([a-z0-9][a-z0-9-]*)", text)]
+    pat = rf"(?<![\w./@:-])({alt}):([a-z0-9][a-z0-9-]*)(?![\w-]|\.\w)"
+    return [(m.group(1), m.group(2)) for m in re.finditer(pat, text)]
 
 
 def coupling(root=ROOT):

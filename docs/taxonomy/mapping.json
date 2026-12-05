@@ -745,6 +745,24 @@
       "tags": []
     },
     {
+      "current": "arch",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "arch",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of arch; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "build",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "build",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of build; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
       "current": "core",
       "kind": "S",
       "name": "config-gc",
@@ -2636,6 +2654,15 @@
       "tags": []
     },
     {
+      "current": "docs",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "docs",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of docs; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
       "current": "infra-devops",
       "kind": "S",
       "name": "cisco-ios-patterns",
@@ -4023,6 +4050,24 @@
       "proposed": "recursive-research",
       "ruleId": "R9",
       "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": []
+    },
+    {
+      "current": "research",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "research",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of research; each plugin keeps its own (REQ-030)",
+      "tags": []
+    },
+    {
+      "current": "review",
+      "kind": "docs",
+      "name": "README.md",
+      "proposed": "review",
+      "ruleId": "R9",
+      "reason": "R9: plugin-level document of review; each plugin keeps its own (REQ-030)",
       "tags": []
     },
     {
