@@ -27,9 +27,12 @@ Usage
   python migrate.py --apply                          # back up, then rewrite permission rules
   Options: --config-dir D (default CLAUDE_CONFIG_DIR, otherwise ~/.claude), --project P (default: current folder),
            --data FILE (deprecated-plugins.json to read; for tests)
-Exit code: 0 on success (with or without suggestions), 1 when a file cannot be read or written (nothing changed).
+A project or local settings file is written only when its real path (links resolved) is inside the project, and no
+file is written when it changed after it was read (size, mtime or sha256 differ): that file is skipped with a SKIP line.
+Exit code: 0 on success (with or without suggestions), 1 when a file cannot be read or written (nothing changed), or
+when a file was skipped for one of those two reasons (the others are written).
 """
-import argparse, json, os, re, shutil, sys, time
+import argparse, hashlib, json, os, re, shutil, sys, tempfile, time
 from pathlib import Path
 
 try:
@@ -189,19 +192,47 @@ def write_target(p):
     return Path(os.path.realpath(p))
 
 
-def write_atomic(p, text):
-    """Write to a temporary file and swap it in, so an interruption never leaves a half-written original."""
-    p = write_target(p)
-    tmp = p.with_name(p.name + ".tmp")
+def inside(path, root):
+    """True when path (links resolved) lies inside root (links resolved)."""
+    a, b = os.path.normcase(os.path.realpath(path)), os.path.normcase(os.path.realpath(root))
     try:
-        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        return os.path.commonpath([a, b]) == b
+    except ValueError:
+        return False
+
+
+def fingerprint(p):
+    """(size, mtime_ns, sha256) of the file a settings path writes to; None when it cannot be read."""
+    t = write_target(p)
+    try:
+        st = os.stat(t)
+        with open(t, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+    return (st.st_size, st.st_mtime_ns, digest)
+
+
+class Changed(Exception):
+    """The file changed after it was read: it is not written."""
+
+
+def write_atomic(p, text, expect=None):
+    """Write to a private temporary file (mkstemp) next to the target and swap it in, so an interruption never leaves a
+    half-written original. With expect (a fingerprint), raise Changed instead of replacing a file that changed since."""
+    p = write_target(p)
+    fd, tmp = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
+        if expect is not None and fingerprint(p) != expect:
+            raise Changed(p.name)
         os.replace(tmp, p)
     finally:
-        if tmp.exists():
-            tmp.unlink()
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def backup(p):
@@ -239,11 +270,12 @@ def main(argv=None):
     for scope, label, p in settings_files(config_dir, project):
         if not p.is_file():
             continue
-        files.append([scope, label, p, load_json(p, {}), None])
+        fp = fingerprint(p)                    # taken before the read: a change after it shows up at write time
+        files.append([scope, label, p, load_json(p, {}), None, fp])
 
     lines, reviews, orphans = [], [], []
     for f in files:
-        scope, _label, _p, obj, _ = f
+        scope, _label, _p, obj, _, _fp = f
         sugg, rev, orph = scan_settings(obj, scope, pat, renames, old_plugins, deprecated)
         f[4] = sugg
         lines += [f"SUGGEST {scope} permissions.{lst} {old} -> {new}" for lst, _i, old, new in sugg]
@@ -261,9 +293,18 @@ def main(argv=None):
         print(f"{TAG} preview {summary}. 아무것도 쓰지 않았습니다.{tail}")
         return 0
 
-    written = 0
-    for scope, label, p, obj, sugg in files:
+    written = skipped = 0
+    changed_msg = "읽은 뒤 파일이 바뀌었습니다; 쓰지 않음. 다시 실행하세요"
+    for scope, label, p, obj, sugg, fp in files:
         if not sugg:
+            continue
+        if scope in ("project", "local") and not inside(p, project):
+            print(f"SKIP {scope} {label} (실제 경로가 프로젝트 밖을 가리킵니다; 쓰지 않음)")
+            skipped += 1
+            continue
+        if fp is None or fingerprint(p) != fp:
+            print(f"SKIP {scope} {label} ({changed_msg})")
+            skipped += 1
             continue
         perms = obj["permissions"]
         for lst, i, _old, new in sugg:
@@ -271,12 +312,16 @@ def main(argv=None):
         bak = backup(p)
         print(f"BACKUP {scope} {label} -> {bak.name}")
         try:
-            write_atomic(p, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+            write_atomic(p, json.dumps(obj, ensure_ascii=False, indent=2) + "\n", expect=fp)
+        except Changed:
+            print(f"SKIP {scope} {label} ({changed_msg})")
+            skipped += 1
+            continue
         except OSError as e:
             fail(f"{label} 를 쓸 수 없습니다 ({e}). 백업: {bak.as_posix()}")
         written += 1
-    print(f"{TAG} applied {summary} files={written}. 변경은 다음 세션부터 적용됩니다. 고아 항목은 지우지 않았습니다.")
-    return 0
+    print(f"{TAG} applied {summary} files={written} skipped={skipped}. 변경은 다음 세션부터 적용됩니다. 고아 항목은 지우지 않았습니다.")
+    return 1 if skipped else 0
 
 
 if __name__ == "__main__":

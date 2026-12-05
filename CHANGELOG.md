@@ -4,6 +4,16 @@
 
 ## [3.1.0] - 2026-12-05
 
+**보안 보강.** 재분류에서 새로 들어간 코드를 검토하고 고쳤다.
+- sdlc `save_artifact`: 결과의 `artifacts[].path`는 현재 폴더나 `--dir` 안의 상대 경로만 읽는다. 절대 경로, `..`, 밖을 가리키는 링크는 건너뛴다.
+- 이름 충돌: act나 공식 마켓이 아닌 곳에서 온 플러그인이 신뢰 목록의 이름(`security`, `review` 등)을 쓰면 라우터가 `route.json`의 `untrusted`에 적고, 워크플로는 `args.untrusted`의 플러그인 출력을 외부 출력으로 감싼다.
+- 외부 출력 가드: 외부 에이전트 결과의 모든 문자열 필드를 이스케이프한다(이전에는 정해진 필드만).
+- core `route`: `.act/` 경로에 링크·정션이 있으면 쓰지 않고, 임시 파일을 안전하게 만든다. 프로젝트 안의 `--out`은 `<프로젝트>/.act` 아래만 받는다.
+- core `migrate --apply`: 프로젝트 밖을 가리키는 설정 파일, 점검 뒤 바뀐 파일은 건너뛴다.
+- core SessionStart 공지: 허용된 문자로만 된 플러그인·스킬 이름만 출력한다.
+- sdlc `implement`: 줄바꿈이 든 `args.checkpointCmd`는 무시한다.
+- 버전: core 0.5.15, review 0.1.4, sdlc 0.7.10.
+
 **파이프라인 슬롯 표기와 태스크 유형 (B6d).** sdlc가 에이전트를 플러그인 접두사 이름 대신 슬롯 id로 가리킨다.
 - `pipeline`·`orch-pipeline` 스킬의 에이전트 표가 슬롯 id(`review.lang/agent` 등)로 바뀌었다. 라우터가 켜져 있으면 `/core:route`의 계획으로, 꺼져 있으면 `roster.json`의 기본값으로 슬롯을 푼다.
 - `implement` 워크플로가 태스크 유형을 읽는다(`docs/prd-ecosystem/schemas/tasks.v1.schema.json`). 결과에 웨이브마다 `checkpoints[]`를 돌려주며, `args.checkpointCmd`를 주면 웨이브 경계마다 회귀 명령을 한 번 실행하고 실패하면 다음 웨이브를 멈춘다. 주지 않으면 호출 순서는 이전과 같다.

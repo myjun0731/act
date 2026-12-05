@@ -7,13 +7,22 @@
   moved to a destination plugin that is not enabled, and about an act skill name seen under two enabled act plugins
   (partial upgrade). Every check is fail-open: a missing or broken file prints nothing and never blocks the session.
 stdout goes into the session context, so keep it short."""
-import json, os, shutil, sys, filecmp
+import json, os, re, shutil, sys, filecmp
 from pathlib import Path
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
     pass
+
+
+# Plugin keys and skill folder names come from settings files (a project's .claude/ included) and installed folders: only
+# names of this shape are ever printed into the session context; anything else is skipped silently (L7).
+SAFE_NAME = re.compile(r"[A-Za-z0-9._@:-]{1,100}")
+
+
+def safe_name(s):
+    return isinstance(s, str) and SAFE_NAME.fullmatch(s) is not None
 
 
 def config_dir():
@@ -30,7 +39,8 @@ def enabled_state(cwd):
     state = {}
     for f in files:
         try:
-            state.update(json.loads(f.read_text(encoding="utf-8")).get("enabledPlugins") or {})
+            got = json.loads(f.read_text(encoding="utf-8")).get("enabledPlugins") or {}
+            state.update({k: v for k, v in got.items() if safe_name(k)})
         except Exception:
             pass
     return state
@@ -138,7 +148,8 @@ def duplicate_skills(plugin_dirs):
         names = set()
         for d in [dirs] if isinstance(dirs, str) else dirs:
             try:
-                names |= {c.name for c in (Path(d) / "skills").iterdir() if (c / "SKILL.md").is_file()}
+                names |= {c.name for c in (Path(d) / "skills").iterdir()
+                          if safe_name(c.name) and (c / "SKILL.md").is_file()}
             except Exception:
                 pass
         for n in names:

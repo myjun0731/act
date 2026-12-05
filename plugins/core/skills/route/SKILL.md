@@ -34,7 +34,7 @@ Prints `on` or `off`. `ACT_ROUTE=on|off` in the environment wins; otherwise `plu
    ```
    python "<this skill's base directory>/route.py" plan --text "<the request>" --stage <stage> --classified-by session
    ```
-4. Exit code 0 prints the route.v1 plan (also saved to `.act/route/route.json`). Pass only its `roster` object to the sdlc workflow as `args.roster`. Do not pass the registry or the whole plan.
+4. Exit code 0 prints the route.v1 plan (also saved to `.act/route/route.json`). Pass only its `roster` object to the sdlc workflow as `args.roster`, and its `untrusted` list (present only when a plugin from another marketplace reuses the name of a trusted plugin) as `args.untrusted`. Do not pass the registry or the whole plan.
 5. Tell the user in one or two lines which slots are `degraded` (no installed candidate, a generic agent runs instead). A slot with `coverageGap: true` is a blocking security slot with no reviewer: say that the security gate is not covered and must not be treated as passed.
 
 Exit code 2 is a usage or input error (a broken registry file, an unknown stage); show the message and stop.

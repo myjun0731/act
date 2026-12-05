@@ -12,7 +12,8 @@ it to <dir>/<name> from the main session and appends one entry to <dir>/state.js
 When the workflow already wrote the file (written:true and `path` exists) nothing is rewritten and the entry is
   {"stage": <stage>, "savedBy": "workflow"}
 When `report` is absent because the result was too large (AC-018-4), the body is read from artifacts[] (kind "report"
-first, then the first entry with a path) and copied.
+first, then the first entry with a path) and copied. Only a relative path that stays inside --dir or the project (the
+current folder) once links are resolved is read; an absolute path, a `..` escape or a link out is skipped with a note.
 
 Reading the result file (AC-018-5)
   .jsonl  one JSON value per line, read line by line (blank lines skipped); the result is the last object that has
@@ -104,29 +105,58 @@ def pick_result(records):
     return None
 
 
-def _resolve(p, base_dir):
-    """A relative artifact path is tried against the current folder, then against --dir."""
-    if os.path.isabs(p) or os.path.isfile(p):
-        return p
-    alt = os.path.join(base_dir, p)
-    return alt if os.path.isfile(alt) else p
+def _inside(path, roots):
+    real = os.path.normcase(os.path.realpath(path))
+    for r in roots:
+        r = os.path.normcase(os.path.realpath(r))
+        try:
+            if os.path.commonpath([real, r]) == r:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
-def report_body(result, base_dir):
-    """The Markdown body: `report` when it is a string, otherwise the artifacts[] report file. None when absent."""
+def _safe_artifact(p, base_dir):
+    """(path, None) for a readable artifact inside --dir or the project (the current folder), else (None, why).
+
+    Only relative paths are accepted; the file, with every link resolved, must stay inside one of those two folders, so an
+    absolute path, a `..` escape or a link pointing outside is refused (M1)."""
+    if not p or os.path.isabs(p) or os.path.splitdrive(p)[0] or p.startswith(("/", "\\")):
+        return None, "absolute path"
+    roots = [os.getcwd(), base_dir]                   # tried in this order, as before: the current folder, then --dir
+    why = "not found"
+    for root in roots:
+        cand = os.path.join(root, p)
+        if not os.path.isfile(cand):
+            continue
+        if not _inside(cand, roots):
+            why = "outside --dir and the project"
+            continue
+        return cand, None
+    return None, why
+
+
+def report_body(result, base_dir, notes=None):
+    """The Markdown body: `report` when it is a string, otherwise the artifacts[] report file. None when absent.
+
+    A refused artifacts[] entry is skipped and listed in `notes` (a list) as "<path>: <why>"."""
     body = result.get("report")
     if isinstance(body, str):
         return body
     arts = [a for a in (result.get("artifacts") or []) if isinstance(a, dict) and isinstance(a.get("path"), str)]
     arts.sort(key=lambda a: 0 if a.get("kind") == "report" else 1)
     for a in arts:
-        src = _resolve(a["path"], base_dir)
-        if os.path.isfile(src):
-            try:
-                with open(src, encoding="utf-8", newline="") as f:
-                    return f.read()
-            except (OSError, UnicodeDecodeError) as e:
-                raise InputError(f"cannot read artifact {a['path']}: {e}")
+        src, why = _safe_artifact(a["path"], base_dir)
+        if src is None:
+            if why != "not found" and notes is not None:
+                notes.append(f"{a['path']!r}: {why}")
+            continue
+        try:
+            with open(src, encoding="utf-8", newline="") as f:
+                return f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            raise InputError(f"cannot read artifact {a['path']}: {e}")
     return None
 
 
@@ -179,14 +209,18 @@ def save(dir_, stage, result_path, name="REPORT.md"):
     out = os.path.join(dir_, name)
     state_file = os.path.join(dir_, "state.json")
     wpath = result.get("path")
-    if result.get("written") is True and isinstance(wpath, str) and os.path.isfile(_resolve(wpath, dir_)):
+    done = _safe_artifact(wpath, dir_)[0] if result.get("written") is True and isinstance(wpath, str) else None
+    if done is not None:
         append_history(state_file, {"stage": stage, "savedBy": "workflow"})
-        done = _resolve(wpath, dir_)
         return 0, (f"{TAG} saved {done} savedBy=workflow format={fmt} records={len(records)} "
                    f"sha256={_sha256(done)}")
-    body = report_body(result, dir_)
+    notes = []
+    body = report_body(result, dir_, notes)
+    skipped = "".join(f" skipped={n}" for n in notes)
     if body is None:
-        return 1, f"{TAG} ERROR no-report {result_path}: neither `report` nor a readable artifacts[].path"
+        return 1, f"{TAG} ERROR no-report {result_path}: neither `report` nor a readable artifacts[].path{skipped}"
+    if notes:
+        print(f"{TAG} note artifacts refused (absolute, .. or link outside --dir and the project):{skipped}", file=sys.stderr)
     _atomic_write(out, body)
     entry = {"stage": stage, "savedBy": "session"}
     if result.get("reason") is not None:

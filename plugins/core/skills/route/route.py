@@ -34,8 +34,10 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 try:
@@ -70,6 +72,13 @@ ROLES = ("research", "arch", "build", "qa", "review", "docs")
 FALLBACK_LAYERS = {"core": "foundation", "sdlc": "foundation", "runguard": "foundation"}
 FALLBACK_LAYERS.update({r: "role" for r in ROLES})
 RUNGUARD = "runguard"
+# The plugin names the sdlc and review workflows trust by name alone (their TRUSTED_PLUGINS set, AC-025-2). A workflow sees only
+# plugin:name, never the marketplace, so a plugin of another marketplace that carries one of these names is reported in the
+# plan's `untrusted` list (handed to the workflows as args.untrusted) and is admitted to a slot only by an explicit allow entry.
+WORKFLOW_TRUSTED = frozenset((
+    "agentic", "allinone", "arch", "build", "core", "data-db", "design-eng", "dev-toolkit", "docs", "infra-devops",
+    "lang-toolkit", "media-docs", "ml", "mobile", "obsidian", "overkill", "qa", "recursive-research", "research",
+    "review", "runguard", "sdlc", "security", "web-frontend", "web3", "pr-review-toolkit"))
 
 
 class InputError(Exception):
@@ -92,13 +101,65 @@ def load_json_file(path, what):
         raise InputError(f"{what} is not readable JSON: {Path(path).name} ({type(e).__name__})")
 
 
-def write_text(path, text):
+def _is_link(p):
+    """True for a symbolic link, and on Windows for any reparse point (a junction included)."""
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    attrs = getattr(st, "st_file_attributes", 0) or 0
+    return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+
+
+def _norm(p):
+    return os.path.normcase(os.path.abspath(str(p)))
+
+
+def _within(child, parent):
+    try:
+        return os.path.commonpath([child, parent]) == parent
+    except ValueError:
+        return False
+
+
+def check_no_links(path, project=None):
+    """Refuse a target when the file, or any existing folder between the project and it, is a link (L4).
+
+    Outside the project only the file itself is checked: the caller chose that folder."""
+    target = _norm(path)
+    chain = [target]
+    if project is not None:
+        proj = _norm(project)
+        if _within(target, proj):
+            cur = os.path.dirname(target)
+            while _within(cur, proj) and cur != proj:
+                chain.append(cur)
+                cur = os.path.dirname(cur)
+    for p in chain:
+        if _is_link(p):
+            raise InputError("refusing to write through a symbolic link or junction: "
+                             + (Path(p).name or str(Path(p))))
+
+
+def write_text(path, text, project=None):
+    """Atomic write: a private temp file in the target folder (mkstemp), then os.replace. No link on the way (L4)."""
     path = Path(path)
+    check_no_links(path, project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    check_no_links(path, project)                     # again, now that the folders exist
+    fd, tmp = tempfile.mkstemp(prefix=".route-", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def config_dir():
@@ -112,15 +173,16 @@ def route_dir(project):
 
 
 def check_out_path(out, project):
-    """AC-012-4: outputs go under a `.act` folder or outside the project, never into tracked project files."""
-    p = Path(out).resolve()
-    if ".act" in p.parts[:-1]:
-        return p
-    try:
-        p.relative_to(Path(project).resolve())
-    except ValueError:
-        return p
-    raise InputError("--out must be under a .act folder or outside the project")
+    """AC-012-4: outputs go under <project>/.act or outside the project, never into tracked project files.
+
+    Both the path as written and the path with links resolved are checked: inside the project either must lie under the
+    project's own .act folder (a `.act` folder deeper in the tree does not count)."""
+    lex, proj = _norm(out), _norm(project)
+    real, rproj = os.path.normcase(os.path.realpath(str(out))), os.path.normcase(os.path.realpath(str(project)))
+    for p, root in ((lex, proj), (real, rproj)):
+        if _within(p, root) and not (_within(p, os.path.join(root, ".act")) and p != os.path.join(root, ".act")):
+            raise InputError("--out must be under the project's .act folder or outside the project")
+    return Path(os.path.abspath(str(out)))
 
 
 def load_roster(path=None):
@@ -294,9 +356,9 @@ def ensure_registry(project, from_list=None, refresh=False, out=None):
     if not from_list:
         loose = [("user", config_dir()), ("project", Path(project) / ".claude")]
     reg = build_registry(items, base, loose)
-    write_text(out, dumps(reg))
+    write_text(out, dumps(reg), project)
     if stamp is not None:
-        write_text(stamp_file, stamp + "\n")
+        write_text(stamp_file, stamp + "\n", project)
     return reg, False
 
 
@@ -354,8 +416,22 @@ def trust_tier(entry):
     return 0 if m == ACT else 1 if m == OFFICIAL else 2
 
 
+def name_collision(entry):
+    """True for an element of a plugin from outside act and the official marketplace whose name is one the workflows trust."""
+    return trust_tier(entry) == 2 and entry.get("plugin") in WORKFLOW_TRUSTED
+
+
+def untrusted_names(registry):
+    """Sorted plugin names that collide with WORKFLOW_TRUSTED (route.v1 `untrusted`, handed on as args.untrusted)."""
+    return sorted({e.get("name") for e in registry.get("entries", [])
+                   if isinstance(e, dict) and e.get("kind") == "plugin" and e.get("enabled") is True
+                   and trust_tier(e) == 2 and e.get("name") in WORKFLOW_TRUSTED})
+
+
 def trusted(entry, slot, trust):
-    """Design 2.7 matrix: slot nature (write / read blocks / read none-advisory) x mode."""
+    """Design 2.7 matrix: slot nature (write / read blocks / read none-advisory) x mode.
+
+    A name collision (name_collision) is never admitted by mode "installed" alone: only an explicit allow entry admits it."""
     tier = trust_tier(entry)
     mode = trust["mode"]
     if mode == "act-only":
@@ -365,7 +441,7 @@ def trusted(entry, slot, trust):
     mkt = SYNCED if entry.get("synced") else entry.get("marketplace")
     if slot.get("write"):
         return mkt in trust["allowWrite"]
-    if slot.get("gate") == "blocks":
+    if slot.get("gate") == "blocks" or name_collision(entry):
         return mkt in trust["allow"]
     return mode == "installed" or mkt in trust["allow"]
 
@@ -670,9 +746,12 @@ def cmd_plan(args):
              "stage": stage, "stacks": ctx["stacks"], "role": args.role, "trust": tinfo["trust"]["mode"],
              "trustSource": tinfo["source"], "trustWarnings": sorted(tinfo["warnings"])}
     route.update(body)
+    untrusted = untrusted_names(registry)
+    if untrusted:
+        route["untrusted"] = untrusted
     text = dumps(route)
     if args.out != "-":
-        write_text(check_out_path(args.out, project) if args.out else route_dir(project) / "route.json", text)
+        write_text(check_out_path(args.out, project) if args.out else route_dir(project) / "route.json", text, project)
     sys.stdout.write(text)
     return 0
 

@@ -114,6 +114,12 @@
         }
       }
     },
+    "untrusted": {
+      "description": "Optional; present only when not empty. Names of enabled plugins from a marketplace other than act and the official one whose name is one the workflows trust by name (their TRUSTED_PLUGINS set). Sorted, no duplicates. Hand it to the workflows as args.untrusted: they then treat every element of these plugins as external (DATA_GUARD). The router admits such an element to a slot only through an explicit allow entry, never through trust mode installed alone.",
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1}
+    },
     "roster": {
       "description": "args.roster for the sdlc workflows: slot id -> chosen plugin:name, or null when the slot has no candidate (the workflow then runs a generic agent and records degraded via registry). Intended generic slots are left out, so they keep the workflow's built-in default.",
       "type": "object",

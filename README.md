@@ -51,12 +51,12 @@ claude plugin marketplace add anthropics/claude-plugins-official
 |---|---|---|
 | allinone | 0.5.7 | act의 기본 묶음을 한 번에 설치하는 메타 플러그인이다. core·sdlc·design-eng·agentic·overkill·recursive-research, 역할 플러그인(research·arch·build·qa·review·docs), 대상·스택·도메인 플러그인(lang-toolkit·security·data-db·web-frontend·mobile·infra-devops·web3·ml·media-docs)과 공식 플러그인 8종이 함께 설치된다. runguard·obsidian·dev-toolkit은 들어 있지 않다. |
 | dev-toolkit | 0.12.12 | 폐기됨(3.2.0에서 제거). 3.0.0 분류 개편으로 스킬·에이전트·워크플로·커맨드를 모두 역할 플러그인으로 옮긴 껍데기다. 설치하면 옮겨 간 곳(lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review)을 의존성으로 함께 설치한다. allinone 미포함. 아래 "dev-toolkit 폐기와 축소" 참고. |
-| core | 0.5.14 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 8개로 `~/.claude` 설정을 정리·점검하고 스킬 품질을 확인하며 새 터미널 창을 열고, `core:route`로 개발 요청을 설치된 요소에 연결한다(기본 꺼짐). allinone 포함. |
-| sdlc | 0.7.9 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
+| core | 0.5.15 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 8개로 `~/.claude` 설정을 정리·점검하고 스킬 품질을 확인하며 새 터미널 창을 열고, `core:route`로 개발 요청을 설치된 요소에 연결한다(기본 꺼짐). allinone 포함. |
+| sdlc | 0.7.10 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
 | research | 0.1.3 | 분석 역할 플러그인이다. 요구·수용 기준 정리, 선행 조사, 코드 이해, 영향 분석을 맡는다. 스킬 10개와 동적 워크플로 3개(`codebase-map`, `impact-analysis`, `onboard-pack`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
 | arch | 0.1.2 | 설계 역할 플러그인이다. 아키텍처, API·계약, ADR, 설계안 비교를 맡는다. 스킬 4개, `architect` 에이전트, 동적 워크플로 `design-approaches`를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔다. allinone 포함. |
 | build | 0.1.1 | 구현 역할 플러그인이다. 언어 중립 코딩 표준·구현 패턴, 빌드 오류 복구, 체계적 디버깅, git 통합을 맡는다. 스킬 12개와 에이전트 2개(`build-error-resolver`, `legacy-modernizer`)를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔다. allinone 포함. |
-| review | 0.1.3 | 리뷰 역할 플러그인이다. 변경·커밋·릴리스 준비 리뷰와 머지 게이트를 맡는다. 스킬 4개와 동적 워크플로 2개(`review-changes`, `pre-merge-gate`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
+| review | 0.1.4 | 리뷰 역할 플러그인이다. 변경·커밋·릴리스 준비 리뷰와 머지 게이트를 맡는다. 스킬 4개와 동적 워크플로 2개(`review-changes`, `pre-merge-gate`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
 | docs | 0.1.1 | 문서 역할 플러그인이다. 문서 거버넌스, ADR, 지식 관리, 모듈 거버넌스, 성장 기록, 코드 투어를 맡는다. 스킬 7개와 `doc-updater` 에이전트를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
 | agentic | 0.4.9 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
 | design-eng | 0.2.3 | UI 디자인과 애니메이션 작업용 스킬 7개다. 화면 동작을 다듬거나 애니메이션을 넣을 곳을 찾을 때 쓴다. allinone 포함. |
