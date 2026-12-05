@@ -1,0 +1,183 @@
+{
+  "entries": [
+    {
+      "enabled": true,
+      "kind": "agent",
+      "marketplace": "x-qa",
+      "name": "test-writer",
+      "plugin": "x-qa",
+      "synced": false,
+      "tags": [
+        "qa",
+        "test"
+      ],
+      "tools": [
+        "Read",
+        "Write"
+      ],
+      "toolsOmitted": false,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "plugin",
+      "marketplace": "act",
+      "name": "core",
+      "plugin": "core",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": false,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "plugin",
+      "marketplace": "act",
+      "name": "sdlc",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": false,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "plugin",
+      "marketplace": "x-qa",
+      "name": "x-qa",
+      "plugin": "x-qa",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": false,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "skill",
+      "marketplace": "act",
+      "name": "route",
+      "plugin": "core",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "skill",
+      "marketplace": "act",
+      "name": "pipeline",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "skill",
+      "marketplace": "act",
+      "name": "retro",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [
+        "docs"
+      ],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "analyze",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "deliver",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "design",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "implement",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "report",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "review",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    },
+    {
+      "enabled": true,
+      "kind": "workflow",
+      "marketplace": "act",
+      "name": "test",
+      "plugin": "sdlc",
+      "synced": false,
+      "tags": [],
+      "tools": [],
+      "toolsOmitted": true,
+      "version": "1.0.0"
+    }
+  ],
+  "exhaustive": true,
+  "installSetHash": "1151163d1fdf8bfac43848c6d07859ca580b0008259d8f8f39df53fe50cbb6ca",
+  "version": 1
+}

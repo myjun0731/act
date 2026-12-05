@@ -4,6 +4,13 @@
 
 ## [3.1.0] - 2026-12-05
 
+**라우터 (B6c).** core에 `/core:route`를 더한다. 설치된 플러그인을 읽어 작업에 맞는 에이전트·워크플로를 슬롯마다 고르고 `args.roster`로 넘길 수 있는 계획을 만든다. 아직 기본으로 켜지지 않는다(B6e에서 판단).
+- 레지스트리: `route.py registry`가 `claude plugin list --json`의 활성 플러그인과 요소(스킬·에이전트·워크플로·커맨드)를 `act-registry.v1`로 열거한다. 결과는 `.act/` 또는 저장소 밖에만 쓰고, 설치 집합이 바뀌지 않으면 캐시를 다시 쓴다. 이 PC 기준 생성 시간 중앙값 약 2.3초, 캐시 0.2초.
+- 계획: `route.py plan`이 입력 문장과 스택에서 `route.v1` 계획을 만든다. 같은 설치 집합이면 출력이 같고 설치 집합 해시를 함께 적는다. 외부 마켓 요소는 허용 목록에 있을 때만 후보가 되며, 쓰기 권한이 있는 슬롯은 따로 허용해야 한다. 후보가 없는 슬롯은 `degraded`에 남는다.
+- 점검: `route.py list`가 역할마다 installed·missing·partial과 설치 명령을 보여 준다.
+- Phase 3 스키마 tripwire를 상위집합 검사로 바꿨다(ADR-044).
+- 버전: core 0.5.14.
+
 **로스터와 외부 출력 가드 (B6b).** 워크플로가 어떤 에이전트를 쓸지 한 곳에서 정한다.
 - 로스터: core `data/roster.json`이 슬롯마다 기본 에이전트를 적는다. 범용 슬롯 5개(analyze.explore, design.writer, implement.writer, review.generic, report.writer)의 기본값은 `general-purpose`다.
 - `args.roster`: sdlc 워크플로와 review `review-changes`가 `args.roster`로 슬롯을 바꿔 묶는다. 바꾼 에이전트가 없으면 범용으로 대체하고 결과의 `degraded`에 적는다. `args.roster`를 주지 않으면 동작이 2.x와 같다.

@@ -16,6 +16,7 @@
 | 스킬 | mcp-dependency-review | MCP 설정의 버전 미고정 패키지 참조를 실행 없이 검사 |
 | 스킬 | config-health | 설정 드리프트·낡은 규칙·연결 안 된 훅을 세션 중에 점검. 동봉한 Python 스크립트는 읽기만 하고 항상 종료 0. dev-toolkit에서 옮겨 옴 |
 | 스킬 | terminal-opener | 실행 파일과 인자 배열을 셸 없이 새 터미널 창으로 연다. 기본은 실행하지 않는 계획만 보여 주고 `--launch`일 때만 연다. Node 필요. dev-toolkit에서 옮겨 옴 |
+| 스킬 | route | 개발 요청을 sdlc 단계 슬롯마다 설치된 스킬·에이전트·워크플로에 결정적으로 연결하고(`route.py plan`), 역할 플러그인의 설치·부분·누락을 보여 준다(`route.py list`). 출력은 프로젝트의 `.act/route/`에만 쓴다. 기본 꺼짐이며 `ACT_ROUTE=on`으로 켠다 |
 
 ## 옮겨 온 요소
 

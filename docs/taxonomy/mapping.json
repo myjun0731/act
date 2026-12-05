@@ -823,6 +823,16 @@
     {
       "current": "core",
       "kind": "S",
+      "name": "route",
+      "proposed": "core",
+      "ruleId": "R0",
+      "reason": "R0: core:route router (ADR-T2); reads registry and roster held in core",
+      "tags": [],
+      "adr": "ADR-T2"
+    },
+    {
+      "current": "core",
+      "kind": "S",
       "name": "setup",
       "proposed": "core",
       "ruleId": "R0",

@@ -775,6 +775,26 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Alternatives rejected: a hard dependency from `sdlc` to work around S-2 (every role plugin would become mandatory),
   procedure A as the primary rollback path without a remote check (it was not observed end to end).
 
+### ADR-044 Phase 3 registry tripwire replaced by the superset check
+
+- Taxonomy-ID: ADR-T10
+- Status: accepted (plugin taxonomy, B6c).
+- Context: Phase 3 kept AC-052-4 (the taxonomy registry schema is a superset of registry.v1) out of its own exit
+  criteria and left a tripwire instead: `p3.3a.schema.taxonomy.tripwire` calls `hooktest_v2.registry_tripwire` and
+  expects no registry schema other than registry.v1. The Phase 3 design asks that the tripwire be replaced by a
+  superset check once the taxonomy schema exists. B6c adds `act-registry.v1.schema.json`, so the tripwire fails from
+  that commit on.
+- Decision: the case becomes `p3.3a.schema.taxonomy.superset`, a pyfunc that calls
+  `taxcheck_meta.registry_superset`. Every schema in `docs/prd-ecosystem/schemas/` whose name holds `registry`,
+  other than registry.v1, must hold the top-level `properties` names and the `entries.items.properties` names of
+  registry.v1 (ADR-033). Zero such schemas is a failure, so the check never passes without a schema to compare. The
+  function lives on the taxonomy side; the Phase 3 module `hooktest_v2` is not changed and its `registry_tripwire`
+  stays callable.
+- Consequences: one case judges both Phase 3 AC-052-4 and taxonomy AC-012-5. The `kind` value set of the taxonomy
+  schema may be wider than registry.v1; only field names are compared.
+- Alternatives rejected: deleting the tripwire with no replacement (AC-052-4 would have no check), editing
+  `hooktest_v2.registry_tripwire` to flip its meaning (a Phase 3 module would change under a taxonomy task).
+
 ## Configuration keys
 
 Priority: environment variable, then `<act>/config.json`, then `rg_core.DEFAULTS`. Missing, broken or out-of-range
