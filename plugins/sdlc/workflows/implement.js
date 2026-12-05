@@ -1,7 +1,7 @@
 export const meta = {
   name: 'implement',
   description: 'SDLC implementation phase: split the design document\'s task list into batches (waves) by dependency order with no file conflicts and implement them in parallel → build verification and fixes → implementation record (03-implementation.md)',
-  whenToUse: 'Step 3 of /sdlc:pipeline (invoked automatically by Claude). After the design is approved. args: { dir, only:[TASK id], maxBuildFixes }. ⚠️ Modifies repository code (does not commit).',
+  whenToUse: 'Step 3 of /sdlc:pipeline (invoked automatically by Claude). After the design is approved. args: { dir, only:[TASK id], skip:[TASK id], dryRun, checkpointCmd, maxBuildFixes }. Runs only tasks with kind "edit" and executor "workflow" (the defaults); the others come back in sessionTasks. ⚠️ Modifies repository code (does not commit).',
   phases: [
     { title: 'Prepare', detail: 'Load task list and build commands, compute waves' },
     { title: 'Implement', detail: 'Parallel implementation per wave (no overlapping files)' },
@@ -17,7 +17,20 @@ const analysis = `${dir}/01-analysis.md`
 const TASKS = String(A.tasksPath || `${dir}/02-tasks.json`)
 const OUT = `${dir}/03-implementation.md`
 const only = Array.isArray(A.only) ? A.only.map(String) : null
+// REQ-017: skip (alias exclude) drops task ids after `only`; dryRun stops after Prepare and returns the plan (waves, sessionTasks,
+// checkpoints) without running an agent beyond the task load. checkpointCmd: the full regression run once at each wave boundary.
+const skipIds = Array.isArray(A.skip) ? A.skip.map(String) : (Array.isArray(A.exclude) ? A.exclude.map(String) : [])
+const dryRun = A.dryRun === true
+const checkpointCmd = (typeof A.checkpointCmd === 'string' && A.checkpointCmd.trim()) ? A.checkpointCmd.trim() : null
 const maxBuildFixes = (typeof A.maxBuildFixes === 'number') ? A.maxBuildFixes : 3
+// Task kinds (docs/prd-ecosystem/schemas/tasks.v1.schema.json): kind edit|spike|gate|manual (default edit), executor workflow|session
+// (default workflow). Only edit/workflow tasks run here; spike, gate and manual tasks and every executor:"session" task are returned
+// in sessionTasks for the session to do (AC-017-1). An unknown value counts as not runnable here, so it goes to the session too.
+const TASK_KINDS = ['edit', 'spike', 'gate', 'manual']
+const TASK_EXECUTORS = ['workflow', 'session']
+const taskKind = (t) => (t && t.kind != null ? String(t.kind) : 'edit')
+const taskExecutor = (t) => (t && t.executor != null ? String(t.executor) : 'workflow')
+const runsHere = (t) => taskKind(t) === 'edit' && taskExecutor(t) === 'workflow'
 
 // ---------------------------------------------------------------------------
 // Roster (B6b, AC-013-2): slot id -> element binding. The only routing input is `args.roster` (the `roster` of a route.v1
@@ -152,13 +165,15 @@ const LOAD_SCHEMA = {
           dependsOn: { type: 'array', items: { type: 'string' } },
           acceptance: { type: 'array', items: { type: 'string' } },
           details: { type: 'string' },
+          kind: { type: 'string', enum: TASK_KINDS },
+          executor: { type: 'string', enum: TASK_EXECUTORS },
         },
       },
     },
   },
 }
 const plan = await agent(
-  `Read ${TASKS} and return it as-is. If the file does not exist, extract the task list from the "## 5. Task breakdown" section of ${design} and buildCmd·testCmd from the "## 6. How to build and test" section of ${analysis} (find each section by its number if its heading is not in English). Do not modify anything.`,
+  `Read ${TASKS} and return it as-is (keep each task's kind and executor when present). If the file does not exist, extract the task list from the "## 5. Task breakdown" section of ${design} and buildCmd·testCmd from the "## 6. How to build and test" section of ${analysis} (find each section by its number if its heading is not in English). Do not modify anything.`,
   { schema: LOAD_SCHEMA, model: 'haiku', phase: 'Prepare', label: 'load tasks', effort: 'low' },
 )
 if (!plan || !plan.tasks || !plan.tasks.length) {
@@ -177,6 +192,22 @@ if (only) {
   if (unknown.length) log(`⚠ Ignoring ids in only that do not exist: ${unknown.join(', ')}`)
   tasks = known
 }
+if (skipIds.length) {
+  const kept = tasks.filter((t) => skipIds.indexOf(t.id) < 0)
+  if (!kept.length) {
+    return wfResult({ phase: 'implementation', buildOk: false, stopReason: 'no-tasks', note: `Every task was skipped: ${skipIds.join(', ')}` },
+      { status: 'error', error: `Every task was skipped: ${skipIds.join(', ')}`, signals: { buildOk: false } })
+  }
+  const unknownSkip = skipIds.filter((id) => !tasks.some((t) => t.id === id))
+  if (unknownSkip.length) log(`⚠ Ignoring ids in skip that are not in the task set: ${unknownSkip.join(', ')}`)
+  tasks = kept
+}
+// AC-017-1: split off the tasks the session does (order of the task list kept)
+const sessionTasks = tasks.filter((t) => !runsHere(t)).map((t) => t.id)
+const sessionDetail = tasks.filter((t) => !runsHere(t)).map((t) => ({ id: t.id, title: t.title, kind: taskKind(t), executor: taskExecutor(t) }))
+tasks = tasks.filter(runsHere)
+if (sessionTasks.length) log(`${sessionTasks.length} task(s) left to the session (kind/executor): ${sessionTasks.join(', ')}`)
+// A dependency on a session task is not waited for here: the session does it before (spike) or after (gate) this run.
 const ids = new Set(tasks.map((t) => t.id))
 
 // Dependency layers (waves) → split each layer into batches with no overlapping files (pure code)
@@ -209,6 +240,31 @@ while (remaining.length) {
   remaining = remaining.filter((t) => !placed.has(t.id))
 }
 log(`${tasks.length} task(s) → ${waves.length} batch(es)`)
+// AC-017-4: one checkpoint per wave (batch). The full regression runs at that point only, once — never inside a task agent.
+// With checkpointCmd the workflow runs it there (one agent call per wave); without it the session runs it at the returned points.
+const regressCmd = checkpointCmd || plan.testCmd || ''
+const checkpoints = waves.map((b, w) => ({ wave: w + 1, tasks: b.map((t) => t.id), command: regressCmd, ran: false, ok: null }))
+
+if (dryRun) {
+  return wfResult({
+    phase: 'implementation',
+    dryRun: true,
+    stopReason: 'dry-run',
+    total: tasks.length,
+    waves: waves.map((b) => b.map((t) => t.id)),
+    sessionTasks: sessionTasks,
+    sessionTaskDetail: sessionDetail,
+    checkpoints: checkpoints,
+    testCmd: plan.testCmd || '',
+  }, { reason: 'dryRun: nothing was implemented or written' })
+}
+if (!tasks.length) {
+  // every selected task belongs to the session: nothing to implement or build here (not an error, not a build verdict)
+  return wfResult({
+    phase: 'implementation', stopReason: 'session-only', note: `Every selected task is a session task: ${sessionTasks.join(', ')}`,
+    done: 0, total: 0, failed: [], tasks: [], sessionTasks: sessionTasks, sessionTaskDetail: sessionDetail, checkpoints: [], testCmd: plan.testCmd || '',
+  }, { reason: 'no workflow task to implement' })
+}
 
 // 2) Implement ----------------------------------------------------------------
 phase('Implement')
@@ -223,6 +279,12 @@ const RESULT_SCHEMA = {
   },
 }
 const results = {}
+const CHECKPOINT_SCHEMA = {
+  type: 'object',
+  required: ['ok'],
+  properties: { ok: { type: 'boolean' }, command: { type: 'string' }, summary: { type: 'string' } },
+}
+let checkpointStop = null
 for (let w = 0; w < waves.length; w++) {
   const batch = waves[w]
   const out = await cappedParallel(batch.map((t) => () => {
@@ -238,6 +300,22 @@ for (let w = 0; w < waves.length; w++) {
   }))
   out.forEach((r, i) => { const id = batch[i].id; results[id] = r || { id: id, status: 'failed', notes: 'agent failed' } })
   log(`Batch ${w + 1}/${waves.length}: ${out.filter((r) => r && r.status === 'done').length}/${batch.length} done`)
+  if (checkpointCmd) {
+    const cp = await agent(
+      `Wave ${w + 1}/${waves.length} of the implementation is finished (tasks: ${checkpoints[w].tasks.join(', ')}). Run the full regression command once: ${checkpointCmd}
+` +
+        'Do not modify any file and do not try to fix failures. Return ok (true only when the command exited 0), the command you ran and a short summary of failures. Do not git commit.',
+      { schema: CHECKPOINT_SCHEMA, phase: 'Implement', label: `checkpoint:wave-${w + 1}`, effort: 'low' },
+    )
+    checkpoints[w].ran = true
+    checkpoints[w].ok = !!(cp && cp.ok === true)
+    if (cp && typeof cp.summary === 'string') checkpoints[w].summary = cp.summary.slice(0, 2000)
+    if (!checkpoints[w].ok && w + 1 < waves.length) {
+      checkpointStop = w + 1
+      log(`⚠ Checkpoint after wave ${w + 1} failed — the remaining ${waves.length - w - 1} wave(s) are not run`)
+      break
+    }
+  }
 }
 
 // 3) Build ----------------------------------------------------------------
@@ -286,12 +364,12 @@ if (build && buildRef && isExternal(buildRef)) build = guardBuild(buildRef, buil
 
 // 4) Record ----------------------------------------------------------------
 phase('Record')
-const list = tasks.map((t) => results[t.id] || { id: t.id, status: 'failed', notes: 'not run' })
+const list = tasks.map((t) => results[t.id] || { id: t.id, status: 'failed', notes: checkpointStop ? `not run: checkpoint after wave ${checkpointStop} failed` : 'not run' })
 const rec = await agent(
   `Write ${OUT} as Markdown, in the same language as the analysis document ${analysis} (the user\'s language), from the following implementation results${only ? ' (this is a retry run, so if the file already exists, append a "Retry" section)' : ''}. ` +
     'Structure: summary (counts of done/partial/failed, build result), per-task table (ID·title·status·changed files·notes), deviations from the design, build log summary.\n' +
     'After writing the file, re-read the same path to confirm it was actually saved, and return { written, path, bytes, reason }. If writing/confirming failed, return written=false and reason, and put the body in report verbatim (the caller returns it so the session can save it). Returning written=true without confirming is forbidden.\n' +
-    (build && build.external ? DATA_GUARD + '\n' : '') + JSON.stringify({ tasks: list, build: build }),
+    (build && build.external ? DATA_GUARD + '\n' : '') + JSON.stringify({ tasks: list, build: build, sessionTasks: sessionDetail, checkpoints: checkpoints }),
   { schema: { type: 'object', required: ['written', 'path'], properties: { written: { type: 'boolean' }, path: { type: 'string' }, bytes: { type: 'integer' }, reason: { type: 'string' }, report: { type: 'string' } } }, model: 'sonnet', phase: 'Record', label: 'implementation record', effort: 'low' },
 )
 
@@ -308,10 +386,14 @@ return wfResult({
   failed: failed,
   testCmd: plan.testCmd || '',
   tasks: list.map((r) => ({ id: r.id, status: r.status, changedFiles: r.changedFiles || [], deviations: r.deviations || '' })),
+  sessionTasks: sessionTasks,
+  sessionTaskDetail: sessionDetail,
+  checkpoints: checkpoints,
+  stopReason: checkpointStop ? 'checkpoint-failed' : undefined,
 }, {
   // a failed build or task is a gate input (signals.buildOk, failed), not a failed workflow; an unsaved record is written=false + reason
   artifacts: recWritten ? [{ path: OUT, kind: 'report' }] : [],
-  signals: { buildOk: !!(build && build.buildOk) },
+  signals: Object.assign({ buildOk: !!(build && build.buildOk) }, checkpointCmd ? { checkpointsOk: checkpoints.every((c) => c.ok === true) } : {}),
   report: rec && rec.report,
   written: recWritten,
   path: recWritten ? OUT : null,  // give the path only when the record file was actually saved

@@ -130,18 +130,49 @@ Step-by-step calls are recommended by default because Claude can read the result
 
 ### dev-toolkit augmentation chaining (optional)
 
-The sdlc leaves already use dev-toolkit specialist **agents** (reviewers, architect, test-automator, etc.). You can go further and chain complete dev-toolkit **workflows**, but the **one-level nesting limit** (if a child workflow launched by another workflow calls workflow() again, the runtime throws — nesting goes one level deep) decides which layer they go in.
+The sdlc leaves already use specialist **agents** from the role plugins (reviewers, architect, test-automator, etc.). You can go further and chain complete **workflows**, but the **one-level nesting limit** (if a child workflow launched by another workflow calls workflow() again, the runtime throws — nesting goes one level deep) decides which layer they go in.
 
-- **Session/skill layer (here)** — no nesting limit. If needed, call them directly with `Workflow` before or after each step and read the result (Markdown) to relay it to the user or pass it as context to the next step. **Orchestrators can be called too**:
-  - Before analysis (large modules, onboarding): `Workflow({ name: "research:codebase-map", args: { target: <path> } })` → structure map as reference for the analysis document.
-  - Migration work: `Workflow({ name: "data-db:migration-readiness", args })` → readiness.
-  - Overall verdict before merge: `Workflow({ name: "review:pre-merge-gate", args })` → GO/NO-GO. (It is an orchestrator, so it cannot be called inside `deliver` — only from the session layer.)
-- **deliver layer (augment phase)** — with `augment: true` in the `deliver` args, after test↔review converges it calls **dev-toolkit leaves** (impact-analysis; sql-db-audit if the change touches SQL/mappers; migration-verify for migrations) once as one-level siblings and includes them as the **report's "Augmented analysis" section**. With `coverage: true`, also test-coverage-boost (test generation). **Not reflected in the gate** — autonomous cycle decisions use only the structured returns of the sdlc leaves (preserves determinism).
+Specialists are named here only by **slot id** (`<stage>.<name>/<kind>`, kind `agent`, `workflow` or `skill`). Which element fills a slot is decided at run time: the core route skill resolves each slot against the installed plugins, and the slot's default binding lives in `plugins/core/data/roster.json`. Do not write a fixed plugin-prefixed name in its place.
 
-  ```
-  Workflow({ name: "sdlc:deliver", args: { dir, baseRef, maxCycles: 2, augment: true } })
-  ```
+| Stage | Slots | Gate impact | Where it runs |
+|---|---|---|---|
+| analyze | `analyze.impact/workflow`, `analyze.codemap/workflow`, `analyze.explore/agent` | advisory | Session layer, before or after the analyze step. `analyze.impact/workflow` also runs in the deliver augment phase. |
+| design | `design.approaches/agent`, `design.compare/workflow`, `design.writer/agent` | advisory | `design.approaches/agent` and `design.writer/agent` inside the design workflow; `design.compare/workflow` from the session layer. |
+| implement | `implement.build-fix/agent` (stack children `implement.build-fix.<stack>/agent`), `implement.writer/agent` | blocks | Inside the implement workflow. |
+| test | `test.writer/agent`, `test.coverage/workflow` | blocks | `test.writer/agent` inside the test workflow; `test.coverage/workflow` only in the deliver augment phase with `coverage: true`. |
+| review | `review.generic/agent`, `review.lang/agent` (stack lanes `review.lang.<stack>/agent`), `review.security/agent`, `review.db/workflow`, `review.migration/workflow`, `review.changes/workflow`, `review.premerge/workflow` | blocks | Agent slots inside the review workflow. `review.db/workflow` and `review.migration/workflow` in the deliver augment phase or the session layer; `review.changes/workflow` and `review.premerge/workflow` (orchestrators) from the session layer only. |
+| report | `report.writer/agent`, `report.docs/agent`, `report.retro/skill` | none | `report.writer/agent` inside the report workflow; `report.docs/agent` on request; `report.retro/skill` is only suggested to the user, never run by itself. |
+
+"Gate impact" is the strongest value among the stage's slots:
+
+- `blocks`: the slot's result feeds the stage's structured return and so the gate rules above. A slot with no installed candidate runs as a generic agent and is listed in `degraded`; a blocking security slot with no candidate carries `coverageGap: true` and its gate must never be reported as passed.
+- `advisory`: the result is shown to the user or added to the report's "Augmented analysis" section. It never changes a cycle decision.
+- `none`: no effect on any gate.
+
+**Is the router on?** Run the core route skill's `route.py enabled` (it prints `on` or `off`; `ACT_ROUTE=on|off` in the environment wins, otherwise `defaultEnabled` in `roster.json`, which ships as `false`).
+
+- `off`: call every step workflow **without** `args.roster`. The workflows use their built-in defaults and report `rosterSource: "builtin"`. This is the same behavior as before slots existed.
+- `on`: follow the core route skill once per request. Build the registry (once per session), then run `route.py plan --text "<request>"` with the stacks of the change. On exit code 3 (`needsSessionClassification`), decide the stage with the size reasoning of the orch-pipeline skill and call `plan` again with `--stage <stage> --classified-by session`. Pass only the plan's `roster` object as `args.roster` to each step workflow (the results then report `rosterSource: "args"`). Do not pass the registry or the whole plan. If `route.py` ends with any other non-zero code, or the plan has no valid `roster`, continue without `args.roster`.
+- In both cases, tell the user in one line which slots came back in a result's `degraded` list, and name any `coverageGap` slot.
+
+**Layers.**
+
+- **Session/skill layer (here)** — no nesting limit. If needed, call the workflow bound to a slot directly with `Workflow` before or after each step and read the result (Markdown) to relay it to the user or pass it as context to the next step. The bound workflow is `roster[<slot id>]` of the route plan when the router is on, otherwise the slot's default in `roster.json`. **Orchestrators can be called too**:
+  - Before analysis (large modules, onboarding): `analyze.codemap/workflow` with `args: { target: <path> }` → structure map as reference for the analysis document.
+  - Change impact before design: `analyze.impact/workflow` → affected callers, data and contracts.
+  - Comparing design options: `design.compare/workflow` → scored approaches as input to the design step.
+  - Migration work: `review.migration/workflow` → verification of the migration.
+  - Overall verdict before merge: `review.premerge/workflow` → GO/NO-GO. (It is an orchestrator, so it cannot be called inside `deliver` — only from the session layer.)
+- **deliver layer (augment phase)** — with `augment: true` in the `deliver` args, after test↔review converges it calls the **leaf workflows bound to** `analyze.impact/workflow`, `review.db/workflow` (if the change touches SQL/mappers) and `review.migration/workflow` (for migrations) once as one-level siblings and includes them as the **report's "Augmented analysis" section**. With `coverage: true`, also `test.coverage/workflow` (test generation). **Not reflected in the gate** — autonomous cycle decisions use only the structured returns of the sdlc leaves (preserves determinism). Use the "Run in one go" call above with `augment: true` added to its args, plus `roster` when the router is on.
 - Augmentation is expensive, so it is **off by default (opt-in)**. Keep its scope narrow.
+
+**Saving a step's artifact from the session.** Every step workflow returns a wf-result.v1 object with `report`, `written`, `path` and `reason`. When `written` is `false` (the workflow's own write was refused), save the result object to a file in the scratchpad and run this skill folder's `save_artifact.py`:
+
+```
+python "<this skill's base directory>/save_artifact.py" --dir <dir> --stage <stage> --result <result file> [--name REPORT.md]
+```
+
+It writes the body to `<dir>/<name>` and appends `{stage, savedBy: "session", reason}` to `state.json` `history`, with `reason` kept verbatim. When the workflow already wrote the file it only records `savedBy: "workflow"`. Exit code 1 means there was no body to save: say so and keep the result's `reason`. Tell the user that the session saved the file.
 
 ## Rules
 

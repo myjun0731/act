@@ -121,18 +121,26 @@ only when a failure points to a design defect.
 
 ## Agent / command map
 
+Agents and workflows are named by role slot id (`<stage>.<role>/<kind>`), not by
+plugin-prefixed name. A slot resolves to an installed element through the core
+`route` skill when routing is on, otherwise to the stage workflow's built-in
+default binding (see `plugins/core/data/roster.json`).
+
 | Phase | Primary | Fallback / escalation |
 |-------|---------|----------------------|
-| Intake / understand | read-only exploration pass; `codebase-onboarding` skill | `research:codebase-map` workflow for a large module; trace existing paths before a tweak, fix, or refactor |
-| Research | `sdlc:analyze` + `search-first` skill | — |
-| Plan | `sdlc:design` (uses `architect`) | `architect` agent directly for a light plan |
-| Implement | `sdlc:implement` + `sdlc:test`, `test-driven-development` skill | `build-error-resolver` (Node/TS) or `java-build-resolver` on build breaks |
-| Review | `sdlc:review` (routes changed files to the matching language reviewer automatically) | language reviewer agent: dev-toolkit (`java-reviewer`, `typescript-reviewer`, `react-reviewer`, `vue-reviewer`, `database-reviewer`); lang-toolkit, if installed (`python-reviewer`, `django-reviewer`, `fastapi-reviewer`, `go-reviewer`, `rust-reviewer`, `kotlin-reviewer`, `cpp-reviewer`, `csharp-reviewer`, `fsharp-reviewer`, `php-reviewer`, `ruby-reviewer`, `gdscript-reviewer`); mobile, if installed (`flutter-reviewer`); a language-focused review pass where none exists |
-| Security | `security-reviewer` (always on in `sdlc:review`) | — |
-| Commit gate | `sdlc:report` | `conventional-commit-review` skill for the proposed messages |
+| Intake / understand | read-only exploration pass (`analyze.explore/agent`); `codebase-onboarding` skill | `analyze.codemap/workflow` for a large module; trace existing paths before a tweak, fix, or refactor |
+| Research | `analyze` stage + `search-first` skill | — |
+| Plan | `design` stage (uses `design.approaches/agent`) | `design.approaches/agent` directly for a light plan |
+| Implement | `implement` stage + `test` stage, `test-driven-development` skill | `implement.build-fix/agent` on build breaks (the stack child, such as `implement.build-fix.java/agent`, when the stack is detected) |
+| Review | `review` stage (routes changed files to the matching `review.lang.<stack>/agent` lane automatically) | `review.lang/agent` resolved for the repo stack, one lane per detected stack (such as `review.lang.java/agent`, `review.lang.sql_mapper/agent`, `review.lang.frontend_ts/agent`); a language-focused review pass where no lane resolves |
+| Security | `review.security/agent` (always on in the `review` stage) | — |
+| Commit gate | `report` stage | `conventional-commit-review` skill for the proposed messages |
 | MVP inner loop | generator–evaluator loop of the `gan-style-harness` skill (agentic, if installed; otherwise the same loop inline) | tune max iterations / pass threshold |
 
-Match the language reviewer to the repo (see the repo's own `CLAUDE.md`).
+Match the language reviewer to the repo (see the repo's own `CLAUDE.md`). On the
+inline trivial/small path, the reviewer dispatch is exactly the slots
+`review.lang/agent` (for the repo stack) and `review.security/agent`, resolved
+for stage `review` with that stack.
 
 ## Security-review trigger
 
