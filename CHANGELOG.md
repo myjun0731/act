@@ -4,6 +4,13 @@
 
 ## [3.1.0] - 2026-12-05
 
+**로스터와 외부 출력 가드 (B6b).** 워크플로가 어떤 에이전트를 쓸지 한 곳에서 정한다.
+- 로스터: core `data/roster.json`이 슬롯마다 기본 에이전트를 적는다. 범용 슬롯 5개(analyze.explore, design.writer, implement.writer, review.generic, report.writer)의 기본값은 `general-purpose`다.
+- `args.roster`: sdlc 워크플로와 review `review-changes`가 `args.roster`로 슬롯을 바꿔 묶는다. 바꾼 에이전트가 없으면 범용으로 대체하고 결과의 `degraded`에 적는다. `args.roster`를 주지 않으면 동작이 2.x와 같다.
+- 외부 출력 가드 수정: sdlc review·design·implement·test·deliver의 가드 이스케이프가 `<<<<`처럼 꺾쇠가 이어지는 입력에서 구분자를 남겼다. 6개 워크플로가 같은 이스케이프를 쓰도록 바꿨다.
+- 동시 실행 상한: 한 단계에 투입하는 에이전트를 16개로 묶는다. sdlc `review`의 검증 단계와 `test`의 수정 라운드, review `review-changes`의 단계별 실행에 상한을 걸었다. 변경 파일 유형이 8개 이상이면 전문 레인을 7개까지만 띄우고 나머지는 일반 검토로 돌리며 결과의 `lanesCapped`에 남긴다.
+- 버전: core 0.5.13, review 0.1.3, sdlc 0.7.8.
+
 **워크플로 구조화 결과 (B6a).** 역할 플러그인과 sdlc 워크플로가 보고서 문자열 대신 `wf-result.v1` 객체를 돌려준다(`docs/prd-ecosystem/schemas/wf-result.v1.schema.json`). 공통 필드는 `status`(ok·degraded·error), `report`, `artifacts`, `signals`, `degraded`, `error`다.
 - 동작 변경: 결과를 문자열로 받아 쓰던 호출부는 `report` 필드를 읽는다. sdlc `deliver`의 관문 결과(completed·partial·blocked)는 `outcome` 필드로 옮겼다.
 - 큰 결과: sdlc 워크플로 결과가 알림 한도(64KiB)를 넘으면 보고서를 파일로 쓰고 `artifacts[].path`만 돌려준다. 쓰기가 막힌 경우에는 `report`를 잘라 `truncated: true`로 표시한다.

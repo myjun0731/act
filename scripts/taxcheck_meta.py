@@ -22,7 +22,8 @@ versions --since REV [--bump [--kind patch|minor|major]] [--market]
   skipped. --bump raises the version of each such plugin instead of reporting it. --market also checks
   marketplace metadata.version against the bundle of stage.json (market_version_ok, AC-034-1, AC-021-4).
                                                                        version-same version-down market-version
-roster [--file F]  slot defaults resolve in the inventory (AC-015-3) and the slot rules of design 2.2 hold:
+roster [--file F]  slot defaults resolve in the inventory or, for agent slots, name the builtin general-purpose
+  agent (AC-015-3, design 2.6), and the slot rules of design 2.2 hold:
   roster-unresolved roster-field roster-slot-ref slot-override slot-depth slot-id slot-parent. Without --file and no
   plugins/core/data/roster.json the result is INFO roster-absent before B6b and ERROR roster-absent from B6b.
 hooks [--base REV]  no R or D line in `git diff --name-status REV -- plugins/core/hooks plugins/runguard/hooks`
@@ -81,6 +82,8 @@ MARKET_RE = re.compile(r"^(\d+\.\d+\.\d+)(?:-(dev|beta|rc)\.(\d+))?$")
 SLOT_INHERITED = ("stage", "kind", "write", "gate", "stackMatch", "select")
 SLOT_KIND_LETTER = {"skill": "S", "agent": "A", "workflow": "W", "command": "C"}
 REF_RE = re.compile(r"^([a-z0-9][a-z0-9_-]*):([A-Za-z0-9][A-Za-z0-9_.-]*)$")
+# Host builtin agents a slot may name without a plugin prefix (design 2.5 step 5, 2.6: the intended generic agent).
+BUILTIN_AGENTS = ("general-purpose",)
 HOOK_REF_RE = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/(hooks/[A-Za-z0-9_./-]+)")
 
 META_CHECKS = ("noalias", "cycle", "allinone", "mkt", "tiermap", "shell", "sdlcdeps")
@@ -512,6 +515,8 @@ def child_id(parent_id, stack):
 
 
 def _resolved(ref, kind, inventory):
+    if kind == "agent" and ref in BUILTIN_AGENTS:
+        return True
     m = REF_RE.match(ref) if isinstance(ref, str) else None
     if not m:
         return False

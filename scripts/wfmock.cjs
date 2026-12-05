@@ -21,6 +21,9 @@ Usage
                     instead of answering them from replies (one nesting level, as the runtime does)
   --record OUT      write the trace (golden) to OUT; --commit SHA is stored as source.commit
   --compare GOLDEN  compare (label, agentType, workflow, phase) of every call with GOLDEN after --renames
+  --calls           add `calls` [{seq, type, label, agentType, workflow, phase, parent, reply}] to the output
+  --prompts RE      add `prompts` to the output: {seq, label, prompt} for the agent calls whose label matches RE and
+                    {seq, workflow, args} for the workflow calls whose name matches RE
 
 RULE (first unexhausted match wins; every given matcher must match; regex matchers, null value matches as "")
   {"type": "agent"|"workflow", "label": RE, "agentType": RE, "workflow": RE, "phase": RE, "prompt": RE,
@@ -30,7 +33,8 @@ RULE (first unexhausted match wins; every given matcher must match; regex matche
    "throw": "message"}               # reject with Error(message)
   An agent reply is validated against its schema (type, required, enum, bounds); a mismatch is a runner error.
 
-Output: one JSON object on stdout (status, resultType, counts, result, compare). Exit 0 ok, 1 compare differs,
+Output: one JSON object on stdout (status, resultType, counts, result, compare). counts.maxInFlightPerPhase is the
+largest number of agent() calls of one phase that were pending at the same time (a fan-out's width). Exit 0 ok, 1 compare differs,
 2 usage/input error, 3 the workflow threw or a reply violated its schema. No timestamps or absolute paths are written.
 */
 const fs = require('fs')
@@ -47,7 +51,7 @@ class ReplyError extends Error {}
 // ------------------------------------------------------------------ cli
 
 function parseArgv(argv) {
-  const o = { missing: [], inline: false }
+  const o = { missing: [], inline: false, prompts: null, calls: false }
   const need = (i, k) => { if (i + 1 >= argv.length) throw new UsageError(`${k} needs a value`); return argv[i + 1] }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
@@ -57,10 +61,14 @@ function parseArgv(argv) {
       case '--replies': o.replies = need(i, k); i++; break
       case '--missing': o.missing.push(...need(i, k).split(',').map((s) => s.trim()).filter(Boolean)); i++; break
       case '--inline': o.inline = true; break
+      case '--calls': o.calls = true; break
       case '--record': o.record = need(i, k); i++; break
       case '--commit': o.commit = need(i, k); i++; break
       case '--compare': o.compare = need(i, k); i++; break
       case '--renames': o.renames = need(i, k); i++; break
+      case '--prompts':
+        try { o.prompts = new RegExp(need(i, k)) } catch (e) { throw new UsageError(`--prompts: ${e.message}`) }
+        i++; break
       case '-h': case '--help': o.help = true; break
       default: throw new UsageError(`unknown option ${k}`)
     }
@@ -212,6 +220,9 @@ function makeRuntime(opt) {
   const logs = []
   const missing = new Set(opt.missing)
   const rules = opt.rules
+  const prompts = []
+  const inFlight = Object.create(null)
+  const maxInFlight = Object.create(null)
   const tick = () => new Promise((r) => setImmediate(r))
   let synthCount = 0
 
@@ -247,6 +258,18 @@ function makeRuntime(opt) {
         schema: !!o.schema, parent: parent || null, reply: null,
       }
       calls.push(rec)
+      if (opt.prompts && opt.prompts.test(rec.label == null ? '' : rec.label)) prompts.push({ seq: rec.seq, label: rec.label, prompt: String(prompt) })
+      const ph = rec.phase == null ? '' : rec.phase
+      inFlight[ph] = (inFlight[ph] || 0) + 1
+      if (inFlight[ph] > (maxInFlight[ph] || 0)) maxInFlight[ph] = inFlight[ph]
+      try {
+        return await answerAgent(rec, prompt, o)
+      } finally {
+        inFlight[ph]--
+      }
+    }
+
+    async function answerAgent(rec, prompt, o) {
       await tick()
       if (rec.agentType && missing.has(rec.agentType)) {
         rec.reply = 'missing'
@@ -278,6 +301,7 @@ function makeRuntime(opt) {
         model: null, effort: null, schema: false, parent: parent || null, reply: null,
       }
       calls.push(rec)
+      if (opt.prompts && opt.prompts.test(name)) prompts.push({ seq: rec.seq, workflow: name, args: childArgs === undefined ? null : clone(childArgs) })
       await tick()
       if (parent) { rec.reply = 'nested'; throw new Error('workflow() cannot be nested more than one level') }
       if (missing.has(name)) { rec.reply = 'missing'; throw new Error(`workflow '${name}' not found`) }
@@ -327,7 +351,7 @@ function makeRuntime(opt) {
     return fn(S.agent, S.workflow, S.phase, S.log, S.parallel, S.pipeline, a, budget, makeDate(), MockMath)
   }
 
-  return { calls, phases, logs, makeScope, run, synthCount: () => synthCount }
+  return { calls, phases, logs, prompts, maxInFlight, makeScope, run, synthCount: () => synthCount }
 }
 
 // ------------------------------------------------------------------ renames / compare
@@ -421,7 +445,7 @@ async function main() {
   try {
     wf = compile(abs(opt.workflow))
     a = loadArgs(opt.args)
-    rt = makeRuntime({ missing: opt.missing, rules: loadRules(opt.replies), inline: opt.inline })
+    rt = makeRuntime({ missing: opt.missing, rules: loadRules(opt.replies), inline: opt.inline, prompts: opt.prompts })
     if (opt.compare) golden = readJson(opt.compare, 'golden')
     pairs = opt.renames ? parseRenames(opt.renames) : new Map()
   } catch (e) {
@@ -447,9 +471,12 @@ async function main() {
       workflows: calls.filter((c) => c.type === 'workflow').length,
       synthesized: rt.synthCount(),
       agentsPerPhase: perPhase(calls),
+      maxInFlightPerPhase: Object.assign({}, rt.maxInFlight),
     },
     result: error ? null : (result === undefined ? null : result),
   }
+  if (opt.calls) out.calls = calls.map((c) => ({ seq: c.seq, type: c.type, label: c.label, agentType: c.agentType, workflow: c.workflow, phase: c.phase, parent: c.parent, reply: c.reply }))
+  if (opt.prompts) out.prompts = rt.prompts
   if (opt.record) {
     const trace = {
       schema: TRACE_SCHEMA,

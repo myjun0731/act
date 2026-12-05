@@ -9,15 +9,26 @@ Usage (cwd = repository root)
   python scripts/hook_tests/data/wfmock/run.py run <case> [wfmock options...]     # run with recorded replies
   python scripts/hook_tests/data/wfmock/run.py golden <case> [--renames FILE]     # compare with golden/<case>.trace.json
   python scripts/hook_tests/data/wfmock/run.py record <case>... | --all           # (re)write goldens, source.commit = HEAD
+  python scripts/hook_tests/data/wfmock/run.py probe <case> EXPR... [-- wfmock options]   # check facts of one run
 
 golden: the rename table is the case's "renames" (docs/taxonomy/RENAMES.md); while that file does not exist the
 comparison runs without renames (before the first move nothing is renamed). RENAMES.md lists all 99 planned moves
 from B0 on, so only the rows whose new element is already on disk are applied (a filtered {"old": "new"} JSON in a
 temporary file); a row whose element has not moved yet is still called by its old name. --renames overrides it.
-record refuses to run without node (exit 2): a golden must never be silently skipped.
+record refuses to run without node (exit 2): a golden must never be silently skipped. --all records only the cases
+whose golden is golden/<case>.trace.json (a variant case such as review-partial compares with another case's golden).
+
+probe: runs the case with --calls (plus --prompts when the spec has "prompts") and evaluates each EXPR, a Python
+expression over: o (wfmock output), r (o["result"]), n (o["counts"]), calls (o["calls"]), prompts(RE) (prompt text of
+agent calls whose label matches RE), wfargs(RE) (args of workflow calls whose name matches RE), last_json(s) (JSON on
+the last line of s), gate(res) (runguard's verdict for a workflow result: rg_signals.workflow_signals +
+rg_breaker.criteria_status with unresolvedHigh required -> "met"/"unmet"/"unknown"), slot_default(SLOT)
+(plugins/core/data/roster.json) and len/sum/min/max/any/all/sorted/set/list. Prints "ok EXPR" or "BAD EXPR => value"
+per expression and a last line "PROBE ok=N bad=M"; exit 1 when M > 0. A spec may set "workflowFile" fixtures under
+this directory (path relative to it) instead of a plugin workflow.
 Exit code: wfmock.cjs's (0 ok, 1 compare differs, 2 usage, 3 workflow error); 0 for SKIP.
 """
-import json, os, re, shutil, subprocess, sys, tempfile
+import builtins, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,7 +53,8 @@ def rel(p):
 
 
 def base_argv(node, spec):
-    return [node, str(RUNNER), "--workflow", spec["workflow"], "--args", json.dumps(spec.get("args"), ensure_ascii=False),
+    wf = rel(HERE / spec["workflowFile"]) if spec.get("workflowFile") else spec["workflow"]
+    return [node, str(RUNNER), "--workflow", wf, "--args", json.dumps(spec.get("args"), ensure_ascii=False),
             "--replies", rel(HERE / spec["replies"])] + [x for m in spec.get("missing") or [] for x in ("--missing", m)]
 
 
@@ -84,8 +96,65 @@ def call(argv):
     return p.returncode
 
 
+def runguard_gate(res):
+    hooks = str(REPO / "plugins" / "runguard" / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import rg_breaker, rg_signals
+    return rg_breaker.criteria_status(rg_signals.workflow_signals(res if isinstance(res, dict) else {}), ["unresolvedHigh"])
+
+
+def slot_default(slot):
+    roster = json.loads((REPO / "plugins" / "core" / "data" / "roster.json").read_text(encoding="utf-8"))
+    return roster["slots"][slot]["default"]
+
+
+def probe(node, name, exprs, extra):
+    spec = case_spec(name)
+    argv = base_argv(node, spec) + ["--calls"] + (["--prompts", spec["prompts"]] if spec.get("prompts") else []) + extra
+    p = subprocess.run(argv, cwd=str(REPO), capture_output=True)
+    err = p.stderr.decode("utf-8", "replace").strip()
+    if err:
+        sys.stderr.write(err + "\n")
+    try:
+        o = json.loads(p.stdout.decode("utf-8"))
+    except ValueError:
+        print("BAD wfmock output is not JSON: " + p.stdout.decode("utf-8", "replace")[:300])
+        print(f"PROBE ok=0 bad={len(exprs) or 1}")
+        return 1
+    if o.get("status") != "ok":
+        print(f"note wfmock status={o.get('status')} error={o.get('error')}")
+    plist = o.get("prompts") or []
+    env = {
+        "o": o, "r": o.get("result"), "n": o.get("counts") or {}, "calls": o.get("calls") or [],
+        "prompts": lambda rx: [x["prompt"] for x in plist if "prompt" in x and re.search(rx, x.get("label") or "")],
+        "wfargs": lambda rx: [x["args"] for x in plist if "workflow" in x and re.search(rx, x["workflow"])],
+        "last_json": lambda s: json.loads(s.rstrip("\n").rsplit("\n", 1)[-1]),
+        "gate": runguard_gate, "slot_default": slot_default, "re": re,
+    }
+    safe = {k: getattr(builtins, k) for k in ("len", "sum", "min", "max", "any", "all", "sorted", "set", "list", "dict",
+                                              "str", "isinstance", "enumerate", "True", "False", "None")}
+    ok = bad = 0
+    for e in exprs:
+        try:
+            v = eval(e, {"__builtins__": safe}, env)
+        except Exception as ex:  # a fact that cannot be computed is a failed fact
+            v = f"{type(ex).__name__}: {ex}"
+            print(f"BAD {e} => {v}")
+            bad += 1
+            continue
+        if v is True:
+            print(f"ok {e}")
+            ok += 1
+        else:
+            print(f"BAD {e} => {json.dumps(v, ensure_ascii=False)[:300]}")
+            bad += 1
+    print(f"PROBE ok={ok} bad={bad}")
+    return 1 if bad else 0
+
+
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ("run", "golden", "record"):
+    if len(argv) < 2 or argv[0] not in ("run", "golden", "record", "probe"):
         print(__doc__)
         return 2
     mode, rest = argv[0], argv[1:]
@@ -98,6 +167,9 @@ def main(argv):
         return 0
     if mode == "run":
         return call(base_argv(node, case_spec(rest[0])) + rest[1:])
+    if mode == "probe":
+        exprs, extra = (rest[1:rest.index("--")], rest[rest.index("--") + 1:]) if "--" in rest else (rest[1:], [])
+        return probe(node, rest[0], exprs, extra)
     if mode == "golden":
         name, extra = rest[0], rest[1:]
         spec = case_spec(name)
@@ -111,7 +183,8 @@ def main(argv):
             finally:
                 os.unlink(tmp)
         return call(argv2 + extra)
-    names = sorted(p.stem for p in (HERE / "cases").glob("*.json")) if rest == ["--all"] else rest
+    names = sorted(p.stem for p in (HERE / "cases").glob("*.json")
+                   if case_spec(p.stem).get("golden") == f"golden/{p.stem}.trace.json") if rest == ["--all"] else rest
     commit = head_commit()
     worst = 0
     for name in names:
