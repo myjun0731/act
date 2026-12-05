@@ -9,6 +9,15 @@ export const meta = {
   ],
 }
 
+// wf-result.v1 (docs/prd-ecosystem/schemas/wf-result.v1.schema.json): every top-level return is this object, not a bare string.
+// The Markdown body goes in `report` and the session renders it. This workflow writes no file, so written/path/reason stay empty.
+function wfResult(status, report, signals, error) {
+  return {
+    status: status, artifacts: [], signals: signals || {}, degraded: [], error: error || null,
+    report: report, written: false, path: null, reason: null, rosterSource: 'builtin',
+  }
+}
+
 const AREAS_SCHEMA = {
   type: 'object',
   required: ['areas'],
@@ -54,7 +63,7 @@ const parted = await agent(
 let areas = (parted && Array.isArray(parted.areas)) ? parted.areas : []
 if (areas.length > 8) areas = areas.slice(0, 8)
 log(`Partitioned into ${areas.length} areas`)
-if (!areas.length) return { note: 'No areas found to partition.' }
+if (!areas.length) return wfResult('ok', 'No areas found to partition.', { areas: 0 })
 
 // 2) Analyze (parallel readers; barrier: integration needs every area summary) --
 phase('Analyze')
@@ -86,4 +95,8 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(map)
+const report = cleanReport(map)
+if (typeof report !== 'string' || !report.trim()) {
+  return wfResult('error', 'The report agent returned no body.', { areas: summaries.length }, 'report agent returned no body')
+}
+return wfResult('ok', report, { areas: summaries.length })

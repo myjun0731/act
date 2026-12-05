@@ -52,11 +52,11 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | allinone | 0.5.7 | act의 기본 묶음을 한 번에 설치하는 메타 플러그인이다. core·sdlc·design-eng·agentic·overkill·recursive-research, 역할 플러그인(research·arch·build·qa·review·docs), 대상·스택·도메인 플러그인(lang-toolkit·security·data-db·web-frontend·mobile·infra-devops·web3·ml·media-docs)과 공식 플러그인 8종이 함께 설치된다. runguard·obsidian·dev-toolkit은 들어 있지 않다. |
 | dev-toolkit | 0.12.12 | 폐기됨(3.2.0에서 제거). 3.0.0 분류 개편으로 스킬·에이전트·워크플로·커맨드를 모두 역할 플러그인으로 옮긴 껍데기다. 설치하면 옮겨 간 곳(lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review)을 의존성으로 함께 설치한다. allinone 미포함. 아래 "dev-toolkit 폐기와 축소" 참고. |
 | core | 0.5.12 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 7개로 `~/.claude` 설정을 정리·점검하고 스킬 품질을 확인하며 새 터미널 창을 연다. allinone 포함. |
-| sdlc | 0.7.6 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
-| research | 0.1.2 | 분석 역할 플러그인이다. 요구·수용 기준 정리, 선행 조사, 코드 이해, 영향 분석을 맡는다. 스킬 10개와 동적 워크플로 3개(`codebase-map`, `impact-analysis`, `onboard-pack`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
-| arch | 0.1.1 | 설계 역할 플러그인이다. 아키텍처, API·계약, ADR, 설계안 비교를 맡는다. 스킬 4개, `architect` 에이전트, 동적 워크플로 `design-approaches`를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔다. allinone 포함. |
+| sdlc | 0.7.7 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
+| research | 0.1.3 | 분석 역할 플러그인이다. 요구·수용 기준 정리, 선행 조사, 코드 이해, 영향 분석을 맡는다. 스킬 10개와 동적 워크플로 3개(`codebase-map`, `impact-analysis`, `onboard-pack`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
+| arch | 0.1.2 | 설계 역할 플러그인이다. 아키텍처, API·계약, ADR, 설계안 비교를 맡는다. 스킬 4개, `architect` 에이전트, 동적 워크플로 `design-approaches`를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔다. allinone 포함. |
 | build | 0.1.1 | 구현 역할 플러그인이다. 언어 중립 코딩 표준·구현 패턴, 빌드 오류 복구, 체계적 디버깅, git 통합을 맡는다. 스킬 12개와 에이전트 2개(`build-error-resolver`, `legacy-modernizer`)를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔다. allinone 포함. |
-| review | 0.1.1 | 리뷰 역할 플러그인이다. 변경·커밋·릴리스 준비 리뷰와 머지 게이트를 맡는다. 스킬 4개와 동적 워크플로 2개(`review-changes`, `pre-merge-gate`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
+| review | 0.1.2 | 리뷰 역할 플러그인이다. 변경·커밋·릴리스 준비 리뷰와 머지 게이트를 맡는다. 스킬 4개와 동적 워크플로 2개(`review-changes`, `pre-merge-gate`)를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
 | docs | 0.1.1 | 문서 역할 플러그인이다. 문서 거버넌스, ADR, 지식 관리, 모듈 거버넌스, 성장 기록, 코드 투어를 맡는다. 스킬 7개와 `doc-updater` 에이전트를 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 왔다. allinone 포함. |
 | agentic | 0.4.9 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
 | design-eng | 0.2.3 | UI 디자인과 애니메이션 작업용 스킬 7개다. 화면 동작을 다듬거나 애니메이션을 넣을 곳을 찾을 때 쓴다. allinone 포함. |
@@ -64,7 +64,7 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | recursive-research | 2.2.2 | 질문을 하위 질문으로 나눠 재귀적으로 조사하고 출처마다 신뢰 등급을 매긴다. 디스크 체크포인트가 있어 컨텍스트가 압축돼도 조사를 이어 갈 수 있다. allinone 포함. |
 | lang-toolkit | 0.2.8 | C++·C#·F#·Go·Kotlin·Python·Rust·TypeScript 등 언어와 Django·FastAPI·Laravel·NestJS·Rails 같은 백엔드 프레임워크, Java·Spring·JPA·MyBatis 스킬 50개, 언어별 리뷰어·빌드 해결 에이전트 21개다. allinone 포함. |
 | security | 0.1.4 | 보안 리뷰, OWASP Top 10:2025 외곽 진단, 버그바운티, 리버스 엔지니어링, 트레이딩 에이전트 보안, 에이전트 보안 강화, Claude 설정 보안 스캔 스킬 7개와 보안 리뷰 에이전트다. allinone 포함. |
-| data-db | 0.1.6 | PostgreSQL·MySQL 스키마 설계와 쿼리 튜닝, 마이그레이션, 대량 적재, ClickHouse·Redis 스킬 9개, DB 설계·최적화·리뷰 에이전트 4개, 이관 점검 동적 워크플로 4개다. allinone 포함. |
+| data-db | 0.1.7 | PostgreSQL·MySQL 스키마 설계와 쿼리 튜닝, 마이그레이션, 대량 적재, ClickHouse·Redis 스킬 9개, DB 설계·최적화·리뷰 에이전트 4개, 이관 점검 동적 워크플로 4개다. allinone 포함. |
 | web-frontend | 0.2.7 | React·Vue·Angular·Nuxt·Next.js·Vite, 접근성·i18n·모션·디자인 시스템·SEO, 웹 아티팩트 빌더 스킬 23개와 React·Vue 리뷰어, React 빌드 오류를 고치는 에이전트다. allinone 포함. |
 | mobile | 0.3.2 | Android/KMP·Compose·Flutter 스킬 5개와 Flutter 리뷰어·Dart 빌드 해결 에이전트 2개다. allinone 포함. |
 | infra-devops | 0.1.6 | Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단, Docker·배포·카나리 점검·모니터링 대시보드 스킬 19개다. allinone 포함. |
@@ -72,7 +72,7 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | ml | 0.2.5 | PyTorch 패턴, ML 도입, 추천 파이프라인, 벵골어 NLP, MLE 워크플로 스킬 5개와 PyTorch 빌드 해결 에이전트다. allinone 포함. |
 | media-docs | 0.1.7 | Manim 영상, UI 데모 녹화, HTML 슬라이드와 fal.ai·VideoDB·Nutrient·Google Workspace·Blender 연동 스킬 9개다. allinone 포함. |
 | obsidian | 0.1.4 | Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버다. allinone 미포함. MCP 서버와 설치 때 입력하는 API 키(userConfig)가 있어야 동작하므로 필요한 사람만 따로 설치한다: `claude plugin install obsidian@act`. |
-| qa | 0.2.0 | 시험 역할 플러그인이다. TDD, E2E, 회귀, PICT 시험 설계, 커버리지 보강, 완료 전 검증을 맡는다. 스킬 11개, `test-automator` 에이전트, `test-coverage` 커맨드, 동적 워크플로 `test-coverage-boost`를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔고, 예전 웹 QA·시각 회귀 안내 문서도 그대로 있다. allinone 포함. |
+| qa | 0.2.1 | 시험 역할 플러그인이다. TDD, E2E, 회귀, PICT 시험 설계, 커버리지 보강, 완료 전 검증을 맡는다. 스킬 11개, `test-automator` 에이전트, `test-coverage` 커맨드, 동적 워크플로 `test-coverage-boost`를 3.0.0 분류 개편에서 dev-toolkit에서 옮겨 왔고, 예전 웹 QA·시각 회귀 안내 문서도 그대로 있다. allinone 포함. |
 | runguard | 0.6.1 | 위험한 셸 명령을 막고 실행 기록, 반복 실패 차단, 편집 범위 freeze, 기대 플러그인 목록 대조, StopFailure 기록을 제공하는 안전 훅이다(레포마다 `/runguard:enable`로 켬). allinone 미포함. opt-in 가드라서, 훅이 명령을 막고 레포에 기록을 쓰기 때문에 따로 설치하게 했다: `claude plugin install runguard@act`. 설치한 사람만 레지스트리 대조와 StopFailure 기록을 받는다(CLI 2.1.322·2.1.331에서 확인). |
 
 > **`core` 이름 주의**: 다른 마켓에도 `core`라는 이름의 플러그인이 있을 수 있다. act의 `core`는 이름을 바꾸지 않으므로, 두 마켓의 `core`를 함께 켜면 `/core:...` 커맨드와 스킬이 어느 쪽 것인지 헷갈릴 수 있다. 같은 이름의 플러그인이 여러 마켓에서 켜져 있으면 세션 시작 때 core의 `session_check.py`가 경고하니, 그때는 한쪽(`claude plugin disable core@<다른 마켓>`)을 끈다. 새 역할 플러그인(research, arch, build, review, docs)의 이름은 다른 마켓과 겹치지 않는지 `scripts/check_names.py`로 확인했다.

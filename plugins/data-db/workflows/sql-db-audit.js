@@ -82,7 +82,8 @@ const collected = await agent(
 )
 const files = (collected && Array.isArray(collected.files)) ? collected.files : []
 log(`Collected ${files.length} SQL/mapper/DDL files`)
-if (!files.length) return { findings: [], note: 'There is no SQL/mapper/DDL to audit.' }
+const NO_FILES = 'There is no SQL/mapper/DDL to audit.'
+if (!files.length) return { status: 'ok', artifacts: [], signals: { files: 0, findings: 0 }, degraded: [], error: null, report: NO_FILES, findings: [], note: NO_FILES }
 
 // File kind → audit dimensions
 function dimensionsFor(kind) {
@@ -220,4 +221,14 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(report)
+// Top-level return is a wf-result.v1 object (AC-018-2): the Markdown body goes into the report field, never a bare string.
+const body = cleanReport(report)
+const ok = typeof body === 'string' && body.trim() !== ''
+return {
+  status: ok ? 'ok' : 'error',
+  artifacts: [],
+  signals: { files: files.length, findings: confirmed.length, unverified: confirmed.filter((f) => f.verifyNote).length, high: confirmed.filter((f) => f && (f.severity === 'critical' || f.severity === 'high')).length },
+  degraded: [],
+  error: ok ? null : 'report agent returned no result',
+  report: ok ? body : '',
+}

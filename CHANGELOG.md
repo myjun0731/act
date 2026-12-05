@@ -2,6 +2,14 @@
 
 릴리스마다 `## [마켓플레이스 버전] - 날짜` 섹션을 하나씩 추가한다. `scripts/release.py`는 이 섹션이 없으면 태그를 만들지 않는다.
 
+## [3.1.0] - 2026-12-05
+
+**워크플로 구조화 결과 (B6a).** 역할 플러그인과 sdlc 워크플로가 보고서 문자열 대신 `wf-result.v1` 객체를 돌려준다(`docs/prd-ecosystem/schemas/wf-result.v1.schema.json`). 공통 필드는 `status`(ok·degraded·error), `report`, `artifacts`, `signals`, `degraded`, `error`다.
+- 동작 변경: 결과를 문자열로 받아 쓰던 호출부는 `report` 필드를 읽는다. sdlc `deliver`의 관문 결과(completed·partial·blocked)는 `outcome` 필드로 옮겼다.
+- 큰 결과: sdlc 워크플로 결과가 알림 한도(64KiB)를 넘으면 보고서를 파일로 쓰고 `artifacts[].path`만 돌려준다. 쓰기가 막힌 경우에는 `report`를 잘라 `truncated: true`로 표시한다.
+- 도구: 세션에서 워크플로 결과를 파일로 남기는 저장 도구를 더한다.
+- 버전: arch 0.1.2, data-db 0.1.7, qa 0.2.1, research 0.1.3, review 0.1.2, sdlc 0.7.7.
+
 ## [3.0.0] - 2026-12-05
 
 **역할별 재분류 마무리 (B5).** dev-toolkit을 요소가 없는 껍데기로 확정하고 폐기 공지·이행 점검기·비용 측정을 더한다. 2.x에서 올라오는 사용자는 아래 "호환성이 깨지는 변경"과 `docs/taxonomy/MIGRATION-3.0.md`를 먼저 본다.

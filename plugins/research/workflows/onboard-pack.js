@@ -8,6 +8,15 @@ export const meta = {
   ],
 }
 
+// wf-result.v1 (docs/prd-ecosystem/schemas/wf-result.v1.schema.json): every top-level return is this object, not a bare string.
+// The Markdown body goes in `report` and the session renders it. This workflow writes no file, so written/path/reason stay empty.
+function wfResult(status, report, signals, error) {
+  return {
+    status: status, artifacts: [], signals: signals || {}, degraded: [], error: error || null,
+    report: report, written: false, path: null, reason: null, rosterSource: 'builtin',
+  }
+}
+
 // Leaf -> owning plugin. Every leaf call goes through this table; scripts/check_refs.py resolves each entry strictly
 // (an unresolved entry is an ERROR). Generated region — edit docs/taxonomy/mapping.json, not this block.
 // <gen:leaf-table>
@@ -52,4 +61,8 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(pack)
+const report = cleanReport(pack)
+if (typeof report !== 'string' || !report.trim()) {
+  return wfResult('error', 'The report agent returned no body.', { leaves: results.map((r) => ({ name: r.name, ok: r.ok })) }, 'report agent returned no body')
+}
+return wfResult('ok', report, { leaves: results.map((r) => ({ name: r.name, ok: r.ok })) })

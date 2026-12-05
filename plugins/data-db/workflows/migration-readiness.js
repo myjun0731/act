@@ -54,4 +54,14 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(report)
+// Top-level return is a wf-result.v1 object (AC-018-2): the Markdown body goes into the report field, never a bare string.
+const body = cleanReport(report)
+const ok = typeof body === 'string' && body.trim() !== ''
+return {
+  status: ok ? 'ok' : 'error',
+  artifacts: [],
+  signals: { leaves: results.map((r) => ({ name: r.name, ok: r.ok })), notRun: results.filter((r) => !r.ok).map((r) => r.name) },
+  degraded: [],
+  error: ok ? null : 'report agent returned no result',
+  report: ok ? body : '',
+}

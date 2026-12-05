@@ -56,7 +56,8 @@ const found = await agent(
 )
 const gaps = (found && Array.isArray(found.gaps)) ? found.gaps : []
 log(`${gaps.length} test gaps`)
-if (!gaps.length) return { generated: [], note: 'No test gaps to fill.' }
+const NO_GAPS = 'No test gaps to fill.'
+if (!gaps.length) return { status: 'ok', artifacts: [], signals: { gaps: 0, generated: 0, wrote: 0, testFiles: [] }, degraded: [], error: null, report: NO_GAPS, generated: [], note: NO_GAPS }
 
 // 2) Generate (a new test file per unit; the build is not run) ------------------
 phase('Generate')
@@ -102,4 +103,14 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(report)
+// Top-level return is a wf-result.v1 object (AC-018-2): the Markdown body goes into the report field, never a bare string.
+const body = cleanReport(report)
+const ok = typeof body === 'string' && body.trim() !== ''
+return {
+  status: ok ? 'ok' : 'error',
+  artifacts: [],
+  signals: { gaps: gaps.length, generated: generated.length, wrote: wrote.length, testFiles: wrote.map((x) => x.testFile).filter(Boolean) },
+  degraded: [],
+  error: ok ? null : 'report agent returned no result',
+  report: ok ? body : '',
+}

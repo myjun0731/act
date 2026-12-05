@@ -348,8 +348,15 @@ if (sanitized.length) log('⚠ ' + sanitized.length + ' snapshots had fields out
 log(snapshots.length + ' valid snapshots')
 
 if (snapshots.length < 2) {
+  const NEED_SNAPSHOT = 'Only ' + snapshots.length + ' snapshot(s) available — comparison needs 2 or more. Run the query instructions below with an external DB query tool to dump snapshots and feed them back in (read-only, no direct DB connection).'
   return {
-    note: 'Only ' + snapshots.length + ' snapshot(s) available — comparison needs 2 or more. Run the query instructions below with an external DB query tool to dump snapshots and feed them back in (read-only, no direct DB connection).',
+    status: 'ok',
+    artifacts: [],
+    signals: { snapshots: snapshots.length, findings: 0, needsSnapshot: true, sanitized: sanitized.length },
+    degraded: [],
+    error: null,
+    report: NEED_SNAPSHOT,
+    note: NEED_SNAPSHOT,
     needsSnapshot: true,
     instructions: (collected && collected.instructions)
       ? collected.instructions
@@ -449,4 +456,14 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(report)
+// Top-level return is a wf-result.v1 object (AC-018-2): the Markdown body goes into the report field, never a bare string.
+const body = cleanReport(report)
+const ok = typeof body === 'string' && body.trim() !== ''
+return {
+  status: ok ? 'ok' : 'error',
+  artifacts: [],
+  signals: { snapshots: snapshots.length, findings: confirmedAll.length, high: confirmedAll.filter((f) => f && (f.severity === 'critical' || f.severity === 'high')).length, dataProfile: !!optDataProfile, sanitized: sanitized.length + profileSanitized.length },
+  degraded: [],
+  error: ok ? null : 'report agent returned no result',
+  report: ok ? body : '',
+}

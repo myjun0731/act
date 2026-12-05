@@ -27,10 +27,13 @@ const scope = await agent(
   { schema: SCOPE_SCHEMA, model: 'haiku', phase: 'Scope', label: 'changed files', effort: 'low' },
 )
 // Distinguish a scope-collection agent failure (null) from "genuinely zero changes" — never disguise a failure as 'clean (PASS)'.
-if (!scope) return { phase: 'review', path: null, confirmed: 0, unresolvedHigh: 1, blocked: true, note: 'Scope-collection agent failed — review not run (distinct from no changes; the gate treats it as unresolved)' }
+if (!scope) {
+  return wfResult({ phase: 'review', confirmed: 0, unresolvedHigh: 1, blocked: true, note: 'Scope-collection agent failed — review not run (distinct from no changes; the gate treats it as unresolved)' },
+    { status: 'error', error: 'scope-collection agent returned no result', signals: { unresolvedHigh: 1 } })
+}
 const files = Array.isArray(scope.files) ? scope.files : []
 log(`${files.length} changed file(s)`)
-if (!files.length) return { phase: 'review', path: null, confirmed: 0, unresolvedHigh: 0, note: 'No changes to review' }
+if (!files.length) return wfResult({ phase: 'review', confirmed: 0, unresolvedHigh: 0, note: 'No changes to review' }, { signals: { unresolvedHigh: 0 } })
 
 // 2) Review → 3) Verify (pipeline: verification starts as each dimension finishes) -----------
 const FIND_SCHEMA = {
@@ -268,20 +271,112 @@ const unresolved = confirmed.filter((f) => f.severity !== 'low' && !fixedKeys.ha
 const rec = await agent(
   `Write ${OUT} as Markdown, in the same language as the analysis document ${analysis} (the user\'s language), from the following review results. If the file already exists, append a section for the new round. ` +
     'Structure: summary (counts per dimension and severity, fixed/unresolved, retest result), confirmed-findings table (severity·dimension·location·content·action), unresolved list with recommendations, list of low findings.\n' +
-    'After writing the file, re-read the same path to confirm it was actually saved, and return { written, path, bytes, reason }. If writing/confirming failed, return written=false and reason. Returning written=true without confirming is forbidden.\n' +
+    'After writing the file, re-read the same path to confirm it was actually saved, and return { written, path, bytes, reason }. If writing/confirming failed, return written=false and reason, and put the body in report verbatim (the caller returns it so the session can save it). Returning written=true without confirming is forbidden.\n' +
     JSON.stringify({ base: base, files: files, confirmed: confirmed, fixes: fixes, retest: retest }),
-  { schema: { type: 'object', required: ['written', 'path'], properties: { written: { type: 'boolean' }, path: { type: 'string' }, bytes: { type: 'integer' }, reason: { type: 'string' } } }, model: 'sonnet', phase: 'Record', label: 'review record', effort: 'low' },
+  { schema: { type: 'object', required: ['written', 'path'], properties: { written: { type: 'boolean' }, path: { type: 'string' }, bytes: { type: 'integer' }, reason: { type: 'string' }, report: { type: 'string' } } }, model: 'sonnet', phase: 'Record', label: 'review record', effort: 'low' },
 )
 
-return {
+const recWritten = !!(rec && rec.written === true)
+const recReason = recWritten ? null : String((rec && rec.reason) || 'writer agent returned no result')  // kept verbatim (AC-016-3); only recordError is capped
+const unresolvedHigh = unresolved.filter((f) => f.severity === 'critical' || f.severity === 'high').length + laneFailures.length + ((retest && retest.passed === false) || (toFix.length > 0 && !retest) ? 1 : 0)  // a null retest (agent failed) also counts as 'unverified' if a fix was attempted
+return wfResult({
   phase: 'review',
-  path: (rec && rec.written === true) ? OUT : null,  // give the path only when the record file was actually saved
-  recordError: (rec && rec.written === true) ? null : ('Record file write failed — ' + String((rec && rec.reason) || 'writer agent returned no result').slice(0, 300)),
+  recordError: recWritten ? null : ('Record file write failed — ' + recReason.slice(0, 300)),
   confirmed: confirmed.length,
   bySeverity: ['critical', 'high', 'medium', 'low'].reduce((o, s) => { o[s] = confirmed.filter((f) => f.severity === s).length; return o }, {}),
   fixed: fixes.filter((x) => x.fixed).length,
   unresolved: unresolved.map((f) => ({ severity: f.severity, file: f.file, line: f.line, title: f.title })),
-  unresolvedHigh: unresolved.filter((f) => f.severity === 'critical' || f.severity === 'high').length + laneFailures.length + ((retest && retest.passed === false) || (toFix.length > 0 && !retest) ? 1 : 0),  // a null retest (agent failed) also counts as 'unverified' if a fix was attempted
+  unresolvedHigh: unresolvedHigh,
   laneFailures: laneFailures,
   testsPass: retest ? !!retest.passed : null,
+}, {
+  // findings and lanes without a result are gate inputs (signals.unresolvedHigh counts laneFailures), not a failed workflow
+  artifacts: recWritten ? [{ path: OUT, kind: 'report' }] : [],
+  signals: retest ? { unresolvedHigh: unresolvedHigh, testsPass: !!retest.passed } : { unresolvedHigh: unresolvedHigh },
+  report: rec && rec.report,
+  written: recWritten,
+  path: recWritten ? OUT : null,  // give the path only when the record file was actually saved
+  reason: recReason,
+})
+
+// ===========================================================================
+// Shared: wf-result.v1 envelope (identical in every sdlc workflow — workflows cannot import)
+// ===========================================================================
+// Common result fields (docs/prd-ecosystem/schemas/wf-result.v1.schema.json, AC-016-2·018-2): status, artifacts [{path, kind}], signals,
+// degraded [], error, report (Markdown body; left out when there is none), written, path, reason. Schema meanings: status error = the step produced
+// no result (error says why, and is null otherwise); degraded = a roster slot ran replaced or missing (entries in degraded; filled from B6b on);
+// gate verdicts (failed tests, findings, build) are signals, not a status. A refused record write is written=false + reason (the body in report),
+// and the session saves it (REQ-016). The step's own fields stay next to these (the pipeline gate rules and runguard's
+// rg_signals.workflow_signals read them). Function declarations only: the early returns at the top use this.
+function wfResult(legacy, env) {
+  const e = env || {}
+  const degraded = Array.isArray(e.degraded) ? e.degraded : []
+  const status = e.status === 'error' ? 'error' : (degraded.length ? 'degraded' : 'ok')
+  const r = Object.assign({}, legacy, {
+    status: status,
+    artifacts: (e.artifacts || []).filter((a) => a && a.path).map((a) => ({ path: String(a.path), kind: a.kind === 'data' ? 'data' : 'report' })),
+    signals: (e.signals && typeof e.signals === 'object') ? e.signals : {},
+    degraded: degraded,
+    error: status === 'error' ? String(e.error || 'unknown error') : null,
+    report: (typeof e.report === 'string' && e.report) ? e.report : undefined,
+    written: e.written === true,
+    path: (e.written === true && e.path) ? String(e.path) : null,
+    reason: e.written === true ? null : String(e.reason || 'no record file was written'),
+  })
+  if (r.report === undefined) delete r.report
+  return fitResult(r)
+}
+// AC-018-4: runguard reads only the first 65,536 bytes of a <task-notification> (rg_notify.py MAX_BYTES), so a bigger result loses every signal.
+// Over budget: a body already saved in a file is dropped (artifacts[].path is enough), then the largest non-envelope fields are cut (strings)
+// or nulled, and listed in `omitted`. 2 KiB of the 64 KiB stays for the notification's header tags.
+function fitResult(r) {
+  const MAX = 65536 - 2048
+  const KEEP = ['status', 'artifacts', 'signals', 'degraded', 'error', 'written', 'path', 'reason', 'phase', 'omitted', 'truncated']
+  if (utf8Bytes(JSON.stringify(r)) <= MAX) return r
+  const o = Object.assign({}, r, { omitted: [], truncated: true })
+  if (o.report && o.written === true && o.path) { delete o.report; o.omitted.push('report') }
+  for (let guard = 0; guard < 64; guard++) {
+    const over = utf8Bytes(JSON.stringify(o)) - MAX
+    if (over <= 0) break
+    let big = null
+    let bigN = -1
+    Object.keys(o).forEach((k) => {
+      if (KEEP.indexOf(k) >= 0 || o[k] == null) return
+      const n = utf8Bytes(JSON.stringify(o[k]) || '')
+      if (n > bigN) { big = k; bigN = n }
+    })
+    if (big === null) break
+    if (typeof o[big] === 'string' && bigN - over > 1024) o[big] = headBytes(o[big], bigN - over - 256) + '\n\n…(truncated: result over the 64 KiB notification budget)'
+    else if (big === 'report') delete o.report  // the schema types report as a string: leave it out rather than null
+    else o[big] = null
+    if (o.omitted.indexOf(big) < 0) o.omitted.push(big)
+  }
+  log(`⚠ Result over the 64 KiB notification budget — reduced fields: ${o.omitted.join(', ') || '(none)'}`)
+  return o
+}
+// Longest head of s whose JSON-serialized size stays within max bytes (escapes counted high, a surrogate pair is never split).
+function headBytes(s, max) {
+  let n = 0
+  let i = 0
+  while (i < s.length) {
+    const c = s.charCodeAt(i)
+    const pair = c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00
+    const w = pair ? 4 : (c < 0x20 ? ((c >= 8 && c <= 10) || c === 12 || c === 13 ? 2 : 6) : (c === 0x22 || c === 0x5c) ? 2 : c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c <= 0xdfff) ? 6 : 3)
+    if (n + w > max) break
+    n += w
+    i += pair ? 2 : 1
+  }
+  return s.slice(0, i)
+}
+function utf8Bytes(s) {
+  const t = String(s == null ? '' : s)
+  let n = 0
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i)
+    if (c < 0x80) n += 1
+    else if (c < 0x800) n += 2
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < t.length && (t.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++ }
+    else n += 3
+  }
+  return n
 }

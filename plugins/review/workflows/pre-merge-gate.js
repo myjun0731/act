@@ -53,4 +53,30 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(gate)
+const body = cleanReport(gate)
+
+// Workflow result (wf-result.v1): the top-level return is always an object; the Markdown verdict goes in `report` (AC-018-2).
+// Leaf results are objects too; fold their `degraded[]` in and mark a leaf that did not run (ok=false) or errored as degraded.
+const degraded = []
+const leafStatus = {}
+for (const r of results) {
+  const res = (r.result && typeof r.result === 'object') ? r.result : null
+  leafStatus[r.name] = !r.ok ? 'not-run' : (res && typeof res.status === 'string') ? res.status : 'ok'
+  if (res && Array.isArray(res.degraded)) degraded.push(...res.degraded)
+}
+const verdictMatch = (typeof body === 'string') ? body.match(/\*\*\s*Verdict\s*:\s*(Conditional GO|NO-GO|GO)\b/i) : null
+const leafProblem = Object.values(leafStatus).some((st) => st !== 'ok')
+const signals = { verdict: verdictMatch ? verdictMatch[1].toUpperCase() : null, leaves: leafStatus }
+const result = {
+  status: (typeof body !== 'string') ? 'error' : (leafProblem || degraded.length) ? 'degraded' : 'ok',
+  artifacts: [],
+  signals: signals,
+  degraded: degraded,
+  error: (typeof body !== 'string') ? 'verdict agent returned no report' : null,
+  report: (typeof body === 'string') ? body : null,
+  written: false,
+  path: null,
+  reason: (typeof body !== 'string') ? 'report-missing' : null,
+  rosterSource: 'builtin',
+}
+return result

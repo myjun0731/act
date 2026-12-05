@@ -9,6 +9,15 @@ export const meta = {
   ],
 }
 
+// wf-result.v1 (docs/prd-ecosystem/schemas/wf-result.v1.schema.json): every top-level return is this object, not a bare string.
+// The Markdown body goes in `report` and the session renders it. This workflow writes no file, so written/path/reason stay empty.
+function wfResult(status, report, signals, error) {
+  return {
+    status: status, artifacts: [], signals: signals || {}, degraded: [], error: error || null,
+    report: report, written: false, path: null, reason: null, rosterSource: 'builtin',
+  }
+}
+
 const APPROACH_SCHEMA = {
   type: 'object',
   required: ['name', 'summary'],
@@ -44,7 +53,7 @@ const SCORES_SCHEMA = {
 const brief = (typeof args === 'string' && args.trim())
   ? args.trim()
   : (args && typeof args === 'object' && args.brief) ? String(args.brief).trim() : ''
-if (!brief) return { note: 'Pass a design brief as args (what to design, goals, constraints).' }
+if (!brief) return wfResult('error', 'Pass a design brief as args (what to design, goals, constraints).', {}, 'missing design brief')
 
 // Generation angles (independent approaches from different perspectives)
 const ANGLES = [
@@ -67,7 +76,7 @@ const approaches = (await parallel(
   }),
 )).filter(Boolean)
 log(`Generated ${approaches.length} approaches`)
-if (!approaches.length) return { note: 'Could not generate any approaches.' }
+if (!approaches.length) return wfResult('error', 'Could not generate any approaches.', { approaches: 0 }, 'no approaches generated')
 
 // 2) Judging panel (score each approach through several lenses) -------------
 const LENSES = [
@@ -120,4 +129,8 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(doc)
+const report = cleanReport(doc)
+if (typeof report !== 'string' || !report.trim()) {
+  return wfResult('error', 'The report agent returned no body.', { approaches: approaches.length, ranking: ranked }, 'report agent returned no body')
+}
+return wfResult('ok', report, { approaches: approaches.length, ranking: ranked })

@@ -72,6 +72,25 @@ const VERDICT_SCHEMA = {
   },
 }
 
+// Workflow result (wf-result.v1): the top-level return is always an object; the Markdown body goes in `report` (AC-018-2).
+// `degraded` lists reviewer slots that fell back to a generic agent at run time ({slot, wanted, used, via}).
+const degraded = []
+function wfResult(o) {
+  const d = o.degraded || degraded
+  return {
+    status: o.error ? 'error' : (d.length ? 'degraded' : 'ok'),
+    artifacts: [],
+    signals: o.signals || {},
+    degraded: d,
+    error: o.error || null,
+    report: (typeof o.report === 'string') ? o.report : null,
+    written: false,
+    path: null,
+    reason: o.reason || null,
+    rosterSource: 'builtin',
+  }
+}
+
 const target = (typeof args === 'string' && args.trim())
   ? args.trim()
   : (args && typeof args === 'object' && args.target) ? String(args.target).trim() : ''
@@ -94,7 +113,9 @@ const classified = await agent(
 )
 const files = (classified && Array.isArray(classified.files)) ? classified.files : []
 log(`Classified ${files.length} changed files`)
-if (!files.length) return { findings: [], note: 'There are no changed files to review.' }
+if (!files.length) {
+  return wfResult({ report: 'There are no changed files to review.', signals: { files: 0, findings: 0, unverified: 0, high: 0, notReviewed: 0 } })
+}
 
 // Files typed `other` (unlisted languages such as .swift, binaries, lock files) get no review at all — list them in the report so the skip is visible
 const NOT_REVIEWED_CAP = 20
@@ -177,6 +198,9 @@ const perFile = await pipeline(
       if (!r.optional) throw e
       // opt-in reviewer not installed or erroring → generic review with the same instructions (less depth beats a missing review)
       log(`${r.agentType} unavailable — ${file.path} falls back to a generic review`)
+      if (!degraded.some((x) => x.wanted === r.agentType)) {
+        degraded.push({ slot: `review.lang.${file.type}/agent`, wanted: r.agentType, used: 'general-purpose', via: 'regex' })
+      }
       out = await agent(prompt, { schema: FINDINGS_SCHEMA, phase: 'Review', label: `Review (generic):${file.path}` })
     }
     return { file: file, findings: (out && Array.isArray(out.findings)) ? out.findings : [] }
@@ -226,4 +250,14 @@ function cleanReport(s) {
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
 const body = cleanReport(report)
-return typeof body === 'string' ? body + notReviewedNote : body
+const signals = {
+  files: files.length,
+  findings: confirmed.length - unverified.length,
+  unverified: unverified.length,
+  high: confirmed.filter((f) => f.severity === 'high').length,
+  notReviewed: notReviewed.length,
+}
+const result = (typeof body === 'string')
+  ? wfResult({ report: body + notReviewedNote, signals: signals })
+  : wfResult({ error: 'report agent returned no report', reason: 'report-missing', signals: signals })
+return result

@@ -145,15 +145,110 @@ if (A.augment && status !== 'blocked') {
 phase('Complete')
 const outcome = { status: status, blocker: blocker, augment: augment, steps: steps.map((s) => ({ step: s.step, ok: s.ok, error: s.error })) }
 const report = await leaf('report', { outcome: outcome, history: A.history || null })
-return {
-  status: status,
+const reportWritten = !!(report && report.path)
+// The top-level `status` is the wf-result.v1 value (ok|degraded|error); the gate outcome (completed|partial|blocked) moves to `outcome`.
+// No `phase` key here: runguard's rg_signals.workflow_signals recognizes the deliver shape by `status` + `test`.
+return wfResult({
+  outcome: status,
   blocker: blocker,
   implementation: impl ? { buildOk: impl.buildOk, done: impl.done, total: impl.total, failed: impl.failed } : null,
   test: test ? { passed: test.passed, failedCount: test.failedCount, fixRounds: test.fixRounds, planFailed: !!test.planFailed, writeFailed: !!test.writeFailed, partialWrite: unwritten.length > 0, writeErrors: (unwritten.length ? unwritten : (test.writeErrors || [])).slice(0, 5) } : null,
   review: review ? { confirmed: review.confirmed, fixed: review.fixed, unresolvedHigh: review.unresolvedHigh } : null,
   augment: augment.map((a) => ({ step: a.step, ok: a.ok })),
-  reportPath: report ? report.path : null,
+  reportPath: reportWritten ? report.path : null,
   // if the report file was not saved (write denied, etc.), return the cause and the body instead of a path — never point at a missing file
-  reportError: report ? (report.error || null) : 'report step failed',
-  report: (report && !report.path) ? (report.report || '') : undefined,
+  reportError: reportWritten ? null : (report ? ('Report file write failed — ' + String(report.error || report.reason || 'cause not reported')) : 'report step failed'),
+}, {
+  // the gate outcome (partial, blocked) is in outcome/blocker and signals, not a failed workflow; an unsaved report is written=false + reason + report body
+  artifacts: reportWritten ? [{ path: report.path, kind: 'report' }] : [],
+  signals: Object.assign({},
+    impl && typeof impl.buildOk === 'boolean' ? { buildOk: impl.buildOk } : {},
+    test && 'passed' in test ? { testsPass: !!test.passed } : {},
+    review && typeof review.unresolvedHigh === 'number' ? { unresolvedHigh: review.unresolvedHigh } : {}),
+  report: reportWritten ? undefined : ((report && report.report) || undefined),
+  written: reportWritten,
+  path: reportWritten ? report.path : null,
+  reason: reportWritten ? null : (report ? (report.reason || report.error || 'report file not written') : 'report step failed'),
+})
+
+// ===========================================================================
+// Shared: wf-result.v1 envelope (identical in every sdlc workflow — workflows cannot import)
+// ===========================================================================
+// Common result fields (docs/prd-ecosystem/schemas/wf-result.v1.schema.json, AC-016-2·018-2): status, artifacts [{path, kind}], signals,
+// degraded [], error, report (Markdown body; left out when there is none), written, path, reason. Schema meanings: status error = the step produced
+// no result (error says why, and is null otherwise); degraded = a roster slot ran replaced or missing (entries in degraded; filled from B6b on);
+// gate verdicts (failed tests, findings, build) are signals, not a status. A refused record write is written=false + reason (the body in report),
+// and the session saves it (REQ-016). The step's own fields stay next to these (the pipeline gate rules and runguard's
+// rg_signals.workflow_signals read them). Function declarations only: the early returns at the top use this.
+function wfResult(legacy, env) {
+  const e = env || {}
+  const degraded = Array.isArray(e.degraded) ? e.degraded : []
+  const status = e.status === 'error' ? 'error' : (degraded.length ? 'degraded' : 'ok')
+  const r = Object.assign({}, legacy, {
+    status: status,
+    artifacts: (e.artifacts || []).filter((a) => a && a.path).map((a) => ({ path: String(a.path), kind: a.kind === 'data' ? 'data' : 'report' })),
+    signals: (e.signals && typeof e.signals === 'object') ? e.signals : {},
+    degraded: degraded,
+    error: status === 'error' ? String(e.error || 'unknown error') : null,
+    report: (typeof e.report === 'string' && e.report) ? e.report : undefined,
+    written: e.written === true,
+    path: (e.written === true && e.path) ? String(e.path) : null,
+    reason: e.written === true ? null : String(e.reason || 'no record file was written'),
+  })
+  if (r.report === undefined) delete r.report
+  return fitResult(r)
+}
+// AC-018-4: runguard reads only the first 65,536 bytes of a <task-notification> (rg_notify.py MAX_BYTES), so a bigger result loses every signal.
+// Over budget: a body already saved in a file is dropped (artifacts[].path is enough), then the largest non-envelope fields are cut (strings)
+// or nulled, and listed in `omitted`. 2 KiB of the 64 KiB stays for the notification's header tags.
+function fitResult(r) {
+  const MAX = 65536 - 2048
+  const KEEP = ['status', 'artifacts', 'signals', 'degraded', 'error', 'written', 'path', 'reason', 'phase', 'omitted', 'truncated']
+  if (utf8Bytes(JSON.stringify(r)) <= MAX) return r
+  const o = Object.assign({}, r, { omitted: [], truncated: true })
+  if (o.report && o.written === true && o.path) { delete o.report; o.omitted.push('report') }
+  for (let guard = 0; guard < 64; guard++) {
+    const over = utf8Bytes(JSON.stringify(o)) - MAX
+    if (over <= 0) break
+    let big = null
+    let bigN = -1
+    Object.keys(o).forEach((k) => {
+      if (KEEP.indexOf(k) >= 0 || o[k] == null) return
+      const n = utf8Bytes(JSON.stringify(o[k]) || '')
+      if (n > bigN) { big = k; bigN = n }
+    })
+    if (big === null) break
+    if (typeof o[big] === 'string' && bigN - over > 1024) o[big] = headBytes(o[big], bigN - over - 256) + '\n\n…(truncated: result over the 64 KiB notification budget)'
+    else if (big === 'report') delete o.report  // the schema types report as a string: leave it out rather than null
+    else o[big] = null
+    if (o.omitted.indexOf(big) < 0) o.omitted.push(big)
+  }
+  log(`⚠ Result over the 64 KiB notification budget — reduced fields: ${o.omitted.join(', ') || '(none)'}`)
+  return o
+}
+// Longest head of s whose JSON-serialized size stays within max bytes (escapes counted high, a surrogate pair is never split).
+function headBytes(s, max) {
+  let n = 0
+  let i = 0
+  while (i < s.length) {
+    const c = s.charCodeAt(i)
+    const pair = c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00
+    const w = pair ? 4 : (c < 0x20 ? ((c >= 8 && c <= 10) || c === 12 || c === 13 ? 2 : 6) : (c === 0x22 || c === 0x5c) ? 2 : c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c <= 0xdfff) ? 6 : 3)
+    if (n + w > max) break
+    n += w
+    i += pair ? 2 : 1
+  }
+  return s.slice(0, i)
+}
+function utf8Bytes(s) {
+  const t = String(s == null ? '' : s)
+  let n = 0
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i)
+    if (c < 0x80) n += 1
+    else if (c < 0x800) n += 2
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < t.length && (t.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++ }
+    else n += 3
+  }
+  return n
 }

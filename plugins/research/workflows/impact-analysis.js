@@ -10,6 +10,15 @@ export const meta = {
   ],
 }
 
+// wf-result.v1 (docs/prd-ecosystem/schemas/wf-result.v1.schema.json): every top-level return is this object, not a bare string.
+// The Markdown body goes in `report` and the session renders it. This workflow writes no file, so written/path/reason stay empty.
+function wfResult(status, report, signals, error) {
+  return {
+    status: status, artifacts: [], signals: signals || {}, degraded: [], error: error || null,
+    report: report, written: false, path: null, reason: null, rosterSource: 'builtin',
+  }
+}
+
 const CHANGES_SCHEMA = {
   type: 'object',
   required: ['changes'],
@@ -71,7 +80,7 @@ const collected = await agent(
 )
 const changes = (collected && Array.isArray(collected.changes)) ? collected.changes : []
 log(`Identified ${changes.length} changes`)
-if (!changes.length) return { impacted: [], note: 'There are no changes.' }
+if (!changes.length) return wfResult('ok', 'There are no changes.', { changes: 0, impacted: [] })
 const changesJson = JSON.stringify(changes)
 
 // Multimodal sweep angles
@@ -138,4 +147,8 @@ function cleanReport(s) {
   const m = s.match(/^\s*SubagentHandback\(\{\s*message:\s*`([\s\S]*)`\s*\}\)/)
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
-return cleanReport(plan)
+const report = cleanReport(plan)
+if (typeof report !== 'string' || !report.trim()) {
+  return wfResult('error', 'The report agent returned no body.', { changes: changes.length, candidates: merged.length, confirmed: confirmed.length, impacted: confirmed }, 'report agent returned no body')
+}
+return wfResult('ok', report, { changes: changes.length, candidates: merged.length, confirmed: confirmed.length, impacted: confirmed })
