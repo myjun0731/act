@@ -94,6 +94,10 @@ NONELEM_ADDED = {
     "docs|notice|ATTRIBUTION.md": "B3",
     "research|docs|workflows/README.md": "B3",
     "research|notice|ATTRIBUTION.md": "B3",
+    "build|notice|ATTRIBUTION.md": "B4",
+    "qa|docs|workflows/README.md": "B4",
+    "review|docs|workflows/README.md": "B4",
+    "review|notice|ATTRIBUTION.md": "B4",
 }
 
 

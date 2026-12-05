@@ -31,7 +31,7 @@
     },
     {
       "label": "^write:QTest\\.java$",
-      "throw": "agent type 'dev-toolkit:test-automator' not found"
+      "throw": "agent type 'qa:test-automator' not found"
     },
     {
       "label": "^write:",

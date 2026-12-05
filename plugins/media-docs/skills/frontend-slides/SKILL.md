@@ -196,7 +196,7 @@ Use these maxima unless the user explicitly asks for denser slides and readabili
 ## Related Skills
 
 - (if the web-frontend plugin is installed) `web-frontend:frontend-patterns` for component and interaction patterns around the deck
-- (if the dev-toolkit plugin is installed) `dev-toolkit:e2e-testing` if you need automated browser verification for the final deck
+- (if the dev-toolkit plugin is installed) `qa:e2e-testing` if you need automated browser verification for the final deck
 
 ## Deliverable Checklist
 

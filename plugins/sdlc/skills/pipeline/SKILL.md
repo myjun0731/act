@@ -135,7 +135,7 @@ The sdlc leaves already use dev-toolkit specialist **agents** (reviewers, archit
 - **Session/skill layer (here)** — no nesting limit. If needed, call them directly with `Workflow` before or after each step and read the result (Markdown) to relay it to the user or pass it as context to the next step. **Orchestrators can be called too**:
   - Before analysis (large modules, onboarding): `Workflow({ name: "research:codebase-map", args: { target: <path> } })` → structure map as reference for the analysis document.
   - Migration work: `Workflow({ name: "data-db:migration-readiness", args })` → readiness.
-  - Overall verdict before merge: `Workflow({ name: "dev-toolkit:pre-merge-gate", args })` → GO/NO-GO. (It is an orchestrator, so it cannot be called inside `deliver` — only from the session layer.)
+  - Overall verdict before merge: `Workflow({ name: "review:pre-merge-gate", args })` → GO/NO-GO. (It is an orchestrator, so it cannot be called inside `deliver` — only from the session layer.)
 - **deliver layer (augment phase)** — with `augment: true` in the `deliver` args, after test↔review converges it calls **dev-toolkit leaves** (impact-analysis; sql-db-audit if the change touches SQL/mappers; migration-verify for migrations) once as one-level siblings and includes them as the **report's "Augmented analysis" section**. With `coverage: true`, also test-coverage-boost (test generation). **Not reflected in the gate** — autonomous cycle decisions use only the structured returns of the sdlc leaves (preserves determinism).
 
   ```

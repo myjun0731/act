@@ -1,6 +1,6 @@
 {
   "name": "allinone",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "개인용 올인원: 이 플러그인 하나를 설치하면 core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research와 공식 플러그인 8종이 함께 설치된다",
   "author": {
     "name": "Kim Myoung-jun"
@@ -8,12 +8,26 @@
   "license": "UNLICENSED",
   "dependencies": [
     "core",
-    "dev-toolkit",
     "design-eng",
     "overkill",
     "recursive-research",
     "agentic",
     "sdlc",
+    "lang-toolkit",
+    "security",
+    "data-db",
+    "web-frontend",
+    "mobile",
+    "infra-devops",
+    "web3",
+    "ml",
+    "media-docs",
+    "qa",
+    "research",
+    "arch",
+    "build",
+    "review",
+    "docs",
     {
       "name": "pr-review-toolkit",
       "marketplace": "claude-plugins-official"

@@ -671,5 +671,5 @@ vendor/bin/pest --coverage --min=80
 
 - `laravel-patterns` — Laravel architecture, Eloquent, routing, and API patterns
 - `laravel-security` — Laravel authentication, authorization, and secure coding
-- (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development` — The repo-wide RED -> GREEN -> REFACTOR loop
-- (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — General backend API and database patterns
+- (if the dev-toolkit plugin is installed) `qa:test-driven-development` — The repo-wide RED -> GREEN -> REFACTOR loop
+- (if the dev-toolkit plugin is installed) `build:backend-patterns` — General backend API and database patterns

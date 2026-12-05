@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "ACT : Agentic Claude Toolkit. Claude Code 올인원 플러그인 마켓플레이스",
-    "version": "3.0.0-dev.1"
+    "version": "3.0.0-dev.2"
   },
   "plugins": [
     {
@@ -21,7 +21,7 @@
     {
       "name": "dev-toolkit",
       "source": "./plugins/dev-toolkit",
-      "description": "Java·Spring·DB·레거시·설계·디버깅·TDD·PICT·MCP·코드 품질·외부 연동 스킬 26개, 동적 워크플로 3개, 리뷰·구현 에이전트 3개, 테스트 커버리지 커맨드"
+      "description": "요소를 모두 역할 플러그인(lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review)으로 옮긴 묶음. 설치하면 그 플러그인들을 함께 설치한다"
     },
     {
       "name": "design-eng",
@@ -106,7 +106,7 @@
     {
       "name": "qa",
       "source": "./plugins/qa",
-      "description": "QA 자동화·시각 회귀 안내 문서: 브라우저 시험 역할 표, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 안내 (opt-in)"
+      "description": "시험 역할: TDD·E2E·회귀·PICT·커버리지 스킬 11개, 시험 작성 에이전트 1개, 커버리지 워크플로 1개·커맨드 1개, 시각 회귀 안내 문서 (opt-in)"
     },
     {
       "name": "research",

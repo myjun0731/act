@@ -18,7 +18,7 @@ const steps = []
 // scripts/check_refs.py resolves each entry strictly (an unresolved entry is an ERROR).
 // Generated region — edit docs/taxonomy/mapping.json, not this block.
 // <gen:leaf-table>
-const LEAF = { 'implement': 'sdlc', 'test': 'sdlc', 'review': 'sdlc', 'report': 'sdlc', 'impact-analysis': 'research', 'sql-db-audit': 'data-db', 'migration-verify': 'data-db', 'test-coverage-boost': 'dev-toolkit' }
+const LEAF = { 'implement': 'sdlc', 'test': 'sdlc', 'review': 'sdlc', 'report': 'sdlc', 'impact-analysis': 'research', 'sql-db-audit': 'data-db', 'migration-verify': 'data-db', 'test-coverage-boost': 'qa' }
 // </gen:leaf-table>
 // sdlc segment leaves (whitelist for leaf())
 const LEAVES = ['implement', 'test', 'review', 'report']

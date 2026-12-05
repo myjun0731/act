@@ -70,7 +70,7 @@ if (mode === 'full') {
     const units = Object.keys(byFile).map((k) => byFile[k])
     log(`${units.length} test unit(s)`)
     phase('Write')
-    // Each unit tries the dev-toolkit test-automator first. Only when agent() throws "agent type '...' not found" (the agent is not
+    // Each unit tries the qa test-automator first. Only when agent() throws "agent type '...' not found" (the agent is not
     // installed) is the same prompt retried on the generic agent. A null result means the user stopped the agent or it failed (it may
     // already have edited the file), and any other throw is a runtime failure: both are recorded as a write error and never re-run.
     // The try/catch sits inside the thunk, so a throw never reaches parallel() (which would turn it into an indistinguishable null).
@@ -84,7 +84,7 @@ if (mode === 'full') {
       let missing = false
       const errs = []
       try {
-        r = await agent(prompt, { agentType: 'dev-toolkit:test-automator', phase: 'Write', label: `write:${name}` })
+        r = await agent(prompt, { agentType: 'qa:test-automator', phase: 'Write', label: `write:${name}` })
         if (!r) { errs.push('test-automator returned no result (stopped or failed; not re-run)'); log(`⚠ write:${name} returned no result — not re-run on the generic agent`) }
       } catch (e) {
         errs.push(String((e && e.message) || e).slice(0, 200))

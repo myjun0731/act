@@ -291,7 +291,7 @@ def santa_batch(items, rubric, sample_rate=0.15, rounds=0, max_rounds=3):
 
 | Skill | Relationship |
 |-------|-------------|
-| (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` | Use for deterministic checks (build, lint, test). Santa for semantic checks (accuracy, hallucinations). Run the deterministic checks first, Santa second. |
+| (if the dev-toolkit plugin is installed) `qa:verification-before-completion` | Use for deterministic checks (build, lint, test). Santa for semantic checks (accuracy, hallucinations). Run the deterministic checks first, Santa second. |
 | Eval Harness | Santa Method results feed eval metrics. Track pass@k across Santa runs to measure generator quality over time. |
 | Context compaction | Run Santa BEFORE compacting. Don't lose review context mid-verification. |
 

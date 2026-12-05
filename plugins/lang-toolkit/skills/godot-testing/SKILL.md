@@ -226,5 +226,5 @@ Cache the `.godot/` import folder between runs to keep CI fast.
 ## Related
 
 - Skill: `godot-patterns` for structuring code so layer 1 tests are possible
-- Skill: (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development` for the red-green-refactor loop and test-first guidance
+- Skill: (if the dev-toolkit plugin is installed) `qa:test-driven-development` for the red-green-refactor loop and test-first guidance
 - Review: a GDScript-focused review pass for test quality

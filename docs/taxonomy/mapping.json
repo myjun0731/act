@@ -793,6 +793,16 @@
       "tags": []
     },
     {
+      "current": "build",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "build",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": [],
+      "added": "B4"
+    },
+    {
       "current": "core",
       "kind": "S",
       "name": "config-gc",
@@ -4069,6 +4079,16 @@
     },
     {
       "current": "qa",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "qa",
+      "ruleId": "R9",
+      "reason": "R9: generated workflow table of qa (REQ-037); stays with qa",
+      "tags": [],
+      "added": "B4"
+    },
+    {
+      "current": "qa",
       "kind": "notice",
       "name": "ATTRIBUTION.md",
       "proposed": "qa",
@@ -4149,6 +4169,26 @@
       "ruleId": "R9",
       "reason": "R9: plugin-level document of review; each plugin keeps its own (REQ-030)",
       "tags": []
+    },
+    {
+      "current": "review",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "review",
+      "ruleId": "R9",
+      "reason": "R9: generated workflow table of review (REQ-037); stays with review",
+      "tags": [],
+      "added": "B4"
+    },
+    {
+      "current": "review",
+      "kind": "notice",
+      "name": "ATTRIBUTION.md",
+      "proposed": "review",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": [],
+      "added": "B4"
     },
     {
       "current": "runguard",

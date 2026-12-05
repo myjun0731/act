@@ -147,7 +147,7 @@ install a scheduler or grant release authority.
 Reuse related skills when available in the host's installed profile; optional
 references below link to ECC's canonical sources.
 
-- (if the dev-toolkit plugin is installed) `dev-toolkit:benchmark` collects browser/API/build performance
+- (if the dev-toolkit plugin is installed) `qa:benchmark` collects browser/API/build performance
   baselines; reuse it when those measurements serve the chosen goal.
 - `eval-harness` provides agent capability/regression
   evals and grader methods; reuse an appropriate existing evaluator.

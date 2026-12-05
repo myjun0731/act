@@ -272,7 +272,7 @@ JSDOM (used by Vitest/Jest) cannot:
 - Handle iframes, popups, downloads, cross-origin flows
 - Run real network in a controlled environment with full DevTools support
 
-For any of those, use Playwright Component Testing (component test in real browser) or full E2E. See (if the dev-toolkit plugin is installed) the `dev-toolkit:e2e-testing` skill.
+For any of those, use Playwright Component Testing (component test in real browser) or full E2E. See (if the dev-toolkit plugin is installed) the `qa:e2e-testing` skill.
 
 Decision boundary:
 
@@ -356,7 +356,7 @@ CI=true vitest run --coverage
 
 ## Related
 
-- Skills: [react-patterns](../react-patterns/SKILL.md), [accessibility](../accessibility/SKILL.md), (if the dev-toolkit plugin is installed) `dev-toolkit:e2e-testing` and `dev-toolkit:test-driven-development`
+- Skills: [react-patterns](../react-patterns/SKILL.md), [accessibility](../accessibility/SKILL.md), (if the dev-toolkit plugin is installed) `qa:e2e-testing` and `qa:test-driven-development`
 - Agents: (if the dev-toolkit plugin is installed) `web-frontend:react-reviewer` (reviews test quality during code review)
 
 ## Examples

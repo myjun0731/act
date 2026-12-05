@@ -68,7 +68,7 @@ const generated = (await parallel(
         '(2) Include boundary values and representative combinations, without overdoing it. Apply the springboot-tdd, test-driven-development and pypict skill guidance if available. ' +
         '(3) Do not run the build/tests (they are run once at the end). ' +
         'Return wrote (whether a file was created), testFile (created path) and summary.',
-      { agentType: 'dev-toolkit:test-automator', schema: GEN_SCHEMA, phase: 'Generate', label: `Generate:${g.unit}` },
+      { agentType: 'qa:test-automator', schema: GEN_SCHEMA, phase: 'Generate', label: `Generate:${g.unit}` },
     )
     return out
   }),

@@ -56,8 +56,8 @@ The output of `grep -n "agentType" plugins/sdlc/workflows/*.js` was compared wit
 |---|---|---|---|---|
 | design.js:91 | arch:architect | write the design file | Read, Grep, Glob | **Defect** |
 | design.js:133 (task list extraction) | not set (general-purpose) | copy files, save JSON | all | OK |
-| implement.js:139 | dev-toolkit:build-error-resolver | fix the build | Read, Write, Edit, Bash, Grep, Glob | OK |
-| test.js:73 | dev-toolkit:test-automator | write test files | all | OK |
+| implement.js:139 | build:build-error-resolver | fix the build | Read, Write, Edit, Bash, Grep, Glob | OK |
+| test.js:73 | qa:test-automator | write test files | all | OK |
 | review.js:97-102, 126 | java-reviewer and other reviewers | return findings (schema) | read and Bash | OK. No write required |
 | review.js:138 | security:security-reviewer | return findings (schema) | Read, Grep, Glob, Bash | OK |
 

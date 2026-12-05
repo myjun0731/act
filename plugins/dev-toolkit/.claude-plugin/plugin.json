@@ -1,20 +1,11 @@
 {
   "name": "dev-toolkit",
-  "version": "0.12.10",
-  "description": "범용 개발 도구: 레거시·품질, 협업, 디버깅·TDD·브랜치 워크플로, PICT 테스트 설계, 코딩 표준·에러 처리·지연 최적화 스킬과 변경 리뷰·병합 전 점검 워크플로. Java·DB·인프라·프론트·보안·분석·설계·문서 요소는 역할 플러그인(lang-toolkit·data-db·infra-devops·web-frontend·security·research·arch·docs 등)으로 옮겼다",
+  "version": "0.12.11",
+  "description": "범용 개발 도구 묶음(재분류로 요소를 모두 역할 플러그인으로 옮김). 스킬·에이전트·워크플로·커맨드는 lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review에 있다. 이 플러그인은 의존(dependencies)으로 그 역할 플러그인들을 함께 설치한다",
   "author": {
     "name": "Kim Myoung-jun"
   },
   "license": "MIT",
-  "optionalDependencies": [
-    "data-db",
-    "lang-toolkit",
-    "web-frontend",
-    "security",
-    "research",
-    "arch",
-    "docs"
-  ],
   "keywords": [
     "legacy",
     "regression",
@@ -27,5 +18,20 @@
     "coding-standards",
     "error-handling",
     "latency"
+  ],
+  "dependencies": [
+    "agentic",
+    "arch",
+    "build",
+    "core",
+    "data-db",
+    "docs",
+    "infra-devops",
+    "lang-toolkit",
+    "qa",
+    "research",
+    "review",
+    "security",
+    "web-frontend"
   ]
 }

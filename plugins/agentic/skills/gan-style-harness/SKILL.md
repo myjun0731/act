@@ -30,7 +30,7 @@ This is the same dynamic as GANs (Generative Adversarial Networks): the Generato
 - Quick single-file fixes (use standard `claude -p`)
 - Tasks with tight budget constraints (under USD 10)
 - Simple refactoring (use de-sloppify pattern instead)
-- Tasks that are already well-specified with tests — use (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development`
+- Tasks that are already well-specified with tests — use (if the dev-toolkit plugin is installed) `qa:test-driven-development`
 
 ## Architecture
 

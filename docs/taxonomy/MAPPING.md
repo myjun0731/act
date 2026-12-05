@@ -2,7 +2,7 @@
 
 생성물이다. 손으로 고치지 않는다. 원천은 `docs/taxonomy/mapping.json`, 다시 만들기는 `python scripts/gen_taxonomy.py --write --target mapping_md`.
 
-행 432개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
+행 436개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
 
 | 현재 | 종류 | 이름 | 제안 | 규칙 | 이유 | tags | adr |
 |---|---|---|---|---|---|---|---|
@@ -55,6 +55,7 @@
 | arch | docs | `workflows/README.md` | arch | R9 | R9: generated workflow table of arch (REQ-037); stays with arch | - | - |
 | arch | notice | `ATTRIBUTION.md` | arch | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | build | docs | `README.md` | build | R9 | R9: plugin-level document of build; each plugin keeps its own (REQ-030) | - | - |
+| build | notice | `ATTRIBUTION.md` | build | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | core | S | `config-gc` | core | R0 | 호스트·설정·메모리. 훅 경로 고정 | - | - |
 | core | S | `mcp-dependency-review` | core | R0 | 호스트·설정·메모리. 훅 경로 고정 | - | - |
 | core | S | `setup` | core | R0 | 호스트·설정·메모리. 훅 경로 고정 | - | - |
@@ -318,6 +319,7 @@
 | qa | docs | `docs/browser-layers.md` | qa | R9 | R9: role document of qa; moves with the plugin, not with an element | - | - |
 | qa | docs | `docs/roles.md` | qa | R9 | R9: role document of qa; moves with the plugin, not with an element | - | - |
 | qa | docs | `docs/visual-baseline.md` | qa | R9 | R9: role document of qa; moves with the plugin, not with an element | - | - |
+| qa | docs | `workflows/README.md` | qa | R9 | R9: generated workflow table of qa (REQ-037); stays with qa | - | - |
 | qa | notice | `ATTRIBUTION.md` | qa | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | recursive-research | S | `recursive-research` | recursive-research | R8 | 외부 사본, 이름 유지 | - | - |
 | recursive-research | docs | `README.md` | recursive-research | R9 | R9: plugin-level document of recursive-research; each plugin keeps its own (REQ-030) | - | - |
@@ -327,6 +329,8 @@
 | research | docs | `workflows/README.md` | research | R9 | R9: generated workflow table of research (REQ-037); stays with research | - | - |
 | research | notice | `ATTRIBUTION.md` | research | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | review | docs | `README.md` | review | R9 | R9: plugin-level document of review; each plugin keeps its own (REQ-030) | - | - |
+| review | docs | `workflows/README.md` | review | R9 | R9: generated workflow table of review (REQ-037); stays with review | - | - |
+| review | notice | `ATTRIBUTION.md` | review | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | runguard | A | `delegation-pilot` | runguard | R0 | 실행 가드. 하네스 경로 1,158건 고정 | - | - |
 | runguard | C | `enable` | runguard | R0 | 실행 가드. 하네스 경로 1,158건 고정 | - | - |
 | runguard | C | `freeze` | runguard | R0 | 실행 가드. 하네스 경로 1,158건 고정 | - | - |

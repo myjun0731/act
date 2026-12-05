@@ -136,13 +136,13 @@ const BUILD_PROMPT =
   `Implementation is finished. Run the build (whatever the repository has: compile, type check, lint, etc.). Candidate command: ${plan.buildCmd || '(see the analysis document)'}.\n` +
     `If it fails, fix the cause of the errors and rebuild (at most ${maxBuildFixes} time(s)). Preserve the intent of the design document ${design} when fixing. ` +
     'If the repository has no build command, do whatever static checks are possible and set buildOk from their result. Do not run tests. Apply systematic-debugging skill guidance if available. Do not git commit.'
-// Only when agent() throws "agent type '...' not found" (dev-toolkit is not installed) do the same instructions run on the generic agent.
+// Only when agent() throws "agent type '...' not found" (build is not installed) do the same instructions run on the generic agent.
 // A null result means the user stopped the build agent or it failed (it may already have edited code), and any other throw is a runtime
 // failure: neither is re-run, and the build is reported as failed (buildOk false) so the caller decides.
 let build = null
 let buildMissing = false
 try {
-  build = await agent(BUILD_PROMPT, { agentType: 'dev-toolkit:build-error-resolver', schema: BUILD_SCHEMA, phase: 'Build', label: 'build verification' })
+  build = await agent(BUILD_PROMPT, { agentType: 'build:build-error-resolver', schema: BUILD_SCHEMA, phase: 'Build', label: 'build verification' })
   if (!build) log('⚠ build-error-resolver returned no result (stopped or failed) — not re-run on the generic agent')
 } catch (e) {
   const msg = String((e && e.message) || e).slice(0, 160)

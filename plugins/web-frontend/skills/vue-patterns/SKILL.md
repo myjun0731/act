@@ -469,4 +469,4 @@ const AsyncComp = defineAsyncComponent({
 - `accessibility` — ARIA, semantic HTML, focus management
 - `frontend-patterns` — Cross-framework frontend architecture
 - (if the lang-toolkit plugin is installed) `lang-toolkit:typescript-patterns` — TypeScript best practices applied to Vue projects
-- (if the dev-toolkit plugin is installed) `dev-toolkit:coding-standards` — General code quality standards
+- (if the dev-toolkit plugin is installed) `build:coding-standards` — General code quality standards

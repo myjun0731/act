@@ -954,5 +954,5 @@ SecurityLogger::log('suspicious_activity', ['reason' => 'multiple_attempts_from_
 ## Related Skills
 
 - `laravel-patterns` — Laravel architecture, routing, Eloquent, and API patterns
-- (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — General backend API and database patterns
+- (if the dev-toolkit plugin is installed) `build:backend-patterns` — General backend API and database patterns
 - `laravel-tdd` — Laravel testing with PHPUnit and Pest

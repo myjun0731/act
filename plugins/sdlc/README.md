@@ -32,6 +32,7 @@ claude plugin install sdlc@act
 | skill | `sdlc:issue-review` | `research:issue-review` |
 | skill | `sdlc:product-capability` | `research:product-capability` |
 | skill | `sdlc:search-first` | `research:search-first` |
+| skill | `sdlc:production-audit` | `review:production-audit` |
 <!-- /gen:moved-out -->
 
 ## 구성

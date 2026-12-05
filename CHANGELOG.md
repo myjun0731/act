@@ -4,6 +4,13 @@
 
 ## [3.0.0] - 2026-12-05
 
+**역할별 재분류 3차 이동 (B4).** 구현·시험·리뷰 요소 34개를 build·qa·review로 옮긴다. dev-toolkit에는 옮길 요소가 남지 않는다.
+- build: `backend-patterns`·`coding-standards`·`error-handling`·`git-workflow`·`systematic-debugging`·`using-git-worktrees` 등 스킬 12개, `build-error-resolver`·`legacy-modernizer` 에이전트.
+- qa: `e2e-testing`·`test-driven-development`·`verification-before-completion`·`pypict`·`module-regression` 등 스킬 11개, `test-automator` 에이전트, `test-coverage-boost` 워크플로, `/qa:test-coverage` 명령. lang-toolkit을 선택 의존으로 둔다(`test-coverage-boost`가 `springboot-tdd`를 쓸 수 있을 때 안내).
+- review: `codehealth-mcp`·`conventional-commit-review`·`plankton-code-quality`·`production-audit`, `pre-merge-gate`·`review-changes` 워크플로.
+- sdlc: `implement`·`test` 워크플로가 `build:build-error-resolver`·`qa:test-automator`를 부른다.
+- 영향: `/dev-toolkit:test-coverage` 등 옛 이름은 새 이름(`/qa:test-coverage`)으로 바꿔야 한다. dev-toolkit은 3.0.0에서 역할 플러그인을 묶는 셸이 된다.
+
 **역할별 재분류 2차 이동 (B3).** 조사·문서·설계 요소 27개를 역할 플러그인으로 옮긴다.
 - research: `change-impact`·`codebase-onboarding`·`documentation-lookup`·`exa-search`·`intent-driven-development`·`jira-integration`·`web-research-mcp`(dev-toolkit), `issue-review`·`product-capability`·`search-first`(sdlc), `codebase-map`·`impact-analysis`·`onboard-pack` 워크플로.
 - docs: `code-tour`·`knowledge-ops`·`living-docs-governance`·`doc-updater`(dev-toolkit), `context-and-decisions`·`docs-governance`·`growth-log`·`module-governance`(sdlc).

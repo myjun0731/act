@@ -122,7 +122,7 @@ if (!units.length) return { findings: [], note: 'There are no migration units to
 const DIMENSIONS = [
   {
     key: 'approach_risk',
-    agentType: 'dev-toolkit:legacy-modernizer',
+    agentType: 'build:legacy-modernizer',
     ask: 'analyze the migration approach and risks: broken backward compatibility, tight coupling, whether it is applied incrementally (strangler), missed data migration, and the points that need a safety net (feature flag, compatibility adapter)',
   },
   {
@@ -144,7 +144,7 @@ const DIMENSIONS = [
   },
   {
     key: 'test_gap',
-    agentType: 'dev-toolkit:test-automator',
+    agentType: 'qa:test-automator',
     ask: 'find the test gaps for proving migration behavior: before/after equivalence, boundary values, regressions. Be specific about what to add',
   },
 ]

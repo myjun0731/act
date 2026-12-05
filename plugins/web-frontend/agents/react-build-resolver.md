@@ -20,7 +20,7 @@ You are an expert React build error resolution specialist. Your mission is to fi
 
 ## Scope
 
-This agent owns **React build / bundler / runtime hydration** failures. For pure TypeScript type errors with no React involvement (no JSX/TSX, no `react` import), defer to (if the dev-toolkit plugin is installed) `dev-toolkit:build-error-resolver`, or fix inline only when the error blocks the React build.
+This agent owns **React build / bundler / runtime hydration** failures. For pure TypeScript type errors with no React involvement (no JSX/TSX, no `react` import), defer to (if the dev-toolkit plugin is installed) `build:build-error-resolver`, or fix inline only when the error blocks the React build.
 
 ## Core Responsibilities
 

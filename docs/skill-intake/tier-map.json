@@ -232,7 +232,7 @@
  },
  "api-connector-builder": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "build",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Build a new API connector or provider by matching the target repo's existing integration pattern exactly. Use when adding one more integration without inventing a second architecture.",
@@ -657,7 +657,7 @@
  },
  "codehealth-mcp": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "review",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Real-time structural Code Health via CodeScene MCP — review before edits, verify score deltas after changes, gate commits and PRs. Use when reviewing code quality, refactoring, checking if AI changes ",
@@ -691,7 +691,7 @@
  },
  "coding-standards": {
   "tier": "A",
-  "plugin": "dev-toolkit",
+  "plugin": "build",
   "domain": "general",
   "note": "",
   "description": "Baseline cross-project coding conventions for naming, readability, immutability, and code-quality review. Use detailed frontend or backend skills for framework-specific patterns. Use when reviewing co",
@@ -855,7 +855,7 @@
  },
  "content-hash-cache-pattern": {
   "tier": "A",
-  "plugin": "dev-toolkit",
+  "plugin": "build",
   "domain": "general",
   "note": "",
   "description": "Cache expensive file processing results using SHA-256 content hashes — path-independent, auto-invalidating, with service layer separation. Use when repeated file processing is slow and results should ",
@@ -1802,7 +1802,7 @@
  },
  "error-handling": {
   "tier": "A",
-  "plugin": "dev-toolkit",
+  "plugin": "build",
   "domain": "general",
   "note": "",
   "description": "Patterns for robust error handling across TypeScript, Python, and Go. Covers typed errors, error boundaries, retries, circuit breakers, and user-facing error messages. Use when designing error types, ",
@@ -3173,7 +3173,7 @@
  },
  "latency-critical-systems": {
   "tier": "A",
-  "plugin": "dev-toolkit",
+  "plugin": "build",
   "domain": "general",
   "note": "",
   "description": "Optimize and verify latency-sensitive systems — realtime dashboards, market data feeds, streaming agents, execution gateways, queues, and caches — by tracking p50/p95/p99 latency, freshness age, and q",
@@ -3299,7 +3299,7 @@
  },
  "mailtrap-email-integration": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "build",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Guides agents through integrating transactional email sending via Mailtrap's Email API, including sandbox testing, domain verification, and API authentication. Use when implementing email-sending feat",
@@ -4294,7 +4294,7 @@
  },
  "plankton-code-quality": {
   "tier": "B",
-  "plugin": "dev-toolkit",
+  "plugin": "review",
   "domain": "general",
   "note": "MCP/third-party tool required; deep-research -> rename on port (collides with anthropic-skills:deep-research)",
   "description": "Write-time code quality enforcement using Plankton — auto-formatting, linting, and Claude-powered fixes on every file edit via hooks. Use when setting up write-time formatting, linting, or auto-fix ho",
@@ -4459,7 +4459,7 @@
  },
  "production-audit": {
   "tier": "A",
-  "plugin": "sdlc",
+  "plugin": "review",
   "domain": "process",
   "note": "",
   "description": "Local-evidence production readiness audit for shipped apps, pre-launch reviews, post-merge checks, and \"what breaks in prod?\" questions without sending repo data to an external audit service. Use when",

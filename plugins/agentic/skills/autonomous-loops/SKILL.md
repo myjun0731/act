@@ -530,7 +530,7 @@ These patterns compose well:
 
 2. **Continuous Claude + De-Sloppify** — Add `--review-prompt` with a de-sloppify directive to each iteration.
 
-3. **Any loop + Verification** — Use (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` as a gate before commits.
+3. **Any loop + Verification** — Use (if the dev-toolkit plugin is installed) `qa:verification-before-completion` as a gate before commits.
 
 4. **Ralphinho's tiered approach in simpler loops** — Even in a sequential pipeline, you can route simple tasks to Haiku and complex tasks to Opus:
    ```bash

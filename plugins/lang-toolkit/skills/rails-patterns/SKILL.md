@@ -477,4 +477,4 @@ If the page is server-rendered with occasional interactivity, Hotwire ships fast
 
 ## Related Skills
 
-- (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — service boundaries and adapter patterns
+- (if the dev-toolkit plugin is installed) `build:backend-patterns` — service boundaries and adapter patterns

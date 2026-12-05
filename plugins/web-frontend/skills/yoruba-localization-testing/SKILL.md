@@ -82,4 +82,4 @@ The test file covers six independent cases: Yoruba text, English, fallback, Unic
 - `i18n-sync` — locale keys and translation parity.
 - `accessibility` — screen readers and accessible interactions.
 - `frontend-patterns` — web UI patterns.
-- (if the dev-toolkit plugin is installed) `dev-toolkit:test-driven-development` — regression-driven implementation.
+- (if the dev-toolkit plugin is installed) `qa:test-driven-development` — regression-driven implementation.

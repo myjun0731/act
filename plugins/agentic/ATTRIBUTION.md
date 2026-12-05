@@ -60,11 +60,11 @@ ECC@`4adeee6` 원본과 diff로 대조한 결과다. 원본과 SKILL.md가 같�
 
 **ECC 흐름·명령 제거, 다른 플러그인 참조는 조건부로**
 - agent-harness-construction — ECC `scripts/work-items.js`·`ECC_SESSION_ID` 검증 흐름을 일반 결정적 산출물 검사 예시로.
-- agent-introspection-debugging — `verification-loop` → "(dev-toolkit 플러그인이 설치돼 있으면) `dev-toolkit:verification-before-completion`", `continuous-learning-v2` 줄은 일반 지시("Record the failure pattern in project notes…")로 교체, `workspace-surface-audit` 삭제, 제목 "Integration with ECC" → "Integration with other skills", "narrower ECC skill" → "narrower skill".
-- agent-runtime-gateway-smoke-test — curl에 `--connect-timeout 5 --max-time 15`와 타임아웃(`000`) 판정 문장, `hermes-imports` 삭제, `verification-loop` → 조건부 `dev-toolkit:verification-before-completion`.
+- agent-introspection-debugging — `verification-loop` → "(dev-toolkit 플러그인이 설치돼 있으면) `qa:verification-before-completion`", `continuous-learning-v2` 줄은 일반 지시("Record the failure pattern in project notes…")로 교체, `workspace-surface-audit` 삭제, 제목 "Integration with ECC" → "Integration with other skills", "narrower ECC skill" → "narrower skill".
+- agent-runtime-gateway-smoke-test — curl에 `--connect-timeout 5 --max-time 15`와 타임아웃(`000`) 판정 문장, `hermes-imports` 삭제, `verification-loop` → 조건부 `qa:verification-before-completion`.
 - agent-architecture-audit — `security-review/scan` → 조건부 `security:security-review`·`security:security-scan`, `autonomous-agent-harness` 삭제, `tools:` 삭제.
 - agent-security-hardening — `security-review`·`security-scan`을 조건부 `security:` 참조로, 보이지 않는 이슈를 가리키던 "the issue-defined hard maximum" → "a hard maximum".
-- benchmark-optimization-loop — ECC 저장소 링크를 스킬 이름으로, `benchmark`를 조건부 `dev-toolkit:benchmark`로, `benchmark-methodology` 삭제.
+- benchmark-optimization-loop — ECC 저장소 링크를 스킬 이름으로, `benchmark`를 조건부 `qa:benchmark`로, `benchmark-methodology` 삭제.
 - agent-self-evaluation — `origin` → `metadata.origin`, 평가 스크립트를 `${CLAUDE_SKILL_DIR}` 경로로, 훅 예시를 Claude Code settings 형식(`hookSpecificOutput.additionalContext`, `if`)으로, `evaluate.py`에 UTF-8 입출력·디렉터리/읽기 오류 처리·TTY 입력 거부, 예시 수치(단어 수·요약·VERDICT)와 httpx 재시도 설명 정정.
 - autonomous-loops — NanoClaw REPL 삭제와 번호·목차 재정렬, `claude -p` 단계에 쓰기 권한 플래그, `references/infinite-command.md` 추가(act 작성).
 - blueprint — ECC 설치 안내를 act 설치 안내로, 커맨드 `/agentic:blueprint`, `references/plan-template.md`·`review-checklist.md`·`plan-mutation.md` 추가(act 작성).

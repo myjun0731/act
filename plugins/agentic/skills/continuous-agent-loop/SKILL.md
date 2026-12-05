@@ -31,7 +31,7 @@ Agentic Loop, continuous-pr = 3. Continuous Claude PR Loop, rfc-dag = 5. Ralphin
 
 Recommended production stack:
 1. RFC decomposition (`ralphinho-rfc-pipeline`)
-2. quality gates ((if the dev-toolkit plugin is installed) `dev-toolkit:plankton-code-quality` + build/test/lint checks)
+2. quality gates ((if the dev-toolkit plugin is installed) `review:plankton-code-quality` + build/test/lint checks)
 3. eval loop (`eval-harness`)
 4. session persistence (checkpoint files in the repo that survive context compaction)
 

@@ -79,4 +79,4 @@ Keep account details, credential values, personal paths, public tunnel URLs, and
 ## Related Skills
 
 - `agent-introspection-debugging` when an agent run fails repeatedly.
-- (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` after changing runtime code.
+- (if the dev-toolkit plugin is installed) `qa:verification-before-completion` after changing runtime code.

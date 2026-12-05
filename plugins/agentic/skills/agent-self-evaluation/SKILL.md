@@ -188,5 +188,5 @@ FAIL: "Score: 3. I don't like Python decorators."
 ## Related Skills
 
 - `agent-eval` — Head-to-head comparison of different coding agents on benchmark tasks
-- (if the dev-toolkit plugin is installed) `dev-toolkit:verification-before-completion` — Systematic verification of outputs against expected results
+- (if the dev-toolkit plugin is installed) `qa:verification-before-completion` — Systematic verification of outputs against expected results
 - (if the security plugin is installed) `security:security-review` — Security-focused code review checklist

@@ -1,5 +1,5 @@
 {
-  "workflow": "plugins/dev-toolkit/workflows/review-changes.js",
+  "workflow": "plugins/review/workflows/review-changes.js",
   "args": {
     "target": "feature/x"
   },

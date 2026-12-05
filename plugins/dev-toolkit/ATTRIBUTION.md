@@ -1,8 +1,8 @@
 # 출처 (Attribution)
 
-> **B2·B3 재분류 뒤 상태.** 아래 기록은 내재화 당시 그대로 두고, 다른 역할 플러그인으로 옮긴 요소에는 `(→ 플러그인)`을 붙였다.
+> **B2·B3·B4 재분류 뒤 상태.** 아래 기록은 내재화 당시 그대로 두고, 다른 역할 플러그인으로 옮긴 요소에는 `(→ 플러그인)`을 붙였다.
 > 옮긴 요소의 출처·변경 기록은 받는 플러그인의 `ATTRIBUTION.md`/`THIRD_PARTY_NOTICES.md`가 이어받는다(AC-010-2).
-> 이 플러그인에 남은 외부 출처 요소의 고지는 이 파일과 `THIRD_PARTY_NOTICES.md`가 계속 담당한다.
+> B4 뒤 이 플러그인에 남은 요소는 없다. 이 파일은 내재화 이력 기록으로 남긴다.
 
 | 옮긴 곳 | 이 파일에 기록된 요소 |
 |---|---|
@@ -15,11 +15,14 @@
 | arch | 스킬 hexagonal-architecture, contract-first / 에이전트 architect |
 | research | 스킬 codebase-onboarding, documentation-lookup, web-research-mcp, exa-search, jira-integration |
 | docs | 스킬 living-docs-governance, code-tour, knowledge-ops / 에이전트 doc-updater |
+| build | 스킬 backend-patterns, coding-standards, error-handling, content-hash-cache-pattern, latency-critical-systems, api-connector-builder, mailtrap-email-integration / 에이전트 build-error-resolver, legacy-modernizer |
+| qa | 스킬 browser-qa, ai-regression-testing, test-collaboration, windows-desktop-e2e, benchmark / 에이전트 test-automator |
+| review | 스킬 codehealth-mcp, plankton-code-quality |
 
 아래 항목은 ECC(https://github.com/affaan-m/ECC, MIT License, © 2026 Affaan Mustafa)에서 선별 내재화했다.
 
 리뷰어 에이전트: security-reviewer(→ security), typescript-reviewer(→ lang-toolkit), react-reviewer(→ web-frontend), vue-reviewer(→ web-frontend)
-QA 스킬: browser-qa, ai-regression-testing, test-collaboration, windows-desktop-e2e
+QA 스킬: browser-qa(→ qa), ai-regression-testing(→ qa), test-collaboration(→ qa), windows-desktop-e2e(→ qa)
 
 각 파일의 frontmatter 메타데이터를 보존했다. 재배포 시 MIT 표기를 유지할 것.
 (나머지 dev-toolkit 스킬은 act 자체 저작물.)
@@ -29,25 +32,25 @@ QA 스킬: browser-qa, ai-regression-testing, test-collaboration, windows-deskto
 에이전트: architect(→ arch) (출처 ECC, MIT)
 
 ## 3차 추가 (아키텍처·데이터·빌드)
-스킬: contract-first(→ arch), data-throughput-accelerator(→ data-db), backend-patterns (출처 ECC, MIT)
-에이전트: build-error-resolver (출처 ECC, MIT; Node/TS 빌드용 — lang-toolkit의 java-build-resolver 보완)
+스킬: contract-first(→ arch), data-throughput-accelerator(→ data-db), backend-patterns(→ build) (출처 ECC, MIT)
+에이전트: build-error-resolver(→ build) (출처 ECC, MIT; Node/TS 빌드용 — lang-toolkit의 java-build-resolver 보완)
 
 ## 4차 추가 (분석·관측·성능·설정)
-codebase-onboarding(→ research), dashboard-builder(→ infra-devops), benchmark, config-health(→ core) — 출처 ECC, MIT
+codebase-onboarding(→ research), dashboard-builder(→ infra-devops), benchmark(→ qa), config-health(→ core) — 출처 ECC, MIT
 
 ## 5차 추가 (문서)
 스킬: living-docs-governance(→ docs), documentation-lookup(→ research) (출처 ECC, MIT)
 에이전트: doc-updater(→ docs) (출처 ECC, MIT)
 
 ## 6차 추가 (ECC 내재화 W2, 0.11.0)
-스킬: coding-standards, error-handling, content-hash-cache-pattern, latency-critical-systems, code-tour(→ docs), terminal-opener(→ core) (출처 ECC@`4adeee6`, MIT)
+스킬: coding-standards(→ build), error-handling(→ build), content-hash-cache-pattern(→ build), latency-critical-systems(→ build), code-tour(→ docs), terminal-opener(→ core) (출처 ECC@`4adeee6`, MIT)
 - terminal-opener: ECC 기여자 haelyra (원본에 origin 없음 → `community`로 기록)
 - 변경: coding-standards — ECC 규칙 파일 안내 삭제, `frontend-patterns`를 web-frontend 플러그인 조건부 안내로, "narrower ECC skill" → "narrower skill".
   code-tour — 관련 목록에서 `council`(act 미보유) 삭제. latency-critical-systems — 스킬 frontmatter에 무의미한 `tools:` 삭제. error-handling — Go 예시를 pgx v5(`QueryRow(...).Scan`, `pgx.ErrNoRows`)로, fetch 재시도 예시가 HTTP 오류 상태를 `AppError`로 바꿔 5xx도 재시도하게. content-hash-cache-pattern — 캐시 파일 이름에 `EXTRACTOR_VERSION`을 넣어 추출기가 바뀌면 무효화되게, 읽기 오류(`OSError`·`TypeError`)도 캐시 미스로.
   terminal-opener — Codex 메타(`agents/openai.yaml`) 삭제, 스크립트 경로를 `${CLAUDE_PLUGIN_ROOT}` 기준으로, 환경변수 `ECC_TERMINAL` → `TERMINAL_OPENER`, description의 "Codex" → "you".
 
 ## 7차 추가 (ECC 내재화 W5 — 외부 MCP·API 필요, 0.11.0에 포함)
-스킬: api-connector-builder, codehealth-mcp, web-research-mcp(→ research), exa-search(→ research), jira-integration(→ research), knowledge-ops(→ docs), mailtrap-email-integration, plankton-code-quality (출처 ECC@`4adeee6`, MIT)
+스킬: api-connector-builder(→ build), codehealth-mcp(→ review), web-research-mcp(→ research), exa-search(→ research), jira-integration(→ research), knowledge-ops(→ docs), mailtrap-email-integration(→ build), plankton-code-quality(→ review) (출처 ECC@`4adeee6`, MIT)
 - 원 기여자: codehealth-mcp·plankton-code-quality — origin `community`(Plankton 원작 @alxfazio 표기 유지). api-connector-builder — `ECC direct-port adaptation`.
 - **web-research-mcp**: ECC `deep-research`를 이름만 바꿔 넣었다(다른 `deep-research` 스킬과 충돌 방지).
 - 외부 의존이 있는 스킬은 제목 아래에 `> **Requires:**` 줄로 필요한 MCP·API 키·도구를 적었다.
@@ -65,7 +68,7 @@ codebase-onboarding(→ research), dashboard-builder(→ infra-devops), benchmar
 (ECC가 아닌 별도 소스. 커밋·라이선스 원문은 `THIRD_PARTY_NOTICES.md` 참조.)
 
 ## 6차 추가 (스택 심화 — wshobson/agents, MIT)
-에이전트: java-pro(→ lang-toolkit), sql-pro(→ data-db), database-architect(→ data-db), database-optimizer(→ data-db), legacy-modernizer, test-automator
+에이전트: java-pro(→ lang-toolkit), sql-pro(→ data-db), database-architect(→ data-db), database-optimizer(→ data-db), legacy-modernizer(→ build), test-automator(→ qa)
 스킬: postgresql-table-design(→ data-db), sql-optimization-patterns(→ data-db), database-migration(→ data-db)
 - 에이전트의 `name:`에서 플러그인 접두사를 제거(예: `database-design-database-architect` → `database-architect`).
 - 본문을 고친 에이전트: database-architect(서비스가 끝난 FaunaDB를 빼는 등 제품 목록 갱신, act에 없는 에이전트 참조를 `architect`·`database-reviewer`·`sql-pro`로), java-pro(Spring Boot 4.x·Spring Security 7 기준으로, 철회된 String Templates와 보관된 Spring Native 안내 정정), sql-pro(MemSQL·VoltDB를 현재 이름으로), test-automator(없는 "TDD orchestrator"를 dev-toolkit `test-driven-development` 스킬로). database-optimizer·legacy-modernizer 본문은 원본 그대로.
