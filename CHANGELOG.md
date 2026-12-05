@@ -4,6 +4,65 @@
 
 ## [3.0.0] - 2026-12-05
 
+**역할별 재분류 마무리 (B5).** dev-toolkit을 요소가 없는 껍데기로 확정하고 폐기 공지·이행 점검기·비용 측정을 더한다. 2.x에서 올라오는 사용자는 아래 "호환성이 깨지는 변경"과 `docs/taxonomy/MIGRATION-3.0.md`를 먼저 본다.
+
+**호환성이 깨지는 변경.** 3.0.0은 요소 99개의 호출명을 바꾼다. 구 이름 별칭은 없다.
+- 옮긴 스킬·에이전트·워크플로·커맨드는 새 이름(`<옮긴 곳>:<이름>`)으로만 부를 수 있다. `/dev-toolkit:<이름>`, `workflow('dev-toolkit:<이름>')`, `agentType: "dev-toolkit:<이름>"`, `Skill(dev-toolkit:<이름>)` 권한 규칙은 더 이상 맞지 않는다. 전체 표는 `docs/taxonomy/RENAMES.md`에 있다.
+- dev-toolkit은 폐기됐고 3.2.0에서 마켓에서 제거한다. 지금은 요소 0개 껍데기이며 역할 플러그인 13개(agentic, arch, build, core, data-db, docs, infra-devops, lang-toolkit, qa, research, review, security, web-frontend)를 하드 의존으로 설치한다. allinone에는 들어 있지 않다.
+- sdlc는 dev-toolkit 하드 의존을 버리고(`dependencies` 빈 배열) 역할 플러그인 11개를 선택 의존으로 둔다. sdlc 스킬 8개가 docs·research·review로, agentic의 `agent-security-hardening`이 security로 옮겨 갔다.
+- 규칙 페이로드는 `<설정 폴더>/rules/security/common/security.md`와 `<설정 폴더>/rules/lang-toolkit/java/`(4개)에 설치된다. 예전 `rules/dev-toolkit/`은 `/core:setup`이 보고만 하고 지우지 않는다.
+
+**업데이트 뒤 수동 설치 (S-2).** 업데이트 경로에서는 새로 생긴 선택 의존이 설치되지 않는 환경이 있다(ADR-043). sdlc를 쓰면 옮겨 간 스킬의 목적지를 직접 설치한다. core의 SessionStart 공지도 같은 명령을 매 세션 보여 준다.
+
+```
+claude plugin install docs@act
+claude plugin install research@act
+claude plugin install review@act
+```
+
+비필수 트래픽을 끈 환경(`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`)에서는 `claude plugin update dev-toolkit@act`가 껍데기 버전만 올리고 13개 하드 의존을 설치하지 않는다("13 dependencies still unresolved"). 그때는 쓰는 역할을 `claude plugin install <플러그인>@act`로 직접 설치한다.
+
+**비용 (상시 토큰, `claude plugin details`의 Always-on, CLI 2.1.332, `docs/taxonomy/cost-measured.json`).**
+- dev-toolkit만 쓰던 사용자: 2.1.0의 dev-toolkit 6,190 → 업데이트 뒤 껍데기(0)와 13개 의존 합 18,626. 전환 기준값 30,800 아래라 9개안으로 바꾸지 않는다. 가장 큰 의존은 lang-toolkit 4,849, agentic 3,605다. 줄이려면 `claude plugin uninstall dev-toolkit@act`로 껍데기를 먼저 지운 뒤 쓰지 않는 역할을 지운다(껍데기를 지워도 의존은 남는다, S-4).
+- sdlc 단독 새 설치: sdlc 1,041과 선택 의존 11개 합 14,417.
+- allinone 멤버 합 22,740(기준선 22,811의 0.997배). 역할 플러그인은 research 877, arch 401, build 964, qa 1,038, review 267, docs 750으로 모두 2,000 이하다. 분석 추정(설명 글자 수 × 0.37)보다 모든 플러그인이 약 30% 작게 나와, 편차 사유를 측정 파일에 적었다.
+
+**도구와 데이터.**
+- core: SessionStart에서 dev-toolkit 폐기 공지, sdlc·agentic 부분 이동의 설치 안내, 같은 스킬을 두 플러그인이 싣는 중복을 알린다(`hooks/session_check.py`, 실패해도 세션을 막지 않음). `/core:setup`에 이행 점검기 `migrate.py`(기본 읽기 전용, `--apply`는 백업 뒤 권한 규칙만 새 이름으로 바꿈)를 더하고, setup은 남은 `rules/dev-toolkit/`을 보고한다.
+- core `data/deprecated-plugins.json`(폐기 플러그인, 부분 이동, 이동 99행)을 `scripts/gen_taxonomy.py`의 `deprecated` 대상이 `taxonomy.json`·`mapping.json`·`spikes.json`·`cost-measured.json`에서 생성한다.
+- dev-toolkit: README를 변환표·축소·롤백 안내로 바꾸고 `workflows/README.md`를 지웠다. `mapping.json` 행에 지운 묶음을 적는 `removed` 필드를 더했다.
+- lang-toolkit: `java/security.md`가 가리키는 공통 보안 규칙 링크를 설치 위치(`../../security/common/security.md`)로 고쳤다.
+- E2E(`scripts/tax_e2e.py`, 임시 설정 폴더와 로컬 폴더 마켓만 사용): `setup-rules`, `shell-update`, `s3b-rollback-real`과 qa·sdlc 단독 설치를 더했다.
+- 버전: core 0.5.12, sdlc 0.7.6, lang-toolkit 0.2.8, dev-toolkit 0.12.12, allinone 0.5.7.
+
+**롤백 (Rollback).** 3.0.0에서 막히면 마지막 2.x GA 태그 `v2.1.0`으로 돌아간다. 절차 B(로컬 클론)를 먼저 쓴다(ADR-043). 명령은 `docs/taxonomy/MIGRATION-3.0.md`, dev-toolkit README와 같다. `<dir>`은 클론할 로컬 경로다.
+
+절차 B(로컬 클론, 주 경로)
+
+```
+git clone --branch v2.1.0 --depth 1 https://github.com/myjun0731/act <dir>
+claude plugin uninstall dev-toolkit@act
+claude plugin marketplace remove act
+claude plugin marketplace add <dir>
+claude plugin install dev-toolkit@act
+```
+
+절차 A(원격 태그 고정, 대안). 플러그인 캐시 때문에 구버전이 깔리지 않으면 절차 B로 돌아간다.
+
+```
+claude plugin uninstall research@act
+claude plugin uninstall arch@act
+claude plugin uninstall build@act
+claude plugin uninstall review@act
+claude plugin uninstall docs@act
+claude plugin uninstall dev-toolkit@act
+claude plugin marketplace remove act
+claude plugin marketplace add myjun0731/act#v2.1.0
+claude plugin install dev-toolkit@act
+```
+
+어느 절차든 그다음 전에 쓰던 플러그인을 다시 설치하고 `/core:setup`으로 `rules/dev-toolkit/` 페이로드를 되살린다. `migrate.py --apply`를 썼다면 `settings.json.bak-*`를 복원한다.
+
 **역할별 재분류 3차 이동 (B4).** 구현·시험·리뷰 요소 34개를 build·qa·review로 옮긴다. dev-toolkit에는 옮길 요소가 남지 않는다.
 - build: `backend-patterns`·`coding-standards`·`error-handling`·`git-workflow`·`systematic-debugging`·`using-git-worktrees` 등 스킬 12개, `build-error-resolver`·`legacy-modernizer` 에이전트.
 - qa: `e2e-testing`·`test-driven-development`·`verification-before-completion`·`pypict`·`module-regression` 등 스킬 11개, `test-automator` 에이전트, `test-coverage-boost` 워크플로, `/qa:test-coverage` 명령. lang-toolkit을 선택 의존으로 둔다(`test-coverage-boost`가 `springboot-tdd`를 쓸 수 있을 때 안내).

@@ -1,0 +1,144 @@
+{
+  "allinoneMembers": [
+    "core",
+    "design-eng",
+    "overkill",
+    "recursive-research",
+    "agentic",
+    "sdlc",
+    "lang-toolkit",
+    "security",
+    "data-db",
+    "web-frontend",
+    "mobile",
+    "infra-devops",
+    "web3",
+    "ml",
+    "media-docs",
+    "qa",
+    "research",
+    "arch",
+    "build",
+    "review",
+    "docs"
+  ],
+  "allinoneSum": 22740,
+  "cliVersion": "2.1.332",
+  "commit": "4c58c4ceff3efc6bef5c251d3fdc8009a1ae912b",
+  "plugins": {
+    "agentic": {
+      "alwaysOn": 3605,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "allinone": {
+      "alwaysOn": 0
+    },
+    "arch": {
+      "alwaysOn": 401,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "build": {
+      "alwaysOn": 964,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "core": {
+      "alwaysOn": 574,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "data-db": {
+      "alwaysOn": 1017,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "design-eng": {
+      "alwaysOn": 647,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 647)."
+    },
+    "dev-toolkit": {
+      "alwaysOn": 0
+    },
+    "docs": {
+      "alwaysOn": 750,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "infra-devops": {
+      "alwaysOn": 1606,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "lang-toolkit": {
+      "alwaysOn": 4849,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "media-docs": {
+      "alwaysOn": 694,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 694)."
+    },
+    "ml": {
+      "alwaysOn": 457,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 457)."
+    },
+    "mobile": {
+      "alwaysOn": 535,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 535)."
+    },
+    "obsidian": {
+      "alwaysOn": 0
+    },
+    "overkill": {
+      "alwaysOn": 240,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 240)."
+    },
+    "qa": {
+      "alwaysOn": 1038,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "recursive-research": {
+      "alwaysOn": 81,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 81)."
+    },
+    "research": {
+      "alwaysOn": 877,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "review": {
+      "alwaysOn": 267,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "runguard": {
+      "alwaysOn": 166,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "sdlc": {
+      "alwaysOn": 1041,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "security": {
+      "alwaysOn": 652,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "web-frontend": {
+      "alwaysOn": 2026,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+    },
+    "web3": {
+      "alwaysOn": 419,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 419)."
+    }
+  },
+  "shellMembers": [
+    "dev-toolkit",
+    "agentic",
+    "arch",
+    "build",
+    "core",
+    "data-db",
+    "docs",
+    "infra-devops",
+    "lang-toolkit",
+    "qa",
+    "research",
+    "review",
+    "security",
+    "web-frontend"
+  ],
+  "shellUpdate": 18626
+}

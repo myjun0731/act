@@ -84,6 +84,11 @@ RULES_PAYLOAD_DEST = (
 )
 
 
+# Non-element assets a bundle deletes (design 2.9); the row's `removed` tells `verify` they are expected nowhere after.
+NONELEM_REMOVED = {
+    "dev-toolkit|docs|workflows/README.md": "B5",
+}
+
 # Non-element assets a bundle creates (design 2.9); the row's `added` declares them to `check_taxonomy preserve`.
 NONELEM_ADDED = {
     "agentic|notice|THIRD_PARTY_NOTICES.md": "B2",
@@ -329,6 +334,8 @@ def nonelem_row(e, element_dest):
     row["tags"] = []
     if f"{plugin}|{kind}|{name}" in NONELEM_ADDED:
         row["added"] = NONELEM_ADDED[f"{plugin}|{kind}|{name}"]
+    if f"{plugin}|{kind}|{name}" in NONELEM_REMOVED:
+        row["removed"] = NONELEM_REMOVED[f"{plugin}|{kind}|{name}"]
     return row
 
 

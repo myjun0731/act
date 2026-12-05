@@ -1,7 +1,7 @@
 {
   "name": "dev-toolkit",
-  "version": "0.12.11",
-  "description": "범용 개발 도구 묶음(재분류로 요소를 모두 역할 플러그인으로 옮김). 스킬·에이전트·워크플로·커맨드는 lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review에 있다. 이 플러그인은 의존(dependencies)으로 그 역할 플러그인들을 함께 설치한다",
+  "version": "0.12.12",
+  "description": "[폐기됨, 3.2.0에서 제거] 범용 개발 도구 묶음(재분류로 요소를 모두 역할 플러그인으로 옮김). 스킬·에이전트·워크플로·커맨드는 lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review에 있다. 이 플러그인은 의존(dependencies)으로 그 역할 플러그인들을 함께 설치한다",
   "author": {
     "name": "Kim Myoung-jun"
   },

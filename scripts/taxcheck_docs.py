@@ -32,7 +32,8 @@ fixtures run it with --stage. `breaking` follows taxcheck_stage.EXPECT_BY_STAGE 
   trim       B5  README trim section: lang-toolkit and agentic rows, `claude plugin uninstall <shell>@act` (AC-105-2)
                                                                                               trim
 residue [--bundle B<n>]: old `<current>:<name>` tokens of element rows that sit at their proposed plugin now (moved),
-  in every file taxonomy_move may rewrite, outside ALLOW (RENAMES.md, CHANGELOG.md, the shell README) (AC-009-1) and
+  in every file taxonomy_move may rewrite, outside ALLOW (RENAMES.md, CHANGELOG.md, the shell README, the B5 rename
+  data deprecated-plugins.json and its two harness files) (AC-009-1) and
   outside the generated `gen:moved-in` / `gen:moved-out` README regions (per-plugin slices of the renames table).
   ERROR residue <path>:<line> <token>; WARN residue-pending when rows of --bundle are not moved yet.
 attrib --before REV | --before-root DIR: for each element that changed plugin between the two trees, a notice entry of
@@ -72,6 +73,7 @@ MIGRATION = "docs/taxonomy/MIGRATION-3.0.md"
 RENAMES = "docs/taxonomy/RENAMES.md"
 DEPRECATED = "plugins/core/data/deprecated-plugins.json"
 ANCHOR_FILE = "docs/taxonomy/anchors.json"
+RESIDUE_DATA_ALLOW = ("scripts/hook_tests/tax_deprecation.jsonl", "scripts/hook_tests/tax_migrate.jsonl")
 GA_VERSION = "3.0.0"                     # the market version of the B5 shell step (design 5)
 
 # check -> first bundle where the repository must pass it (design 5: B1-07 install table, B5 shell and documents)
@@ -383,8 +385,10 @@ def shell_plugins(tax):
 
 
 def residue_allow(tax):
-    """AC-009-1 allow list: the renames table, CHANGELOG files, the shell README (design 6.2 tax.docs.residue.repo)."""
-    allow = [RENAMES, CHANGELOG, "*/" + CHANGELOG]
+    """AC-009-1 allow list: the renames table, CHANGELOG files, the shell README (design 6.2 tax.docs.residue.repo),
+    and from B5 the rename data itself: core data/deprecated-plugins.json (generated old -> new rows, D-T-22) and the
+    harness files of its two readers (tax_deprecation.jsonl, tax_migrate.jsonl feed old names on purpose)."""
+    allow = [RENAMES, CHANGELOG, "*/" + CHANGELOG, DEPRECATED] + list(RESIDUE_DATA_ALLOW)
     allow += [f"plugins/{s}/README.md" for s in shell_plugins(tax)]
     return allow
 

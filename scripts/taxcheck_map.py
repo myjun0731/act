@@ -31,6 +31,8 @@ ties checks: cases (T/data/tax_ties.json), border (T/data/tax_border.json, AC-00
 preserve: (kind, name) multiset before = after, and the moves between them = the bundle ledger (AC-001-4, AC-021-5).
   Non-element assets a bundle creates (design 2.9: split payload README, generated workflows/README.md, a new notice
   file) are declared by their mapping row's `added: B<n>` and left out of the comparison (preserve-added checks them).
+  A non-element asset a bundle deletes (design 2.9: the shell's workflows/README.md, B5-06) carries `removed: B<n>`;
+  from that bundle on it is expected nowhere.
 
 Expected plugin of a row (verify --after B<n> [--dest P]): `proposed` when the row's bundle (by destination, design
 2.9) is B<n> or earlier, else `current`. With --dest P the rows of B<n> going elsewhere may be at either place (the
@@ -75,7 +77,7 @@ ELEMENT_LETTERS = ("S", "A", "W", "C")
 NONELEM_KINDS = ("docs", "hooks", "notice", "rules-payload", "settings-payload")
 KIND_ORDER = ELEMENT_LETTERS + NONELEM_KINDS
 ROW_KEYS = ("current", "kind", "name", "proposed", "ruleId", "reason", "tags")
-ROW_OPTIONAL = ("candidates", "adr", "added")
+ROW_OPTIONAL = ("candidates", "adr", "added", "removed")
 CAND_KEYS = ("rule", "dest", "r2", "stage", "primary")
 
 # design 2.9: the bundle of a moved row is the bundle of its destination
@@ -555,6 +557,20 @@ def row_shape_errors(row):
             errs.append("added is not a bundle name")
         if row.get("current") != row.get("proposed") or row.get("kind") in ELEMENT_LETTERS:
             errs.append("added holds only for a non-element asset that stays where it is created")
+    if "removed" in row:
+        try:
+            ri = taxcheck_stage.bundle_index(row["removed"])
+        except (taxcheck_stage.StageError, TypeError, ValueError):
+            ri = None
+            errs.append("removed is not a bundle name")
+        if row.get("current") != row.get("proposed") or row.get("kind") in ELEMENT_LETTERS:
+            errs.append("removed holds only for a non-element asset that stays where it is until deleted")
+        if ri is not None and "added" in row:
+            try:
+                if taxcheck_stage.bundle_index(row["added"]) >= ri:
+                    errs.append("removed must come after added")
+            except (taxcheck_stage.StageError, TypeError, ValueError):
+                pass
     return errs
 
 
@@ -588,6 +604,9 @@ def expected_places(row, stage, dest=None):
     added = row.get("added")
     if added and taxcheck_stage.bundle_index(added) > taxcheck_stage.bundle_index(stage):
         return ()                       # created by a later bundle (design 2.9): not expected anywhere yet
+    removed = row.get("removed")
+    if removed and taxcheck_stage.bundle_index(removed) <= taxcheck_stage.bundle_index(stage):
+        return ()                       # deleted by that bundle (design 2.9, B5 shell): expected nowhere from then on
     if cur == prop:
         return (cur,)
     b = bundle_of(prop)

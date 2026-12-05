@@ -4,7 +4,7 @@ paths:
 ---
 # Java Security
 
-> This file extends [common/security.md](../common/security.md) with Java-specific content.
+> This file extends [common/security.md](../../security/common/security.md) with Java-specific content. That file ships with the security plugin; `core:setup` installs it at `<config folder>/rules/security/common/security.md`, next to this file's `<config folder>/rules/lang-toolkit/java/`.
 
 ## Secrets Management
 

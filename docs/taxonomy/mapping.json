@@ -2629,7 +2629,8 @@
       "proposed": "dev-toolkit",
       "ruleId": "R9",
       "reason": "R9: split into generated per-plugin workflows/README.md files (REQ-037); the original stays until the shell is emptied",
-      "tags": []
+      "tags": [],
+      "removed": "B5"
     },
     {
       "current": "dev-toolkit",

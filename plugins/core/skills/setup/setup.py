@@ -291,6 +291,12 @@ def main():
         if files != have:
             rules_todo.append((name, p))
             log.append(f"rules: {name} → {shown(dst)}/ ({len(files)}개 파일)")
+    # The rule sources left dev-toolkit in 3.0.0 (common -> security, java -> lang-toolkit). A rules/dev-toolkit/
+    # folder an earlier setup copied loads the same rules twice: report it, never delete it (AC-033-1).
+    old_rules = claude / "rules" / "dev-toolkit"
+    if old_rules.is_dir() and "dev-toolkit" not in {n for n, _ in rules}:
+        notes.append(f"rules: 예전 설치가 남긴 {shown(old_rules)}/ 가 있습니다. 같은 규칙이 security·lang-toolkit 쪽과 "
+                     "두 번 실리니, rules/security/·rules/lang-toolkit/ 가 생긴 것을 확인한 뒤 그 폴더를 지우세요")
 
     # 6) settings-payload: merge settings fragments shipped by plugins of the same marketplace
     payload_allow = set()

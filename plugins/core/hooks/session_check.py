@@ -3,6 +3,9 @@
 - When the setup is already applied, only refresh the status line script and exit quietly.
 - When it has not been applied, or the plugin has a new version, print one line so Claude suggests
   /core:setup to the user.
+- data/deprecated-plugins.json (optional): warn about an enabled deprecated plugin, about a plugin whose elements
+  moved to a destination plugin that is not enabled, and about an act skill name seen under two enabled act plugins
+  (partial upgrade). Every check is fail-open: a missing or broken file prints nothing and never blocks the session.
 stdout goes into the session context, so keep it short."""
 import json, os, shutil, sys, filecmp
 from pathlib import Path
@@ -19,8 +22,8 @@ def config_dir():
     return Path(v).expanduser() if v else Path.home() / ".claude"
 
 
-def enabled_plugins(cwd):
-    """Merge enabledPlugins in user -> project -> local order and return the enabled '<name>@<marketplace>' keys."""
+def enabled_state(cwd):
+    """Merge enabledPlugins in user -> project -> local order and return {'<name>@<marketplace>': value}."""
     files = [config_dir() / "settings.json"]
     if cwd:
         files += [Path(cwd) / ".claude" / "settings.json", Path(cwd) / ".claude" / "settings.local.json"]
@@ -30,7 +33,12 @@ def enabled_plugins(cwd):
             state.update(json.loads(f.read_text(encoding="utf-8")).get("enabledPlugins") or {})
         except Exception:
             pass
-    return [k for k, v in state.items() if v and "@" in k]
+    return state
+
+
+def enabled_plugins(cwd):
+    """The enabled '<name>@<marketplace>' keys."""
+    return [k for k, v in enabled_state(cwd).items() if v and "@" in k]
 
 
 def duplicates(cwd):
@@ -39,6 +47,123 @@ def duplicates(cwd):
         name, _, mkt = key.partition("@")
         by_name.setdefault(name, []).append(mkt)
     return {n: m for n, m in by_name.items() if len(m) > 1}
+
+
+ACT = "act"
+
+
+def load_deprecated(root):
+    """data/deprecated-plugins.json of this core, or None when it is missing or broken."""
+    try:
+        data = json.loads((root / "data" / "deprecated-plugins.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _on(enabled, key):
+    return bool(enabled.get(key))
+
+
+def deprecated_notice(enabled, data):
+    """One line per enabled deprecated plugin: replacements, removal version, and how to trim unused roles."""
+    lines = []
+    for p in (data or {}).get("plugins") or []:
+        if not isinstance(p, dict) or not isinstance(p.get("name"), str):
+            continue
+        key = f"{p['name']}@{p.get('marketplace') or ACT}"
+        if not _on(enabled, key):
+            continue
+        repl = ", ".join(str(r) for r in p.get("replacedBy") or [])
+        remove = p.get("removeIn") or "다음 주 버전"
+        hints = [f"{h['plugin']}(~{h['approxTokens']} 토큰)" for h in p.get("trimHint") or []
+                 if isinstance(h, dict) and h.get("plugin") and h.get("approxTokens") is not None]
+        if p.get("cascade"):
+            trim = (f"쓰지 않는 역할을 줄이려면 `claude plugin uninstall {key}` 뒤 남길 역할만 "
+                    f"`claude plugin install <역할>@{p.get('marketplace') or ACT}`로 다시 설치")
+        else:
+            trim = (f"쓰지 않는 역할을 줄이려면 `claude plugin uninstall {key}` 뒤 원치 않는 역할을 "
+                    f"`claude plugin uninstall <역할>@{p.get('marketplace') or ACT}`로 제거")
+        if hints:
+            trim += f"(상시 비용 큰 역할: {', '.join(hints)})"
+        lines.append(f"[core] {key}는 폐기된 플러그인이며 {remove}에서 제거됩니다. 대체 플러그인: {repl}. "
+                     f"{trim}하도록 사용자에게 알려 주세요.")
+    return lines
+
+
+def partial_move_notice(enabled, data):
+    """One install line per destination plugin that is off while the plugin its elements moved out of is on."""
+    lines, seen = [], set()
+    for e in (data or {}).get("partial") or []:
+        if not isinstance(e, dict) or not isinstance(e.get("from"), str) or not isinstance(e.get("to"), dict):
+            continue
+        mkt = e.get("marketplace") or ACT
+        if not _on(enabled, f"{e['from']}@{mkt}"):
+            continue
+        moved = {}
+        for elem, dest in sorted(e["to"].items()):
+            moved.setdefault(str(dest), []).append(str(elem))
+        for dest, elems in sorted(moved.items()):
+            key = f"{dest}@{mkt}"
+            if key in seen or _on(enabled, key):
+                continue
+            seen.add(key)
+            lead = "필요" if e.get("notice") == "required" else "권장"
+            lines.append(f"[core] {e['from']}의 {', '.join(elems)}이(가) {dest} 플러그인으로 옮겨졌습니다. "
+                         f"설치 {lead}: claude plugin install {key}")
+    return lines
+
+
+def installed_dirs(keys):
+    """{'<name>@<marketplace>': [installPath, ...]} for keys, from <config>/plugins/installed_plugins.json."""
+    try:
+        reg = json.loads((config_dir() / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
+        reg = reg.get("plugins") or {}
+    except Exception:
+        return {}
+    out = {}
+    for k in keys:
+        recs = reg.get(k)
+        recs = recs if isinstance(recs, list) else [recs]
+        paths = [r["installPath"] for r in recs if isinstance(r, dict) and isinstance(r.get("installPath"), str)]
+        if paths:
+            out[k] = paths
+    return out
+
+
+def duplicate_skills(plugin_dirs):
+    """[(skill, sorted plugin keys)] for skill names found in two or more plugins. plugin_dirs: key -> dir(s)."""
+    owners = {}
+    for key, dirs in plugin_dirs.items():
+        names = set()
+        for d in [dirs] if isinstance(dirs, str) else dirs:
+            try:
+                names |= {c.name for c in (Path(d) / "skills").iterdir() if (c / "SKILL.md").is_file()}
+            except Exception:
+                pass
+        for n in names:
+            owners.setdefault(n, []).append(key)
+    return [(n, sorted(ks)) for n, ks in sorted(owners.items()) if len(ks) > 1]
+
+
+def skill_dup_notice(enabled, data):
+    """Warn when an act skill name shows under two enabled act plugins (partial upgrade, REQ-039)."""
+    keys = [k for k, v in enabled.items() if v and k.endswith("@" + ACT)]
+    dups = duplicate_skills(installed_dirs(keys))
+    if not dups:
+        return []
+    deprecated = {f"{p['name']}@{p.get('marketplace') or ACT}" for p in (data or {}).get("plugins") or []
+                  if isinstance(p, dict) and isinstance(p.get("name"), str)}
+    stale = sorted({k for _, ks in dups for k in ks if k in deprecated})
+    if not stale and "dev-toolkit@" + ACT in {k for _, ks in dups for k in ks}:
+        stale = ["dev-toolkit@" + ACT]
+    items = ", ".join(f"{n} ({' / '.join(ks)})" for n, ks in dups)
+    if stale:
+        fix = " / ".join(f"claude plugin update {k}" for k in stale)
+        how = f"구 버전을 껍데기로 갱신하도록({fix}) 알려 주세요."
+    else:
+        how = "한쪽을 갱신하거나 끄도록(claude plugin update <이름>@act) 알려 주세요."
+    return [f"[core] 같은 스킬이 act의 여러 플러그인에서 보입니다(부분 업그레이드): {items}. 사용자에게 {how}"]
 
 
 def main():
@@ -58,6 +183,18 @@ def main():
         print(f"[core] 같은 이름의 플러그인이 여러 마켓플레이스에서 켜져 있습니다: {items}. "
               "스킬·커맨드가 중복되니 사용자에게 한쪽을 끄도록(claude plugin disable <이름>@<마켓>) 알려 주세요.")
     root = Path(os.environ.get("CLAUDE_PLUGIN_ROOT") or Path(__file__).resolve().parents[1])
+    try:
+        enabled = enabled_state(cwd if isinstance(cwd, str) else None)
+        data = load_deprecated(root)
+    except Exception:
+        enabled, data = {}, None
+    for check in (deprecated_notice, partial_move_notice, skill_dup_notice):
+        try:
+            lines = check(enabled, data)
+        except Exception:
+            lines = []
+        for line in lines:
+            print(line)
     managed = config_dir() / "managed" / "core"
     try:
         version = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("version")

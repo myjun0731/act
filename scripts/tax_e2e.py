@@ -24,6 +24,13 @@ Scenarios (design 2.10 / 2.8)
   single-install-<p>  AC-006-3 copy of the working tree (.claude-plugin + plugins/) as a local directory marketplace:
                            install <p>@act -> exit 0, <p> enabled at its plugin.json version, act entries =
                            {p} + hard deps + optional deps present in the marketplace. <p> = any ./plugins entry.
+  setup-rules         AC-033-1 copy of the working tree: install core, security, lang-toolkit, run core setup.py --apply
+                           -> <cfg>/rules/security/common/security.md and <cfg>/rules/lang-toolkit/java/ 4 files
+                           (payload sub folders kept), a leftover <cfg>/rules/dev-toolkit/ reported and kept
+  shell-update        AC-008-3 dev-toolkit of `git archive <lastGaTag2x>` installed, the marketplace folder replaced by
+                           the working tree, marketplace update + plugin update -> working tree version, 13 deps on
+  s3b-rollback-real   AC-103-2 working tree installed, then design 7.5 procedure B with `git clone --branch <tag>
+                           --depth 1` of this repository (file URL): dev-toolkit at the tag version, `architect` listed
 
 Config directory
   CLAUDE_CONFIG_DIR, when set, is a base directory: each scenario uses <base>/<scenario>. Without it a new
@@ -549,6 +556,184 @@ def run_single(name, keep):
     return res
 
 
+# ---------------------------------------------------------------- B5-08 scenarios on the real tree (design 2.11)
+
+SHELL = "dev-toolkit"
+LAST_GA_TAG = "v2.1.0"                  # docs/taxonomy/taxonomy.json lastGaTag2x (read at run time when present)
+TAXONOMY_JSON = os.path.join(ROOT, "docs", "taxonomy", "taxonomy.json")
+SETUP_PY = ("plugins", "core", "skills", "setup", "setup.py")
+SETUP_PLUGINS = ("core", "security", "lang-toolkit")
+# AC-033-1: setup.py copies a payload keeping its sub folders (common/, java/), as the 2.x rules/dev-toolkit/ did
+SETUP_EXPECT = {"security": ["common/security.md"],
+                "lang-toolkit": ["java/coding-style.md", "java/patterns.md", "java/security.md", "java/testing.md"]}
+
+
+def last_ga_tag():
+    try:
+        return _read_json(TAXONOMY_JSON).get("lastGaTag2x") or LAST_GA_TAG
+    except (OSError, ValueError):
+        return LAST_GA_TAG
+
+
+def copy_head(mk):
+    """The working tree's marketplace (.claude-plugin + plugins/) copied to mk (replacing what is there)."""
+    for sub in (".claude-plugin", "plugins"):
+        rmtree(os.path.join(mk, sub))
+        shutil.copytree(os.path.join(ROOT, sub), os.path.join(mk, sub), ignore=COPY_IGNORE)
+    return _read_json(os.path.join(mk, ".claude-plugin", "marketplace.json")).get("name")
+
+
+def archive_rev(ctx, rev, mk):
+    """`git archive <rev> .claude-plugin plugins` of this repository unpacked to mk (read-only on the repository)."""
+    data = ctx.git(ROOT, "archive", "--format=tar", rev, ".claude-plugin", "plugins")
+    with tarfile.TarFile(fileobj=io.BytesIO(data)) as tf:
+        for m in tf.getmembers():
+            if m.name.startswith("/") or ".." in m.name.split("/"):
+                raise RuntimeError("unsafe archive member")
+        if hasattr(tarfile, "data_filter"):
+            tf.extractall(mk, filter="data")
+        else:
+            tf.extractall(mk)
+    return _read_json(os.path.join(mk, ".claude-plugin", "marketplace.json")).get("name")
+
+
+def _files(d):
+    if not os.path.isdir(d):
+        return []
+    return sorted(os.path.relpath(os.path.join(r, f), d).replace(os.sep, "/")
+                  for r, _, fs in os.walk(d) for f in fs)
+
+
+def setup_rules(ctx):
+    """AC-033-1: install core, security, lang-toolkit from a copy of the working tree, run core:setup --apply with the
+    temporary config dir: rules land under <cfg>/rules/security/ and <cfg>/rules/lang-toolkit/ (sub folders kept,
+    README not copied), and a leftover <cfg>/rules/dev-toolkit/ is reported and kept."""
+    mk = os.path.join(ctx.work, "mk-act")
+    market = copy_head(mk)
+    add_market(ctx, mk)
+    steps = [ctx.claude("plugin", "install", "%s@%s" % (p, market)) for p in SETUP_PLUGINS]
+    old = os.path.join(ctx.cfg, "rules", SHELL, "java")
+    os.makedirs(old)
+    with open(os.path.join(old, "coding-style.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("old copy from 2.x\n")
+    assert_safe_cfg(ctx.cfg)
+    env = dict(ctx.env, PYTHONIOENCODING="utf-8")
+    p = subprocess.run([sys.executable, os.path.join(mk, *SETUP_PY), "--apply"], env=env, cwd=ctx.work,
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=CALL_TIMEOUT)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
+    ctx.log.append({"args": "python <TMP>/mk-act/plugins/core/skills/setup/setup.py --apply", "exit": p.returncode})
+    got = {n: _files(os.path.join(ctx.cfg, "rules", n)) for n in SETUP_EXPECT}
+    same = all(open(os.path.join(ctx.cfg, "rules", n, f), "rb").read()
+               == open(os.path.join(ROOT, "plugins", n, "rules-payload", *f.split("/")), "rb").read()
+               for n, fs in got.items() for f in fs if f in SETUP_EXPECT[n])
+    checks = {"installExit0": all(s["exit"] == 0 for s in steps), "setupExit0": p.returncode == 0,
+              "security": got["security"] == SETUP_EXPECT["security"],
+              "langToolkit": got["lang-toolkit"] == SETUP_EXPECT["lang-toolkit"],
+              "sameContent": same,
+              "oldReported": "rules/dev-toolkit" in out.replace("\\", "/"),
+              "oldKept": os.path.isfile(os.path.join(old, "coding-style.md"))}
+    return {"verdict": "pass" if all(checks.values()) else "fail", "checks": checks, "rules": got,
+            "expected": SETUP_EXPECT, "output": ctx.clean(out).strip()[-400:]}
+
+
+def _shell_deps(mk):
+    man = _read_json(os.path.join(mk, "plugins", SHELL, ".claude-plugin", "plugin.json"))
+    return sorted(d for d in man.get("dependencies") or [] if isinstance(d, str))
+
+
+def _shell_update_once(ctx):
+    """One run: dev-toolkit of the last 2.x GA tag installed, folder replaced by the working tree, updated."""
+    tag = last_ga_tag()
+    mk = os.path.join(ctx.work, "mk-act")
+    market = archive_rev(ctx, tag, mk)
+    old_version = _read_json(os.path.join(mk, "plugins", SHELL, ".claude-plugin", "plugin.json")).get("version")
+    add_market(ctx, mk)
+    r0 = ctx.claude("plugin", "install", "%s@%s" % (SHELL, market))
+    before = ctx.installed(market).get(SHELL, (None, False))
+    copy_head(mk)
+    want_version = _read_json(os.path.join(mk, "plugins", SHELL, ".claude-plugin", "plugin.json")).get("version")
+    deps = _shell_deps(mk)
+    r1 = ctx.claude("plugin", "marketplace", "update", market)
+    r2 = ctx.claude("plugin", "update", "%s@%s" % (SHELL, market))
+    inst = ctx.installed(market)
+    missing = [d for d in deps if not inst.get(d, (None, False))[1]]
+    checks = {"oldInstalled": r0["exit"] == 0 and before[0] == old_version,
+              "updateExit0": r1["exit"] == 0 and r2["exit"] == 0,
+              "shellVersion": inst.get(SHELL, (None,))[0] == want_version,
+              "deps13": len(deps) == 13 and not missing}
+    return {"checks": checks, "tag": tag, "fromVersion": old_version, "toVersion": want_version,
+            "installedVersion": inst.get(SHELL, (None,))[0], "dependencies": deps, "missing": missing,
+            "unresolvedReported": "unresolved" in r2["out"], "output": excerpt(ctx, r2)}
+
+
+def shell_update(ctx):
+    """AC-008-3 (D-T-P5): dev-toolkit of the last 2.x GA tag installed, the marketplace folder replaced by the working
+    tree, `marketplace update` + `plugin update`: dev-toolkit at the working tree version and its 13 dependencies
+    enabled. Like S-2 the dependency install depends on the CLI's remote configuration, so it runs twice: with
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 and with the remote configuration reachable. Verdict: pass when the
+    reachable run updates the shell and enables all 13, and the other run still updates the shell and reports the
+    unresolved dependencies (the user is told; the SessionStart notice and CHANGELOG carry the install commands)."""
+    off = _shell_update_once(ctx)
+    ctx2 = Ctx(ctx.scenario + "-remotecfg", ctx.cfg_base, ctx.keep, remote_config=True)
+    try:
+        on = _shell_update_once(ctx2)
+    finally:
+        ctx2.close()
+        ctx.log += ctx2.log
+    c_off, c_on = off["checks"], on["checks"]
+    ok = (all(c_on.values()) and c_off["oldInstalled"] and c_off["updateExit0"] and c_off["shellVersion"]
+          and (c_off["deps13"] or off["unresolvedReported"]))
+    return {"verdict": "pass" if ok else "fail", "checks": c_on, "checksNonessentialOff": c_off,
+            "depsInstalled": {"nonessentialTrafficOff": c_off["deps13"], "remoteConfigOn": c_on["deps13"]},
+            "tag": on["tag"], "fromVersion": on["fromVersion"], "toVersion": on["toVersion"],
+            "installedVersion": on["installedVersion"], "dependencies": on["dependencies"],
+            "missing": on["missing"], "missingNonessentialOff": off["missing"],
+            "unresolvedReportedNonessentialOff": off["unresolvedReported"],
+            "output": on["output"], "outputNonessentialOff": off["output"]}
+
+
+def s3b_rollback_real(ctx):
+    """AC-103-2, real form of S-3b (design 7.5 procedure B): on the working tree with dev-toolkit installed, clone the
+    last 2.x GA tag of this repository (`git clone --branch <tag> --depth 1`, a local file URL instead of the public
+    address) and run the documented lines: uninstall, marketplace remove, marketplace add <dir>, install. dev-toolkit
+    is then at the tag's version and `plugin details` lists the `architect` agent."""
+    tag = last_ga_tag()
+    mk = os.path.join(ctx.work, "mk-act")
+    market = copy_head(mk)
+    add_market(ctx, mk)
+    r0 = ctx.claude("plugin", "install", "%s@%s" % (SHELL, market))
+    clone = os.path.join(ctx.work, "clone")
+    ctx.git(ctx.work, "clone", "-q", "--branch", tag, "--depth", "1",
+            "file:///" + ROOT.replace("\\", "/").lstrip("/"), clone)
+    tag_version = _read_json(os.path.join(clone, "plugins", SHELL, ".claude-plugin", "plugin.json")).get("version")
+    steps = [ctx.claude("plugin", "uninstall", "%s@%s" % (SHELL, market)),
+             ctx.claude("plugin", "marketplace", "remove", market),
+             ctx.claude("plugin", "marketplace", "add", clone),
+             ctx.claude("plugin", "install", "%s@%s" % (SHELL, market))]
+    got = ctx.installed(market).get(SHELL, (None, False))
+    det = ctx.claude("plugin", "details", "%s@%s" % (SHELL, market))
+    checks = {"headInstalled": r0["exit"] == 0, "stepsExit0": all(s["exit"] == 0 for s in steps),
+              "tagVersion": got[0] == tag_version and got[1],
+              "architect": "architect" in det["out"]}
+    return {"verdict": "pass" if all(checks.values()) else "fail", "checks": checks, "tag": tag,
+            "tagVersion": tag_version, "installedVersion": got[0], "output": excerpt(ctx, steps[-1])}
+
+
+REAL_SCENARIOS = {"setup-rules": setup_rules, "shell-update": shell_update, "s3b-rollback-real": s3b_rollback_real}
+
+
+def run_real(name, keep):
+    cfg_base = os.environ.get("CLAUDE_CONFIG_DIR") or None
+    ctx = Ctx(name, cfg_base, keep)
+    try:
+        res = REAL_SCENARIOS[name](ctx)
+    finally:
+        ctx.close()
+    res["scenario"] = name
+    res["calls"] = ctx.log
+    return res
+
+
 # ---------------------------------------------------------------- running
 
 def load_recorded():
@@ -668,7 +853,7 @@ def emit(obj, as_json):
 
 def main():
     ap = argparse.ArgumentParser(description="taxonomy E2E scenarios and spikes")
-    ap.add_argument("scenario", choices=sorted(SCENARIOS) + ["spikes", "containslist"]
+    ap.add_argument("scenario", choices=sorted(SCENARIOS) + sorted(REAL_SCENARIOS) + ["spikes", "containslist"]
                     + sorted(SINGLE_PREFIX + p for p in market_plugins()))
     ap.add_argument("paths", nargs="*")
     ap.add_argument("--json", action="store_true")
@@ -686,6 +871,8 @@ def main():
             res["mode"] = "spikes"
         elif a.scenario.startswith(SINGLE_PREFIX):
             res = run_single(a.scenario, a.keep)
+        elif a.scenario in REAL_SCENARIOS:
+            res = run_real(a.scenario, a.keep)
         else:
             res = run_scenario(a.scenario, a.keep)
     except Refused as e:

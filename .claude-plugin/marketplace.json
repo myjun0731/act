@@ -5,13 +5,13 @@
   },
   "metadata": {
     "description": "ACT : Agentic Claude Toolkit. Claude Code 올인원 플러그인 마켓플레이스",
-    "version": "3.0.0-dev.2"
+    "version": "3.0.0-dev.3"
   },
   "plugins": [
     {
       "name": "allinone",
       "source": "./plugins/allinone",
-      "description": "개인용 올인원 (core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research + 공식 플러그인 8종)"
+      "description": "개인용 올인원 (act 플러그인 전부, runguard·obsidian·dev-toolkit 제외 + 공식 플러그인 8종)"
     },
     {
       "name": "core",
@@ -21,7 +21,7 @@
     {
       "name": "dev-toolkit",
       "source": "./plugins/dev-toolkit",
-      "description": "요소를 모두 역할 플러그인(lang-toolkit·data-db·infra-devops·web-frontend·security·core·agentic·research·arch·docs·build·qa·review)으로 옮긴 묶음. 설치하면 그 플러그인들을 함께 설치한다"
+      "description": "[deprecated → agentic·arch·build·core·data-db·docs·infra-devops·lang-toolkit·qa·research·review·security·web-frontend] 3.2.0에서 제거된다. 요소를 모두 위 역할 플러그인으로 옮긴 껍데기이며, 설치하면 그 플러그인들을 함께 설치한다"
     },
     {
       "name": "design-eng",

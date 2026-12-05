@@ -1,6 +1,6 @@
 # sdlc
 
-분석 → 설계 → 구현 → 테스트 → 리뷰 → 완료 보고서를 동적 워크플로 단위로 이어 돌리는 파이프라인이다. 각 단계는 스택에 묶이지 않는 제네릭 방식으로 돌고, 같은 마켓의 `dev-toolkit`이 설치돼 있으면 그 전문 에이전트·스킬로 리뷰·구현·테스트를 더 깊게 한다. 없으면 제네릭으로 끝까지 간다.
+분석 → 설계 → 구현 → 테스트 → 리뷰 → 완료 보고서를 동적 워크플로 단위로 이어 돌리는 파이프라인이다. 각 단계는 스택에 묶이지 않는 제네릭 방식으로 돌고, 같은 마켓의 역할 플러그인(review, qa, build 등)이 설치돼 있으면 그 전문 에이전트·스킬로 리뷰·구현·테스트를 더 깊게 한다. 없으면 제네릭으로 끝까지 간다.
 
 ```
 claude plugin install sdlc@act
@@ -49,9 +49,11 @@ claude plugin install sdlc@act
 | `/sdlc:deliver` | 오케스트레이터 | implement → (test ↔ review 최대 N사이클) → report 를 `workflow()`로 한 번에 |
 | `/sdlc:retro` | 스킬(사용자 직접 호출, 읽기 전용) | 보고서 뒤 선택 단계. `.sdlc/<slug>/` 1개와 runguard 이벤트(있으면 최근 세션 5개·세션당 마지막 2,000줄)를 읽고 회고와 규칙 변경안을 응답으로만 낸다 |
 
-## dev-toolkit 전문성 연계
+## 역할 플러그인 전문성 연계
 
-sdlc는 제네릭 뼈대를 항상 도는 기본층으로 두고, dev-toolkit 쪽 전문성은 언제든 걷어낼 수 있는 덧붙임 층으로 얹는다. 들여오는 길은 두 가지다. 다른 리뷰어·에이전트 같은 페르소나는 `agentType`으로 디스패치하고, 방법론·지식은 "…스킬 지침이 있으면 적용" 식으로 부드럽게 참조한다. 심사 패널·반박 검증·종료 가드는 제네릭 그대로 둔다(독립 평가자를 전문가로 바꾸지 않는다).
+sdlc의 하드 의존(`dependencies`)은 빈 배열이다. 역할 플러그인 11개는 모두 optional 의존(`optionalDependencies`)으로 선언한다. arch, build, qa, review, research, docs, data-db, security, lang-toolkit, web-frontend, mobile이다. 새로 설치하면 함께 깔리고, 필요 없는 것은 설치 뒤 따로 지워도 된다. 지운 플러그인의 전문 디스패치는 제네릭으로 내려간다.
+
+sdlc는 제네릭 뼈대를 항상 도는 기본층으로 두고, 역할 플러그인 쪽 전문성은 언제든 걷어낼 수 있는 덧붙임 층으로 얹는다. 들여오는 길은 두 가지다. 다른 리뷰어·에이전트 같은 페르소나는 `agentType`으로 디스패치하고, 방법론·지식은 "…스킬 지침이 있으면 적용" 식으로 부드럽게 참조한다. 심사 패널·반박 검증·종료 가드는 제네릭 그대로 둔다(독립 평가자를 전문가로 바꾸지 않는다).
 
 | 단계 | 전문가(agentType) | 소프트 스킬(있으면 적용) |
 |---|---|---|
@@ -63,19 +65,28 @@ sdlc는 제네릭 뼈대를 항상 도는 기본층으로 두고, dev-toolkit �
 | design — 작성 | 제네릭(general-purpose, 쓰기 도구 필요 — 읽기 전용 에이전트 지정 금지) | `api-design` · `hexagonal-architecture` · `contract-first` · `architecture-decision-records` |
 | analyze — 작성 | — | `codebase-onboarding` |
 
-review는 두 층으로 나뉜다. 제네릭 리뷰는 `4차원 × 변경 파일 전체`로 보고 dev-toolkit 리뷰는 `파일 유형별 특화`로 보는데, 이 두 축을 억지로 맞추지 않고 역할을 갈랐다.
+review는 두 층으로 나뉜다. 제네릭 리뷰는 `4차원 × 변경 파일 전체`로 보고 역할 플러그인 리뷰는 `파일 유형별 특화`로 보는데, 이 두 축을 억지로 맞추지 않고 역할을 갈랐다.
 - 1계층(제네릭, 항상 실행): 설계 준수, 요구 추적(분석서 REQ/AC 대조), 정확성, 성능, 유지보수. 설계서와 AC를 아는 층이라 이 일은 여기서만 한다.
 - 2계층(덧붙임, 선택): 변경 파일을 유형별로 나눠 유형별 전문 리뷰어가 정확성·보안·성능을 코드 관용구 수준까지 파고든다.
 - 보안 상시 레인: `security-reviewer`가 유형과 상관없이 전체 변경을 1회 본다(OWASP·인젝션·권한·시크릿). 겹치지 않도록 제네릭 쪽의 security 차원은 뺐다.
 - 두 층과 보안 레인의 지적은 모두 같은 흐름(반박 검증 → 중복 제거 → 수정 → 재테스트)을 탄다.
 
-전문 디스패치는 모두 try/catch로 감싸서, 설치돼 있지 않거나 오류가 나면 제네릭으로 끝까지 간다. `plugin.json`에는 `dependencies: ["dev-toolkit"]`를 선언했다(allinone 번들을 전제로 하고, 단독 설치하면 함께 깔린다). 에이전트가 돌려준 키로 인덱싱하는 객체는 `Object.create(null)`로 만들어 프로토타입 오염을 막는다. 반박 검증이 실패한 지적은 버리지 않고 "미검증 보존"으로 남긴다.
+전문 디스패치는 모두 try/catch로 감싸서, 설치돼 있지 않거나 오류가 나면 제네릭으로 끝까지 간다. `plugin.json`의 `dependencies`는 빈 배열이고, 역할 플러그인은 위 11개를 `optionalDependencies`로만 선언한다. 에이전트가 돌려준 키로 인덱싱하는 객체는 `Object.create(null)`로 만들어 프로토타입 오염을 막는다. 반박 검증이 실패한 지적은 버리지 않고 "미검증 보존"으로 남긴다.
 
 ### 풀 워크플로 연계 (에이전트에 더해)
 
-dev-toolkit의 완성 워크플로도 가져다 쓴다. 다만 워크플로는 한 단계까지만 중첩할 수 있어서(workflow 안에서 또 workflow 금지) 어디서 부르느냐에 따라 층이 갈린다.
-- deliver 보강(opt-in `augment:true`): 수렴한 뒤 한 번, dev-toolkit 리프 워크플로(impact-analysis·sql-db-audit·migration-verify·test-coverage-boost)를 1단 형제로 부르고 결과를 report의 "보강 분석" 절에 싣는다. 결정성을 지키려고 게이트에는 반영하지 않는다. 오케스트레이터는 부르지 않는다.
+역할 플러그인의 완성 워크플로도 가져다 쓴다. 다만 워크플로는 한 단계까지만 중첩할 수 있어서(workflow 안에서 또 workflow 금지) 어디서 부르느냐에 따라 층이 갈린다.
+- deliver 보강(opt-in `augment:true`): 수렴한 뒤 한 번, 역할 플러그인의 리프 워크플로(`research:impact-analysis`·`data-db:sql-db-audit`·`data-db:migration-verify`·`qa:test-coverage-boost`)를 1단 형제로 부르고 결과를 report의 "보강 분석" 절에 싣는다. 결정성을 지키려고 게이트에는 반영하지 않는다. 오케스트레이터는 부르지 않는다.
 - 세션/스킬 층(`/sdlc:pipeline`): 중첩 제한이 없으므로 `codebase-map`·`migration-readiness`·`pre-merge-gate` 같은 오케스트레이터까지 부른다(`skills/pipeline/SKILL.md` 참조).
+
+### SDLC 매핑 (역할 플러그인 워크플로)
+
+dev-toolkit `workflows/README.md`에 있던 매핑을 옮겼다. 단계별로 쓸 수 있는 역할 플러그인 워크플로다.
+- 분석: `research:codebase-map`, `research:impact-analysis`
+- 설계: `arch:design-approaches`
+- 테스트: `qa:test-coverage-boost`
+- 유지보수·이관: `review:review-changes`, `data-db:sql-db-audit`, `data-db:migration-verify`, `data-db:db-diff`
+- 구현은 전용 워크플로를 두지 않는다. 병렬 코드 생성은 충돌·중복 위험이 있어 `feature-dev`나 대화가 맞다.
 
 ## 품질 루프 (analyze·design 공통)
 
@@ -107,9 +118,9 @@ args.quality = {
 
 ## 전제·주의
 
-- 의존성으로 `dev-toolkit`를 선언한다(전문 리뷰어·에이전트·스킬을 쓰기 위해서다). allinone으로 설치하면 함께 깔리고, 단독 설치해도 dev-toolkit가 따라 설치된다. dev-toolkit 에이전트가 없으면 빌드 검증·테스트 작성·보안 상시 레인은 같은 지시로 제네릭 에이전트가 맡고(`agent()`는 설치되지 않은 `agentType`에 `agent type '…' not found` 오류를 던진다), 유형별 전문 리뷰만 생략된다. 에이전트가 있는데 결과 없이 끝나면(사용자가 멈췄거나 실패) 제네릭으로 다시 돌리지 않고 실패로 기록한다. 사용자가 권한 거부 규칙으로 `security-reviewer`를 막으면 보안 레인이 실패로 기록되어 deliver는 매번 `partial`로 끝난다.
-- 역할 플러그인은 `optionalDependencies`로 선언한다. 지금은 data-db, security, lang-toolkit, web-frontend, mobile, research, arch, docs다. 단계가 이 플러그인의 에이전트·스킬을 부르기 때문이다(예: 설계 접근안의 `architect`, 분석의 `codebase-onboarding`). 새로 설치하면 함께 깔리고, 필요 없으면 설치 뒤 따로 지워도 된다. 지운 플러그인의 전문 디스패치는 위와 같이 제네릭으로 내려간다.
-- sdlc에 있던 스킬 중 `context-and-decisions`, `docs-governance`, `growth-log`, `module-governance`는 docs로, `issue-review`, `product-capability`, `search-first`는 research로 옮겼다. 새 이름은 `docs:growth-log`처럼 바뀐 플러그인 이름을 쓴다.
+- 하드 의존은 없다(`dependencies: []`). 전문 리뷰어·에이전트·스킬은 `optionalDependencies`의 역할 플러그인에서 온다. allinone으로 설치하면 함께 깔리고, 단독 설치해도 선택 의존이 따라 설치된다. 역할 플러그인 에이전트가 없으면 빌드 검증·테스트 작성·보안 상시 레인은 같은 지시로 제네릭 에이전트가 맡고(`agent()`는 설치되지 않은 `agentType`에 `agent type '…' not found` 오류를 던진다), 유형별 전문 리뷰만 생략된다. 에이전트가 있는데 결과 없이 끝나면(사용자가 멈췄거나 실패) 제네릭으로 다시 돌리지 않고 실패로 기록한다. 사용자가 권한 거부 규칙으로 `security-reviewer`를 막으면 보안 레인이 실패로 기록되어 deliver는 매번 `partial`로 끝난다.
+- 역할 플러그인은 `optionalDependencies`로 선언한다. arch, build, qa, review, research, docs, data-db, security, lang-toolkit, web-frontend, mobile의 11개다. 단계가 이 플러그인의 에이전트·스킬을 부르기 때문이다(예: 설계 접근안의 `architect`, 분석의 `codebase-onboarding`). 새로 설치하면 함께 깔리고, 필요 없으면 설치 뒤 따로 지워도 된다. 지운 플러그인의 전문 디스패치는 위와 같이 제네릭으로 내려간다.
+- sdlc에 있던 스킬 중 `context-and-decisions`, `docs-governance`, `growth-log`, `module-governance`는 docs로, `issue-review`, `product-capability`, `search-first`는 research로, `production-audit`는 review로 옮겼다. 새 이름은 `docs:growth-log`처럼 바뀐 플러그인 이름을 쓴다.
 - 레포를 바꾸는 단계는 implement·test·review(fix)다. 커밋은 하지 않는다. 보고서를 보고 사용자가 정한다.
 - 작업 트리가 깨끗한 상태에서 시작하는 것이 좋다(리뷰가 `baseRef` 대비 변경을 본다).
 - 규모: 분석·설계 1라운드 ≈ 작성 1 + 심사 N, 구현 ≈ 작업 수 + 2, 리뷰 ≈ 제네릭 4 + 유형 수 + 보안 1 + 지적 수 + 수정 파일 수.

@@ -29,8 +29,20 @@ Targets
                   shell (directory present, 0 elements): sorted set of `proposed` of the mapping rows with
                   current == d and proposed != d (13 plugins for dev-toolkit, AC-008-3). Nothing before the shell.
 
-deprecated and element_tags (design 2.3) are added by the tasks that own deprecated-plugins.json (B5-07) and
-element-tags.json (B6b-02).
+  deprecated      plugins/core/data/deprecated-plugins.json, whole file (design 2.3, D-T-22, REQ-036, TASK-B5-07).
+                  Written once every deprecated plugin present is a shell (0 elements); nothing before.
+                  plugins: one entry per taxonomy.json `deprecated` plugin d: marketplace "act", replacedBy = sorted
+                  `proposed` of the element rows leaving d, removeIn from taxonomy.json, cascade = spikes.json S-4
+                  `cascade` (read by core session_check.py for the trim wording, AC-105-2), trimHint = TRIM_HINT
+                  plugins with approxTokens from docs/taxonomy/cost-measured.json (B5-08) when it measures them,
+                  else the analysis 3.2 estimate (taxcheck_cost.ESTIMATES).
+                  partial: every other source plugin of moved element rows (sdlc first): {from, notice, to:
+                  {element name: destination}}; sdlc's notice is "required" when S-2 failed, else "advisory".
+                  moved: the moved element rows {from "<cur>:<name>", to "<prop>:<name>", kind}, sorted by
+                  (current, proposed, kind, name) (99 rows, read by session_check.py and migrate.py).
+                  Serialised with dump_new_json (sorted keys, indent 2, LF).
+
+element_tags (design 2.3) is added by the task that owns element-tags.json (B6b-02).
 Standard library only; every open() uses encoding="utf-8".
 """
 import json
@@ -39,7 +51,7 @@ import re
 import sys
 from pathlib import Path
 
-from gen_taxonomy import OwnedKey, WholeFile
+from gen_taxonomy import OwnedKey, WholeFile, dump_new_json
 
 REPO = Path(__file__).resolve().parents[1]
 _ELEMENTS_DIR = str(REPO / "plugins" / "core" / "scripts")
@@ -52,6 +64,12 @@ TAXONOMY = "docs/taxonomy/taxonomy.json"
 MAPPING = "docs/taxonomy/mapping.json"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 TIER_MAP = "docs/skill-intake/tier-map.json"
+SPIKES = "docs/taxonomy/spikes.json"
+COST_MEASURED = "docs/taxonomy/cost-measured.json"
+DEPRECATED_DATA = "plugins/core/data/deprecated-plugins.json"
+DEPRECATED_MARKET = "act"
+TRIM_HINT = ("lang-toolkit", "agentic")                 # design 2.3 / 2.10: the two largest replacements
+ELEMENT_ROW_KINDS = ("S", "A", "W", "C")
 ALLINONE = "allinone"
 PLUGIN_JSON = "plugins/%s/.claude-plugin/plugin.json"
 NO_PLUGIN = "-"
@@ -278,9 +296,76 @@ def t_shell_deps(ctx):
     return [OwnedKey(PLUGIN_JSON % d, "/dependencies", shell_dependencies(rows, d)) for d in shells]
 
 
+def _optional_json(ctx, rel):
+    try:
+        return ctx.load_json(rel)
+    except FileNotFoundError:
+        return None
+    except ValueError as e:
+        raise MetaError("%s not JSON (%s)" % (rel, e))
+
+
+def measured_tokens(measured):
+    """{plugin: alwaysOn} of cost-measured.json (entries are {"alwaysOn": n, ...} or a bare integer)."""
+    out = {}
+    for p, v in ((measured or {}).get("plugins") or {}).items():
+        if isinstance(v, dict):
+            v = v.get("alwaysOn")
+        if isinstance(v, int) and not isinstance(v, bool):
+            out[p] = v
+    return out
+
+
+def deprecated_data(tax, rows, spikes, measured, estimates):
+    """The deprecated-plugins.json object (design 2.3). Pure."""
+    moved = [r for r in rows if r.get("kind") in ELEMENT_ROW_KINDS and r.get("current") and r.get("proposed")
+             and r["current"] != r["proposed"]]
+    dep = tax.get("deprecated") or {}
+    if not isinstance(dep, dict):
+        raise MetaError("taxonomy.json deprecated must map plugin -> {removeIn}")
+    s4 = (spikes or {}).get("S-4") or {}
+    tokens = dict(estimates)
+    tokens.update(measured_tokens(measured))
+    plugins = []
+    for name in sorted(dep):
+        remove_in = (dep[name] or {}).get("removeIn")
+        if not isinstance(remove_in, str) or not remove_in:
+            raise MetaError("taxonomy.json deprecated.%s has no removeIn" % name)
+        hints = []
+        for p in TRIM_HINT:
+            if p not in tokens:
+                raise MetaError("no measured or estimated tokens for trim hint %s" % p)
+            hints.append({"plugin": p, "approxTokens": tokens[p]})
+        plugins.append({"name": name, "marketplace": DEPRECATED_MARKET,
+                        "replacedBy": sorted({r["proposed"] for r in moved if r["current"] == name}),
+                        "removeIn": remove_in, "cascade": s4.get("cascade") is True, "trimHint": hints})
+    s2_failed = ((spikes or {}).get("S-2") or {}).get("verdict") == "fail"
+    partial = []
+    for src in sorted({r["current"] for r in moved} - set(dep), key=lambda x: (x != "sdlc", x)):
+        notice = ("required" if s2_failed else "advisory") if src == "sdlc" else "advisory"
+        partial.append({"from": src, "notice": notice,
+                        "to": {r["name"]: r["proposed"] for r in moved if r["current"] == src}})
+    mv = [{"from": "%s:%s" % (r["current"], r["name"]), "to": "%s:%s" % (r["proposed"], r["name"]), "kind": r["kind"]}
+          for r in sorted(moved, key=lambda r: (r["current"], r["proposed"], r["kind"], r["name"]))]
+    return {"version": 1, "plugins": plugins, "partial": partial, "moved": mv}
+
+
+def t_deprecated(ctx):
+    tax = _taxonomy(ctx)
+    present = set(market_plugins(ctx.root))
+    shells = [d for d in deprecated_names(tax) if d in present]
+    if not shells or not all(is_shell(ctx.root, d) for d in shells):
+        return []
+    from taxcheck_cost import ESTIMATES
+    obj = deprecated_data(tax, _rows(ctx), _optional_json(ctx, SPIKES), _optional_json(ctx, COST_MEASURED),
+                          ESTIMATES)
+    return [WholeFile(DEPRECATED_DATA, dump_new_json(obj))]
+
+
 TARGETS = {
     "marketplace": t_marketplace,
     "tier_map": t_tier_map,
     "allinone_deps": t_allinone_deps,
     "shell_deps": t_shell_deps,
+    "deprecated": t_deprecated,
 }
