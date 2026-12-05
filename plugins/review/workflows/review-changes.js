@@ -192,11 +192,18 @@ function escapeDeep(v, depth) {
   for (const k of Object.keys(v)) if (k !== '__proto__') o[escapeGuard(k)] = escapeDeep(v[k], d + 1)
   return o
 }
-// Wraps the free-text fields of an external reviewer's finding; every other string (category, file and any field the reviewer
-// added, nested ones included) is escaped. The finding keeps `external: ref`.
+// Wraps the free-text fields of an external reviewer's finding (summary, detail). Structured fields are validated: file must look
+// like a single-line path (otherwise empty; the verifier uses the classifier's path for external findings anyway), line a
+// positive integer, severity an enum value (otherwise medium), category a short word (otherwise "other"). Every other string
+// (any field the reviewer added, nested ones included) is escaped. The finding keeps `external: ref`.
+const SAFE_FILE = /^[A-Za-z0-9_.@+-][A-Za-z0-9_.@+ /\\-]{0,299}$/
 function guardFinding(ref, f) {
   if (!f || typeof f !== 'object') return f
   const g = Object.assign(escapeDeep(f), { external: ref })
+  g.file = (typeof f.file === 'string' && SAFE_FILE.test(f.file)) ? f.file : ''
+  g.line = (Number.isInteger(f.line) && f.line > 0) ? f.line : 0
+  g.severity = ['high', 'medium', 'low'].includes(f.severity) ? f.severity : 'medium'
+  g.category = (typeof f.category === 'string' && /^[A-Za-z0-9_ -]{1,40}$/.test(f.category)) ? f.category : 'other'
   if (typeof f.summary === 'string') g.summary = guardWrap(ref, f.summary)
   if (typeof f.detail === 'string') g.detail = guardWrap(ref, f.detail)
   return g
@@ -361,7 +368,7 @@ const perFile = await pipeline(
             (f.external ? DATA_GUARD + '\n' : '') +
             'Try to refute the following review finding. Open the file at the path above and check it yourself. If it does not reproduce or the evidence is weak, answer real=false. When unsure, lean toward real=false. ' +
             'However, if you could not find or open the file and so could not reach a verdict at all, answer unreadable=true instead of real (distinct from a false-positive verdict).\n' +
-            `File: ${f.file}${f.line ? ':' + f.line : ''}\nSeverity: ${f.severity}\nFinding: ${f.summary}\nDetail: ${f.detail || ''}`,
+            `File: ${f.external ? path : f.file}${f.line ? ':' + f.line : ''}\nSeverity: ${f.severity}\nFinding: ${f.summary}\nDetail: ${f.detail || ''}`,
           { schema: VERDICT_SCHEMA, model: 'sonnet', effort: 'low', phase: 'Verify', label: `Verify:${path}` },
         ))
         // A failed verification agent (null) or a file-read failure is not discarded but kept as 'unverified' (prevents silent drops).

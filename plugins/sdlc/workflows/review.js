@@ -266,11 +266,19 @@ const LANG_ASKS = Object.assign(Object.create(null), {
   gdscript: 'Do an in-depth review of static typing, scene/node design, signals, lifecycle safety, and performance',
   dart: 'Do an in-depth review of widget best practices, state management, Dart idioms, performance, accessibility, and security',
 })
-// Wraps the free-text fields of an external reviewer's finding (DATA_GUARD); every other string (title, file and any field the
-// reviewer added, nested ones included) is escaped. The finding keeps `external: ref`.
+// Wraps the free-text fields of an external reviewer's finding (DATA_GUARD): title, detail and fix. Structured fields are
+// validated: file must look like a single-line path (otherwise empty), line a positive integer, severity an enum value (otherwise
+// medium). Every other string (any field the reviewer added, nested ones included) is escaped. `titleKey` keeps a short hash of
+// the raw title so duplicate detection still works on a wrapped title. The finding keeps `external: ref`.
+const SAFE_FILE = /^[A-Za-z0-9_.@+-][A-Za-z0-9_.@+ /\\-]{0,299}$/
+function _h32(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) }
 function guardFinding(ref, f) {
   if (!f || typeof f !== 'object') return f
   const g = Object.assign(escapeDeep(f), { external: ref })
+  g.file = (typeof f.file === 'string' && SAFE_FILE.test(f.file)) ? f.file : ''
+  g.line = (Number.isInteger(f.line) && f.line > 0) ? f.line : 0
+  g.severity = ['critical', 'high', 'medium', 'low'].includes(f.severity) ? f.severity : 'medium'
+  if (typeof f.title === 'string') { g.titleKey = _h32(f.title.toLowerCase().replace(/\s+/g, '')); g.title = guardWrap(ref, f.title) }
   if (typeof f.detail === 'string') g.detail = guardWrap(ref, f.detail)
   if (typeof f.fix === 'string') g.fix = guardWrap(ref, f.fix)
   return g
@@ -370,7 +378,7 @@ const RANK = { critical: 0, high: 1, medium: 2, low: 3 }
 const _nf = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, '')  // './a.java' and 'a.java' map to the same key
 // De-duplicate same location and title — on collision keep the 'highest severity' (dedup runs before sorting, so this prevents a high with the same key
 // being dropped in favour of a medium copy and undercounting unresolvedHigh). title is lower-cased, whitespace-stripped, first 40 chars (non-Latin text preserved).
-const _dk = (f) => `${_nf(f.file)}:${f.line || 0}:${String(f.title || '').toLowerCase().replace(/\s+/g, '').slice(0, 40)}`
+const _dk = (f) => `${_nf(f.file)}:${f.line || 0}:${f.titleKey ? 'x:' + f.titleKey : String(f.title || '').toLowerCase().replace(/\s+/g, '').slice(0, 40)}`
 const _byKey = new Map()
 const _rk = (s) => (RANK[s] == null ? 9 : RANK[s])
 for (const f of all) {
@@ -389,6 +397,7 @@ async function consolidate(list) {
       'In the following list of review findings, group by number the items that point to "the same root defect in the same file". ' +
         'Even if the line numbers differ slightly or the wording or language (e.g. Korean/English) differs, the same defect belongs in one group. Never group different defects (even on the same line, a different cause means separate groups). ' +
         'Every number must appear exactly once in exactly one group (an item on its own is a single-element group [n]).\n' +
+        (list.some((f) => f.external) ? DATA_GUARD + '\n' : '') +
         JSON.stringify(list.map((f, i) => ({ n: i, file: f.file, line: f.line, severity: f.severity, title: f.title }))),
       { schema: GROUP_SCHEMA, model: 'sonnet', effort: 'low', phase: 'Verify', label: 'semantic duplicate merge' },
     )
