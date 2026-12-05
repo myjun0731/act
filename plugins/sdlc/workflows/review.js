@@ -96,12 +96,12 @@ const verified = await pipeline(
 // Failures (not installed, agent errors) are absorbed by try/catch·parallel → the run completes with the layer-1 generic 4 dimensions.
 function reviewerFor(type) {
   switch (type) {
-    case 'java': return { agentType: 'dev-toolkit:java-reviewer', ask: 'Do an in-depth review of Spring/JPA layering, transactions, concurrency correctness, security, and maintainability at the code-idiom level' }
-    case 'sql_mapper': return { agentType: 'dev-toolkit:sql-pro', ask: 'Do an in-depth check of SQL correctness, indexes and execution plans, consistency across the 5 dialects (postgresql·tibero·oracle·mysql·mariadb), and MariaDB→PostgreSQL migration pitfalls (setString on integers, casts of varchar date/time columns, function/syntax differences)' }
-    case 'frontend_react': return { agentType: 'dev-toolkit:react-reviewer', ask: 'Do an in-depth review of hook correctness, render performance, server/client boundaries, accessibility, and security' }
-    case 'frontend_vue': return { agentType: 'dev-toolkit:vue-reviewer', ask: 'Do an in-depth review of Composition API correctness, reactivity, component structure, and template security' }
-    case 'frontend_ts': return { agentType: 'dev-toolkit:typescript-reviewer', ask: 'Do an in-depth review of type safety, async correctness, and Node/web security' }
-    case 'migration': case 'schema': return { agentType: 'dev-toolkit:database-architect', ask: 'Do an in-depth review of schema design, constraints, indexes, and migration safety (zero downtime, rollback, data integrity)' }
+    case 'java': return { agentType: 'lang-toolkit:java-reviewer', ask: 'Do an in-depth review of Spring/JPA layering, transactions, concurrency correctness, security, and maintainability at the code-idiom level' }
+    case 'sql_mapper': return { agentType: 'data-db:sql-pro', ask: 'Do an in-depth check of SQL correctness, indexes and execution plans, consistency across the 5 dialects (postgresql·tibero·oracle·mysql·mariadb), and MariaDB→PostgreSQL migration pitfalls (setString on integers, casts of varchar date/time columns, function/syntax differences)' }
+    case 'frontend_react': return { agentType: 'web-frontend:react-reviewer', ask: 'Do an in-depth review of hook correctness, render performance, server/client boundaries, accessibility, and security' }
+    case 'frontend_vue': return { agentType: 'web-frontend:vue-reviewer', ask: 'Do an in-depth review of Composition API correctness, reactivity, component structure, and template security' }
+    case 'frontend_ts': return { agentType: 'lang-toolkit:typescript-reviewer', ask: 'Do an in-depth review of type safety, async correctness, and Node/web security' }
+    case 'migration': case 'schema': return { agentType: 'data-db:database-architect', ask: 'Do an in-depth review of schema design, constraints, indexes, and migration safety (zero downtime, rollback, data integrity)' }
     default: return LANG_REVIEWERS[type] || null
   }
 }
@@ -161,7 +161,7 @@ const SEC_PROMPT =
 let sec = null
 let secMissing = false
 try {
-  sec = await agent(SEC_PROMPT, { agentType: 'dev-toolkit:security-reviewer', schema: FIND_SCHEMA, phase: 'Review', label: 'security (always-on)' })
+  sec = await agent(SEC_PROMPT, { agentType: 'security:security-reviewer', schema: FIND_SCHEMA, phase: 'Review', label: 'security (always-on)' })
   if (!sec) log('⚠ security-reviewer returned no result (stopped or failed) — not re-run on the generic agent')
 } catch (e) {
   const msg = String((e && e.message) || e).slice(0, 160)

@@ -357,7 +357,7 @@ CI=true vitest run --coverage
 ## Related
 
 - Skills: [react-patterns](../react-patterns/SKILL.md), [accessibility](../accessibility/SKILL.md), (if the dev-toolkit plugin is installed) `dev-toolkit:e2e-testing` and `dev-toolkit:test-driven-development`
-- Agents: (if the dev-toolkit plugin is installed) `dev-toolkit:react-reviewer` (reviews test quality during code review)
+- Agents: (if the dev-toolkit plugin is installed) `web-frontend:react-reviewer` (reviews test quality during code review)
 
 ## Examples
 

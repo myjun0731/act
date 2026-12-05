@@ -84,6 +84,14 @@ RULES_PAYLOAD_DEST = (
 )
 
 
+# Non-element assets a bundle creates (design 2.9); the row's `added` declares them to `check_taxonomy preserve`.
+NONELEM_ADDED = {
+    "agentic|notice|THIRD_PARTY_NOTICES.md": "B2",
+    "data-db|docs|workflows/README.md": "B2",
+    "lang-toolkit|rules-payload|rules-payload/README.md": "B2",
+}
+
+
 class InputError(Exception):
     pass
 
@@ -280,12 +288,14 @@ def nonelem_row(e, element_dest):
     plugin, kind, name = e["plugin"], e["kind"], e["name"]
     row = {"current": plugin, "kind": kind, "name": name, "proposed": plugin, "ruleId": "R9", "reason": ""}
     if kind == "rules-payload":
-        for pat, dest, why in RULES_PAYLOAD_DEST:
+        for pat, dest, why in (RULES_PAYLOAD_DEST if plugin == "dev-toolkit" else ()):
             if fnmatch.fnmatchcase(name, pat):
                 row["proposed"], row["reason"] = dest, why
                 break
         else:
-            row["reason"] = "R9: rule payload file not listed in analysis 3.4; stays with its plugin"
+            row["reason"] = ("R9: lang-toolkit part of the split payload README (design 2.9); stays with lang-toolkit"
+                             if (plugin, name) == ("lang-toolkit", "rules-payload/README.md") else
+                             "R9: rule payload file not listed in analysis 3.4; stays with its plugin")
     elif kind in ("hooks", "settings-payload"):
         row["reason"] = f"R9: {kind} asset follows R0; harness paths are fixed to {plugin}"
     elif kind == "notice":
@@ -308,6 +318,8 @@ def nonelem_row(e, element_dest):
     else:
         row["reason"] = f"R9: plugin-level document of {plugin}; each plugin keeps its own (REQ-030)"
     row["tags"] = []
+    if f"{plugin}|{kind}|{name}" in NONELEM_ADDED:
+        row["added"] = NONELEM_ADDED[f"{plugin}|{kind}|{name}"]
     return row
 
 

@@ -91,8 +91,8 @@
     },
     {
       "type": "workflow",
-      "workflow": "^dev-toolkit:sql-db-audit$",
-      "throw": "workflow 'dev-toolkit:sql-db-audit' failed"
+      "workflow": "^data-db:sql-db-audit$",
+      "throw": "workflow 'data-db:sql-db-audit' failed"
     },
     {
       "type": "workflow",

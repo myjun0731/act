@@ -168,7 +168,7 @@ Exact direct dependency pins do not prove full transitive reproducibility, safe 
 
 ## Related Skills
 
-- `dev-toolkit:mcp-builder` (if dev-toolkit is installed) — MCP server design, tools, resources, prompts, and transports.
+- `agentic:mcp-builder` (if agentic is installed) — MCP server design, tools, resources, prompts, and transports.
 - `security:security-review` (if the security plugin is installed) — broader application-security checklist.
 - `security:security-scan` (if the security plugin is installed) — broader security scanning workflow.
 

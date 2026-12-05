@@ -372,7 +372,7 @@ const perPair = await parallel(
     const instr = 'Classify, from a migration perspective, the **deterministically computed list of structural differences (diffs)** between baseline "' + baseL + '" (' + safeLabel(pair.base.dialect) + ') and target "' + otherL + '" (' + safeLabel(pair.other.dialect) + '). ' +
       'Severity criteria: data loss/incompatibility (table or column dropped, type narrowed e.g. varchar(200)→varchar(100), semantically incompatible e.g. tinyint(1)/smallint→boolean, character datetime e.g. varchar(14)→timestamp, PK changed, auto-increment/identity lost)=high; index dropped, default changed=medium; table or column added (nullable), type widened (varchar→text), dialect equivalent (e.g. int(11)→integer)=low. ' +
       'Name MariaDB→PostgreSQL traps (integer setString, varchar(14) casts, date_format, substring_index) in detail as candidates (authoritative verdicts are delegated to the domain plugins). Apply the postgresql-table-design, postgres-patterns and mysql-patterns skill guidance if available.'
-    return classify(diffs, baseL, otherL, 'dev-toolkit:database-architect', 'Classify', 'Classify:' + otherL, instr)
+    return classify(diffs, baseL, otherL, 'data-db:database-architect', 'Classify', 'Classify:' + otherL, instr)
   }),
 )
 const confirmed = perPair.flat().filter(Boolean)
@@ -413,7 +413,7 @@ if (optDataProfile) {
         log(pair.other.label + ': ' + pdiffs.length + ' deterministic profile differences')
         const instr = 'Classify, from a migrated-data perspective, the **deterministically computed list of aggregate profile differences (diffs)** (row count, NULL ratio, distinct) between baseline "' + baseL + '" and target "' + otherL + '". ' +
           'Severity criteria: signs of data loss during migration (sharp drop in row count, NULL ratio rising significantly from 0)=high to medium; distinct changes and small fluctuations=low. Write each item\'s migration meaning and a check recommendation in detail. Never write actual values.'
-        return classify(pdiffs, baseL, otherL, 'dev-toolkit:database-optimizer', 'Profile', 'Profile:' + otherL, instr)
+        return classify(pdiffs, baseL, otherL, 'data-db:database-optimizer', 'Profile', 'Profile:' + otherL, instr)
       }),
     )
     profileFindings = perProfile.flat().filter(Boolean)
@@ -441,7 +441,7 @@ const report = await agent(
     'Structure: (1) summary (baseline, targets, scope, provenance, difference count; if there are no differences, state PASS; if meta.dataProfile=true, show an "includes data profile" warning badge, and if there is a profileNote, show that notice at the top), (2) severity-ordered difference table (target · object · category/kind · severity · summary · recommendation), (3) migration decision record (ADR: context, alternatives, decision, consequences). ' +
     'findings is a deterministically computed complete list: reflect **every item, without omission,** in the table. Write only structural/aggregate differences and never include actual data values. Do not output connection info, internal IPs or DSNs. If any snapshot had fields outside the contract discarded (sanitized), state it as a warning at the top of the report.\n' +
     dataBlock({ meta: reportMeta, findings: confirmedAll }),
-  { agentType: 'dev-toolkit:database-architect', label: 'Diff report' },
+  { agentType: 'data-db:database-architect', label: 'Diff report' },
 )
 // The report agent occasionally leaks its tool call into the body (`SubagentHandback({message: `…`})` + a trailer — observed in a real run). Keep only the body.
 function cleanReport(s) {

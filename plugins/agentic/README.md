@@ -1,13 +1,36 @@
 # agentic
 
-에이전트와 LLM 애플리케이션을 설계하고 점검할 때 쓰는 스킬 모음이다. 에이전트 보안 하드닝, 아키텍처 감사, 벤치마크 최적화부터 멀티에이전트·병렬 오케스트레이션과 자율 루프 설계(parallel-execution-optimizer, agentic-os, loop-design-check 등)까지 다룬다.
+에이전트와 LLM 애플리케이션을 설계하고 점검할 때 쓰는 스킬 모음이다. 아키텍처 감사, 벤치마크 최적화, MCP 서버 개발(mcp-builder)부터 멀티에이전트·병렬 오케스트레이션과 자율 루프 설계(parallel-execution-optimizer, agentic-os, loop-design-check 등)까지 다룬다. 에이전트 보안 하드닝(agent-security-hardening)은 3.0.0부터 `security` 플러그인에 있다.
 
 ```
 claude plugin install agentic@act
 ```
 
 - allinone에 포함된다. allinone을 설치하면 함께 설치된다.
-- 포함된 제3자 자료의 라이선스 고지는 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.
+- 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)(Apache-2.0, mcp-builder), 출처와 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)(ECC 등 MIT)에 있다.
+
+## 이전 위치
+
+3.0.0 플러그인 재편으로 이 플러그인에 들어오고 나간 요소의 옛 호출명과 새 호출명이다. 아래 두 표는 생성기가 채우므로 손으로 고치지 않는다.
+
+- 들어옴: `mcp-builder` 스킬(dev-toolkit에서). 고지는 THIRD_PARTY_NOTICES.md로 함께 옮겼다.
+- 나감: `agent-security-hardening` 스킬(`security` 플러그인으로). 보안 역할을 한 플러그인에 모으기 위해서다. 그 스킬을 계속 쓰려면 `claude plugin install security@act`로 security를 설치한다.
+
+들어온 요소:
+
+<!-- gen:moved-in -->
+| 종류 | 이전 호출명 | 새 호출명 |
+|---|---|---|
+| skill | `dev-toolkit:mcp-builder` | `agentic:mcp-builder` |
+<!-- /gen:moved-in -->
+
+나간 요소:
+
+<!-- gen:moved-out -->
+| 종류 | 이전 호출명 | 새 호출명 |
+|---|---|---|
+| skill | `agentic:agent-security-hardening` | `security:agent-security-hardening` |
+<!-- /gen:moved-out -->
 
 ## 구성
 
@@ -22,7 +45,6 @@ claude plugin install agentic@act
 | `agent-introspection-debugging` | Structured self-debugging workflow for AI agent failures using capture, diagnosis, contained recovery, and introspection reports. |
 | `agent-payment-x402` | Add x402 payment execution to AI agents with per-task budgets, spending controls, and non-custodial wallets. |
 | `agent-runtime-gateway-smoke-test` | Verify a local agent API, temporary gateway tunnel, and remote sandbox callback with a tool-free task, then restore the original app connection. |
-| `agent-security-hardening` | Security hardening guidance for AI agent frameworks that process untrusted content, invoke tools, write workspace files, manage runtime identifiers, … |
 | `agent-self-evaluation` | Self-rates a completed task's output on 5 axes — accuracy, completeness, clarity, actionability, conciseness — with concrete evidence per criterion. |
 | `agentic-engineering` | Operate as an agentic engineer using eval-first execution, decomposition, and cost-aware model routing. |
 | `agentic-os` | Build persistent multi-agent operating systems on Claude Code. |
@@ -45,6 +67,7 @@ claude plugin install agentic@act
 | `hookify-rules` | Create and configure hookify rules — markdown files with YAML frontmatter that match bash, file, prompt, or stop events by regex or conditions and wa… |
 | `iterative-retrieval` | Pattern for progressively refining context retrieval to solve the subagent context problem. |
 | `loop-design-check` | Design a goal-oriented agent loop or review one for failure modes: spinning, Goodhart-gaming the verifier, or running a wrong answer to completion. |
+| `mcp-builder` | Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. |
 | `parallel-execution-optimizer` | Speed up a task by turning it into a dependency graph of parallel lanes with a lane matrix, batched reads and checks, write surfaces isolated by file… |
 | `prompt-caching-strategy` | Optimize LLM prompt caching hit rate to reduce API costs and improve latency. |
 | `ralphinho-rfc-pipeline` | Split an RFC into a multi-agent execution DAG — decompose into work units with dependencies and acceptance tests, run research, plan, implement, test… |

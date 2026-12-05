@@ -6059,7 +6059,7 @@
  },
  "terminal-opener": {
   "tier": "A",
-  "plugin": "dev-toolkit",
+  "plugin": "core",
   "domain": "general",
   "note": "",
   "description": "Open an executable and its argument array in a visible terminal window through a reusable, shell-free launch plan with dry-run, JSON, capability detection, detached fallback, and standalone recovery m",

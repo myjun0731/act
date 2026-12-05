@@ -89,7 +89,7 @@ function dimensionsFor(kind) {
   const dims = [
     {
       key: 'correctness',
-      agentType: 'dev-toolkit:sql-pro',
+      agentType: 'data-db:sql-pro',
       ask: 'check SQL correctness and index/execution-plan (EXPLAIN) optimization. Apply the sql-optimization-patterns skill guidance if available',
     },
     {
@@ -108,13 +108,13 @@ function dimensionsFor(kind) {
   if (kind === 'ddl') {
     dims.push({
       key: 'schema',
-      agentType: 'dev-toolkit:database-architect',
+      agentType: 'data-db:database-architect',
       ask: 'check schema design, constraints, indexes and migration safety. Apply the postgresql-table-design skill guidance if available',
     })
   } else {
     dims.push({
       key: 'optimize',
-      agentType: 'dev-toolkit:database-optimizer',
+      agentType: 'data-db:database-optimizer',
       ask: 'check optimization for slow queries, N+1, index gaps and unnecessary full scans',
     })
   }

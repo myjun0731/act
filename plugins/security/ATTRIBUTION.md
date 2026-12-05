@@ -22,3 +22,16 @@
 ## W5 추가 (0.1.0에 포함)
 - security-scan — AgentShield CLI(`ecc-agentshield`, https://github.com/affaan-m/agentshield)로 `.claude/` 설정을 감사한다. ECC 하네스가 아니라 독립 npm 도구라서 남겼고, `npx`가 내려받아 실행한다는 점과 버전 고정 방법을 `> **Requires:**` 줄에 적었다.
   설치·실행 예시를 실제 CLI에 맞게(`agentshield` 명령, `scan --path .`, `--path` 없을 때 검사 위치) 고치고, `--opus` 분석이 `ANTHROPIC_API_KEY`로 과금된다는 점을 적었다.
+
+## 다른 act 플러그인에서 옮겨 온 요소 (플러그인 분류 개편 B2)
+
+아래 요소는 act 안에서 소유 플러그인만 바뀌었다. 출처·라이선스는 옮기기 전과 같고, 원래 플러그인의 고지 항목을 여기로 옮겼다.
+이동 전후 호출명은 README의 "이전 위치" 표와 `docs/taxonomy/RENAMES.md`에 있다.
+
+| 요소 | 이전 플러그인 | 출처 | 변경 |
+|---|---|---|---|
+| 에이전트 `security-reviewer` | dev-toolkit | ECC(https://github.com/affaan-m/ECC), MIT, © 2026 Affaan Mustafa | dev-toolkit 시절 ECC 원본과 달라진 내용 그대로(frontmatter 메타데이터 보존). 이번 이동에서는 호출명만 `security:security-reviewer` → `security:security-reviewer` |
+| 스킬 `agent-security-hardening` | agentic | ECC(https://github.com/affaan-m/ECC), MIT, © 2026 Affaan Mustafa. `metadata.origin: ECC` | agentic 시절 변경 그대로: `security-review`·`security-scan` 참조를 조건부 `security:` 참조로, 보이지 않는 이슈를 가리키던 "the issue-defined hard maximum" → "a hard maximum". 이 이동에서 본문은 바꾸지 않았다(조건부 참조 대상이 이제 같은 플러그인이다) |
+| 규칙 `rules-payload/common/security.md` | dev-toolkit | ECC 커밋 `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`의 `rules/common/security.md`, MIT | 원본 그대로. 경로만 `plugins/dev-toolkit/rules-payload/` → `plugins/security/rules-payload/` |
+
+- 이 세 요소도 위 MIT 표기 대상이다. 재배포 시 본 표기를 유지할 것.

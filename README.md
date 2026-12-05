@@ -50,26 +50,26 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | 플러그인 | 상태 | 내용 |
 |---|---|---|
 | allinone | 0.5.5 | act의 기본 묶음을 한 번에 설치하는 메타 플러그인이다. core·dev-toolkit·sdlc·design-eng·agentic·overkill·recursive-research와 공식 플러그인 8종이 함께 설치된다. |
-| dev-toolkit | 0.12.8 | Java·Spring·DB·레거시 개발에 쓰는 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개를 담은 기본 개발 도구다. 설계, 디버깅, TDD, PICT 조합 시험, 코드 품질 점검, Jira·CodeScene 같은 외부 연동(MCP 필요)까지 다룬다. allinone 포함. |
-| core | 0.5.9 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 5개로 `~/.claude` 설정을 정리하고 스킬 품질을 점검한다. allinone 포함. |
-| sdlc | 0.7.2 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
+| dev-toolkit | 0.12.9 | 레거시·설계·디버깅·TDD에 쓰는 스킬 40개, 동적 워크플로 7개, 리뷰·구현 에이전트 5개를 담은 기본 개발 도구다. PICT 조합 시험, 코드 품질 점검, Jira·CodeScene 같은 외부 연동(MCP 필요)까지 다룬다. Java·Spring은 lang-toolkit, DB는 data-db, 배포·컨테이너는 infra-devops, 프론트엔드 리뷰어는 web-frontend, 보안 리뷰어는 security로 옮겼다. allinone 포함. |
+| core | 0.5.10 | 비밀 파일 가드와 prettier 훅, 상태줄, `/remember`·`/recall` 메모리 커맨드를 제공하는 공통 기반이다. `/core:setup`으로 규칙을 설치하고, 스킬 7개로 `~/.claude` 설정을 정리·점검하고 스킬 품질을 확인하며 새 터미널 창을 연다. allinone 포함. |
+| sdlc | 0.7.3 | 분석→설계→구현→테스트→리뷰→보고서를 동적 워크플로 7개로 이어 주는 개발 파이프라인이다(`/sdlc:pipeline`). 분석·설계는 정한 품질 점수에 닿을 때까지 반복하고, 회고 스킬 `/sdlc:retro`와 HITL 질문 형식 `pipeline/hitl-gate.md`도 들어 있다. allinone 포함. |
 | research | 0.1.0 | 분석 역할 플러그인이다. 요구·수용 기준 정리, 선행 조사, 코드 이해, 영향 분석을 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
 | arch | 0.1.0 | 설계 역할 플러그인이다. 아키텍처, API·계약, ADR, 설계안 비교를 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
 | build | 0.1.0 | 구현 역할 플러그인이다. 언어 중립 코딩 표준·구현 패턴, 빌드 오류 복구, 체계적 디버깅, git 통합을 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
 | review | 0.1.0 | 리뷰 역할 플러그인이다. 변경·커밋·릴리스 준비 리뷰와 머지 게이트를 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
 | docs | 0.1.0 | 문서 역할 플러그인이다. 문서 거버넌스, ADR, 지식 관리, 모듈 거버넌스, 성장 기록, 코드 투어를 맡는다. 지금은 골격만 있고, 요소는 3.0.0 분류 개편에서 dev-toolkit·sdlc에서 옮겨 온다. |
-| agentic | 0.4.6 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
+| agentic | 0.4.7 | 에이전트의 아키텍처, 루프, 파이프라인을 설계하고 평가하는 스킬 41개다. 에이전트 보안 설계와 멀티에이전트 협의 방법도 다룬다. allinone 포함. |
 | design-eng | 0.2.3 | UI 디자인과 애니메이션 작업용 스킬 7개다. 화면 동작을 다듬거나 애니메이션을 넣을 곳을 찾을 때 쓴다. allinone 포함. |
 | overkill | 0.1.4 | 실용적인 답 대신 고급 자료구조·분산 알고리즘·니치 프레임워크 같은 극대화된 대안을 복잡도 점수와 함께 보여 준다. 지금 방식보다 나은 선택지가 있는지 넓게 살펴볼 때 쓴다. allinone 포함. |
 | recursive-research | 2.2.2 | 질문을 하위 질문으로 나눠 재귀적으로 조사하고 출처마다 신뢰 등급을 매긴다. 디스크 체크포인트가 있어 컨텍스트가 압축돼도 조사를 이어 갈 수 있다. allinone 포함. |
-| lang-toolkit | 0.2.4 | C++·C#·F#·Go·Kotlin·Python·Rust·TypeScript 등 언어와 Django·FastAPI·Laravel·NestJS·Rails 같은 백엔드 프레임워크 스킬 43개, 언어별 리뷰어·빌드 해결 에이전트 17개다. allinone 미포함. |
-| security | 0.1.3 | 보안 리뷰, OWASP Top 10:2025 외곽 진단, 버그바운티, 리버스 엔지니어링, 트레이딩 에이전트 보안, Claude 설정 보안 스캔 스킬 6개다. allinone 미포함. |
-| data-db | 0.1.3 | ClickHouse와 Redis 스킬 2개다. 관계형 DB 스킬은 dev-toolkit에 있으며, allinone 미포함. |
-| web-frontend | 0.2.5 | React·Vue·Angular·Nuxt·Next.js·Vite, 접근성·i18n·모션·디자인 시스템·SEO 스킬 22개와 React 빌드 오류를 고치는 에이전트다. allinone 미포함. |
-| mobile | 0.3.1 | Android/KMP·Compose·Flutter 스킬 5개와 Flutter 리뷰어·Dart 빌드 해결 에이전트 2개다. allinone 미포함. |
-| infra-devops | 0.1.4 | Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단 스킬 15개다. allinone 미포함. |
+| lang-toolkit | 0.2.5 | C++·C#·F#·Go·Kotlin·Python·Rust·TypeScript 등 언어와 Django·FastAPI·Laravel·NestJS·Rails 같은 백엔드 프레임워크, Java·Spring·JPA·MyBatis 스킬 50개, 언어별 리뷰어·빌드 해결 에이전트 21개다. allinone 미포함. |
+| security | 0.1.4 | 보안 리뷰, OWASP Top 10:2025 외곽 진단, 버그바운티, 리버스 엔지니어링, 트레이딩 에이전트 보안, 에이전트 보안 강화, Claude 설정 보안 스캔 스킬 7개와 보안 리뷰 에이전트다. allinone 미포함. |
+| data-db | 0.1.4 | PostgreSQL·MySQL 스키마 설계와 쿼리 튜닝, 마이그레이션, 대량 적재, ClickHouse·Redis 스킬 9개, DB 설계·최적화·리뷰 에이전트 4개, 이관 점검 동적 워크플로 4개다. allinone 미포함. |
+| web-frontend | 0.2.6 | React·Vue·Angular·Nuxt·Next.js·Vite, 접근성·i18n·모션·디자인 시스템·SEO, 웹 아티팩트 빌더 스킬 23개와 React·Vue 리뷰어, React 빌드 오류를 고치는 에이전트다. allinone 미포함. |
+| mobile | 0.3.2 | Android/KMP·Compose·Flutter 스킬 5개와 Flutter 리뷰어·Dart 빌드 해결 에이전트 2개다. allinone 미포함. |
+| infra-devops | 0.1.5 | Kubernetes·Terraform·Flox·Uncloud, 홈랩 네트워크(VLAN·DNS·WireGuard), 네트워크 진단, Docker·배포·카나리 점검·모니터링 대시보드 스킬 19개다. allinone 미포함. |
 | web3 | 0.1.3 | DeFi AMM 보안, EVM 토큰 소수점, keccak256 해시, 예측시장 오라클과 리스크를 검토하는 스킬 5개다. allinone 미포함. |
-| ml | 0.2.3 | PyTorch 패턴, ML 도입, 추천 파이프라인, 벵골어 NLP, MLE 워크플로 스킬 5개와 PyTorch 빌드 해결 에이전트다. allinone 미포함. |
+| ml | 0.2.4 | PyTorch 패턴, ML 도입, 추천 파이프라인, 벵골어 NLP, MLE 워크플로 스킬 5개와 PyTorch 빌드 해결 에이전트다. allinone 미포함. |
 | media-docs | 0.1.6 | Manim 영상, UI 데모 녹화, HTML 슬라이드와 fal.ai·VideoDB·Nutrient·Google Workspace·Blender 연동 스킬 9개다. allinone 미포함. |
 | obsidian | 0.1.4 | Obsidian 볼트를 Claude에서 읽고 쓰게 해 주는 MCP 서버다. allinone 미포함. MCP 서버와 설치 때 입력하는 API 키(userConfig)가 있어야 동작하므로 필요한 사람만 따로 설치한다: `claude plugin install obsidian@act`. |
 | qa | 0.1.1 | 브라우저 시험 도구의 역할, 시험 계층, 스냅샷 기준선 정책, 외부 QA 플러그인 설치 방법을 정리한 안내 문서다(훅·스킬 없음). allinone 미포함. |
@@ -84,7 +84,7 @@ claude plugin marketplace add anthropics/claude-plugins-official
 <!-- gen:roles -->
 | 역할 | 플러그인 | 요소 수 | 설치 명령 | allinone 포함 | 상시 토큰 |
 |---|---|---|---|---|---|
-| foundation | core | 7 | `claude plugin install core@act` | 포함 | 379 |
+| foundation | core | 9 | `claude plugin install core@act` | 포함 | 379 |
 | foundation | runguard | 5 | `claude plugin install runguard@act` | 미포함 | - |
 | foundation | sdlc | 26 | `claude plugin install sdlc@act` | 포함 | 1,785 |
 | research | research | 0 | `claude plugin install research@act` | 포함 | - |
@@ -94,12 +94,12 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | review | review | 0 | `claude plugin install review@act` | 포함 | - |
 | docs | docs | 0 | `claude plugin install docs@act` | 포함 | - |
 | object | agentic | 41 | `claude plugin install agentic@act` | 포함 | 3,632 |
-| object | data-db | 2 | `claude plugin install data-db@act` | 포함 | 134 |
-| object | infra-devops | 15 | `claude plugin install infra-devops@act` | 포함 | 1,320 |
-| object | security | 6 | `claude plugin install security@act` | 포함 | 483 |
-| stack | lang-toolkit | 60 | `claude plugin install lang-toolkit@act` | 포함 | 4,021 |
+| object | data-db | 17 | `claude plugin install data-db@act` | 포함 | 134 |
+| object | infra-devops | 19 | `claude plugin install infra-devops@act` | 포함 | 1,320 |
+| object | security | 8 | `claude plugin install security@act` | 포함 | 483 |
+| stack | lang-toolkit | 71 | `claude plugin install lang-toolkit@act` | 포함 | 4,021 |
 | stack | mobile | 7 | `claude plugin install mobile@act` | 포함 | 535 |
-| stack | web-frontend | 23 | `claude plugin install web-frontend@act` | 포함 | 1,794 |
+| stack | web-frontend | 26 | `claude plugin install web-frontend@act` | 포함 | 1,794 |
 | domain | design-eng | 7 | `claude plugin install design-eng@act` | 포함 | 647 |
 | domain | media-docs | 9 | `claude plugin install media-docs@act` | 포함 | 694 |
 | domain | ml | 6 | `claude plugin install ml@act` | 포함 | 457 |
@@ -107,7 +107,7 @@ claude plugin marketplace add anthropics/claude-plugins-official
 | domain | web3 | 5 | `claude plugin install web3@act` | 포함 | 419 |
 | vendored | overkill | 1 | `claude plugin install overkill@act` | 포함 | 240 |
 | vendored | recursive-research | 1 | `claude plugin install recursive-research@act` | 포함 | 81 |
-| shell | dev-toolkit | 90 | `claude plugin install dev-toolkit@act` | 미포함 | 6,190 |
+| shell | dev-toolkit | 53 | `claude plugin install dev-toolkit@act` | 미포함 | 6,190 |
 | bundle | allinone | 0 | `claude plugin install allinone@act` | - | - |
 
 > 요소 수는 skill·agent·workflow·command 합이다. 상시 토큰은 `docs/taxonomy/cost-baseline.json` 값이다.

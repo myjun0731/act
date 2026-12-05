@@ -45,7 +45,7 @@ Apply the Kotlin/Android security guidance before continuing:
 - keystore, token, and credential handling
 - platform-specific storage and permission risks
 
-If you find a CRITICAL security issue, report it at the top of your findings and recommend that the caller run `dev-toolkit:security-reviewer` before merge (if dev-toolkit is installed; otherwise recommend a dedicated security review). Then continue the remaining review.
+If you find a CRITICAL security issue, report it at the top of your findings and recommend that the caller run `security:security-reviewer` before merge (if security is installed; otherwise recommend a dedicated security review). Then continue the remaining review.
 
 ### Step 3: Read and Review
 
@@ -124,7 +124,7 @@ Button(onClick = onClick)
 - **Unsafe WebView/network config** — JavaScript bridges, cleartext traffic, permissive trust settings
 - **Sensitive logging** — Tokens, credentials, PII, or secrets emitted to logs
 
-If any CRITICAL security issue is present, list it first and recommend `dev-toolkit:security-reviewer` (if dev-toolkit is installed) before merge.
+If any CRITICAL security issue is present, list it first and recommend `security:security-reviewer` (if security is installed) before merge.
 
 ### Gradle & Build (LOW)
 

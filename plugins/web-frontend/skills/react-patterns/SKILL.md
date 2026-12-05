@@ -280,7 +280,7 @@ This skill is router-agnostic. The patterns above work with React Router, TanSta
 ## Related
 
 - Skills: [react-performance](../react-performance/SKILL.md) for the Vercel-derived performance ruleset, [frontend-patterns](../frontend-patterns/SKILL.md) for cross-framework UI concerns, [accessibility](../accessibility/SKILL.md), [angular-developer](../angular-developer/SKILL.md) for framework comparison
-- Agents: (if the dev-toolkit plugin is installed) `dev-toolkit:react-reviewer` for code review, `dev-toolkit:build-error-resolver` for build/bundler and TypeScript errors
+- Agents: (if the dev-toolkit plugin is installed) `web-frontend:react-reviewer` for code review, `dev-toolkit:build-error-resolver` for build/bundler and TypeScript errors
 - Tests: see [react-testing](../react-testing/SKILL.md)
 
 ## Examples

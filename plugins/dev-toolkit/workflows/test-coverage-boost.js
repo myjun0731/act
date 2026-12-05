@@ -84,7 +84,7 @@ if (wrote.length) {
     'New test files were just created. Detect the project build tool (Maven/Gradle, etc.), run the tests once and summarize the result: ' +
       'pass/fail counts, the new tests that failed and why (including compile errors), and suggested fixes. Take a java-build-resolver perspective.\n' +
       'Created files: ' + JSON.stringify(wrote.map((x) => ({ unit: x.unit, testFile: x.testFile }))),
-    { agentType: 'dev-toolkit:java-build-resolver', label: 'Build and test' },
+    { agentType: 'lang-toolkit:java-build-resolver', label: 'Build and test' },
   )
 }
 

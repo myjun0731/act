@@ -2,7 +2,7 @@
 
 생성물이다. 손으로 고치지 않는다. 원천은 `docs/taxonomy/mapping.json`, 다시 만들기는 `python scripts/gen_taxonomy.py --write --target mapping_md`.
 
-행 424개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
+행 427개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
 
 | 현재 | 종류 | 이름 | 제안 | 규칙 | 이유 | tags | adr |
 |---|---|---|---|---|---|---|---|
@@ -49,6 +49,7 @@
 | agentic | S | `token-budget-advisor` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | docs | `README.md` | agentic | R9 | R9: plugin-level document of agentic; each plugin keeps its own (REQ-030) | - | - |
 | agentic | notice | `ATTRIBUTION.md` | agentic | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
+| agentic | notice | `THIRD_PARTY_NOTICES.md` | agentic | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | allinone | docs | `README.md` | allinone | R9 | R9: plugin-level document of allinone; each plugin keeps its own (REQ-030) | - | - |
 | arch | docs | `README.md` | arch | R9 | R9: plugin-level document of arch; each plugin keeps its own (REQ-030) | - | - |
 | build | docs | `README.md` | build | R9 | R9: plugin-level document of build; each plugin keeps its own (REQ-030) | - | - |
@@ -69,6 +70,7 @@
 | data-db | S | `clickhouse-io` | data-db | R2 | 데이터 엔진 대상; R2 object rule: the data object belongs to data-db | - | - |
 | data-db | S | `redis-patterns` | data-db | R2 | 데이터 엔진 대상; R2 object rule: the data object belongs to data-db | - | - |
 | data-db | docs | `README.md` | data-db | R9 | R9: plugin-level document of data-db; each plugin keeps its own (REQ-030) | - | - |
+| data-db | docs | `workflows/README.md` | data-db | R9 | R9: generated workflow table of data-db (REQ-037); stays with data-db | - | - |
 | data-db | notice | `ATTRIBUTION.md` | data-db | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | data-db | notice | `THIRD_PARTY_NOTICES.md` | data-db | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | design-eng | S | `animation-vocabulary` | design-eng | R8 | 외부 사본 팩, NOTICE 유지 | - | - |
@@ -269,6 +271,7 @@
 | lang-toolkit | docs | `README.md` | lang-toolkit | R9 | R9: plugin-level document of lang-toolkit; each plugin keeps its own (REQ-030) | - | - |
 | lang-toolkit | notice | `ATTRIBUTION.md` | lang-toolkit | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | lang-toolkit | notice | `THIRD_PARTY_NOTICES.md` | lang-toolkit | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
+| lang-toolkit | rules-payload | `rules-payload/README.md` | lang-toolkit | R9 | R9: lang-toolkit part of the split payload README (design 2.9); stays with lang-toolkit | - | - |
 | media-docs | S | `blender-motion-state-inspection` | media-docs | R8 | 도메인 팩(미디어·문서 제작) | - | - |
 | media-docs | S | `fal-ai-media` | media-docs | R8 | 도메인 팩(미디어·문서 제작) | - | - |
 | media-docs | S | `frontend-slides` | media-docs | R8 | 도메인 팩(미디어·문서 제작) | - | - |

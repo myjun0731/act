@@ -127,7 +127,7 @@ const DIMENSIONS = [
   },
   {
     key: 'equivalence',
-    agentType: 'dev-toolkit:sql-pro',
+    agentType: 'data-db:sql-pro',
     ask: 'check before/after equivalence and integrity: results, ordering, NULL handling, numeric precision, possible data loss/truncation',
   },
   {

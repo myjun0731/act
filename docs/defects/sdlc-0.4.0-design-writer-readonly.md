@@ -59,7 +59,7 @@ The output of `grep -n "agentType" plugins/sdlc/workflows/*.js` was compared wit
 | implement.js:139 | dev-toolkit:build-error-resolver | fix the build | Read, Write, Edit, Bash, Grep, Glob | OK |
 | test.js:73 | dev-toolkit:test-automator | write test files | all | OK |
 | review.js:97-102, 126 | java-reviewer and other reviewers | return findings (schema) | read and Bash | OK. No write required |
-| review.js:138 | dev-toolkit:security-reviewer | return findings (schema) | Read, Grep, Glob, Bash | OK |
+| review.js:138 | security:security-reviewer | return findings (schema) | Read, Grep, Glob, Bash | OK |
 
 design.js:91 is the only place where a read-only agent is assigned to work that requires writing.
 

@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "ACT : Agentic Claude Toolkit. Claude Code 올인원 플러그인 마켓플레이스",
-    "version": "2.2.0-dev.1"
+    "version": "3.0.0-dev.0"
   },
   "plugins": [
     {
@@ -21,7 +21,7 @@
     {
       "name": "dev-toolkit",
       "source": "./plugins/dev-toolkit",
-      "description": "Java·Spring·DB·레거시·설계·디버깅·TDD·PICT·MCP·코드 품질·외부 연동 스킬 62개, 동적 워크플로 11개, 리뷰·구현 에이전트 16개, 테스트 커버리지 커맨드"
+      "description": "Java·Spring·DB·레거시·설계·디버깅·TDD·PICT·MCP·코드 품질·외부 연동 스킬 40개, 동적 워크플로 7개, 리뷰·구현 에이전트 5개, 테스트 커버리지 커맨드"
     },
     {
       "name": "design-eng",
@@ -56,7 +56,7 @@
     {
       "name": "lang-toolkit",
       "source": "./plugins/lang-toolkit",
-      "description": "언어·백엔드 프레임워크 스킬 43개 + 언어별 리뷰어·빌드 해결 에이전트 17개 (opt-in)"
+      "description": "언어·백엔드 프레임워크 스킬 50개 + 언어별 리뷰어·빌드 해결 에이전트 21개 (opt-in)"
     },
     {
       "name": "security",
@@ -71,7 +71,7 @@
     {
       "name": "web-frontend",
       "source": "./plugins/web-frontend",
-      "description": "웹 프론트엔드 스킬 22개 + react-build-resolver 에이전트 (opt-in)"
+      "description": "웹 프론트엔드 스킬 23개 + react-build-resolver 에이전트 (opt-in)"
     },
     {
       "name": "mobile",

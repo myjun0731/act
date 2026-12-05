@@ -451,7 +451,7 @@ def extract_and_check(root, plugins, skills_global):
         if any(d == f or d in f.parents for d in shell_dirs):
             continue  # the shell README carries the old -> new conversion table on purpose
         rel = f.relative_to(root).as_posix()
-        for ns, nm in doc_tokens(_read(f), plugins):
+        for ns, nm in doc_tokens(_strip_moved_regions(_read(f)), plugins):
             if nm not in names[ns]:
                 add("ERROR", "doc", f"{ns}:{nm}", rel, f"문서 토큰 '{ns}:{nm}' — '{ns}'에 스킬·에이전트·워크플로·커맨드 '{nm}' 없음", "doc-token")
 
@@ -477,6 +477,15 @@ def doc_files(root, plugins):
     if top.is_file():
         out.add(top)
     return sorted(out)
+
+
+_MOVED_REGION = re.compile(r"<!-- gen:(moved-in|moved-out) -->.*?<!-- /gen:\1 -->", re.S)
+
+
+def _strip_moved_regions(text):
+    """text without the generated old -> new tables of plugin READMEs (gen_taxonomy readme_moved). Like the shell
+    README and RENAMES.md they name the old call names on purpose; the rest of the file is still checked."""
+    return _MOVED_REGION.sub("", text or "")
 
 
 def doc_tokens(text, plugins):

@@ -2,6 +2,18 @@
 
 릴리스마다 `## [마켓플레이스 버전] - 날짜` 섹션을 하나씩 추가한다. `scripts/release.py`는 이 섹션이 없으면 태그를 만들지 않는다.
 
+## [3.0.0] - 2026-12-05
+
+**역할별 재분류 1차 이동 (B2).** dev-toolkit·agentic의 요소 44개를 역할이 맞는 플러그인으로 옮긴다. 옛 이름(`dev-toolkit:<이름>`)으로 부르던 곳은 새 이름으로 바꿨다. 각 플러그인 README의 "옮겨 온 요소"·"옮겨 간 요소" 표와 `docs/taxonomy/RENAMES.md`에 전후 이름이 있다.
+- data-db: DB 설계·최적화·리뷰 에이전트 4개, DB 스킬 7개, `db-diff`·`migration-readiness`·`migration-verify`·`sql-db-audit` 워크플로.
+- lang-toolkit: Java·Spring·JPA·MyBatis 스킬 7개, Java·TypeScript 에이전트 4개, Java 규칙 페이로드 4개.
+- infra-devops: `canary-watch`·`dashboard-builder`·`deployment-patterns`·`docker-patterns`.
+- web-frontend: `web-artifacts-builder`, React·Vue 리뷰어.
+- security: `security-reviewer`(dev-toolkit), `agent-security-hardening`(agentic), 공통 보안 규칙 페이로드.
+- core: `config-health`·`terminal-opener`(고지 항목을 core `THIRD_PARTY_NOTICES.md`로 옮김). agentic: `mcp-builder`.
+- 영향: 옮긴 요소를 옛 이름으로 직접 부르던 사용자 설정·프롬프트는 새 이름으로 바꿔야 한다. 규칙 페이로드는 `rules/security/`, `rules/lang-toolkit/` 아래로 복사된다.
+- 버전: agentic 0.4.7, core 0.5.10, data-db 0.1.4, dev-toolkit 0.12.9, infra-devops 0.1.5, lang-toolkit 0.2.5, ml 0.2.4, mobile 0.3.2, sdlc 0.7.3, security 0.1.4, web-frontend 0.2.6.
+
 ## [2.2.0] - 2026-12-05
 
 **역할 플러그인 골격 (B1).** 빈 역할 플러그인 5개 `research`·`arch`·`build`·`review`·`docs`(0.1.0)를 마켓에 더한다. 요소는 3.0.0 개편에서 옮겨 온다. 각 README에 이동해 온 요소 표(생성 영역)를 둔다.

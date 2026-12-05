@@ -460,4 +460,4 @@ text = re.sub(r'[\u200b\ufeff]', '', scraped_html.get_text())
 ## Related Skills
 
 - (if the agentic plugin is installed) `agentic:regex-vs-llm-structured-text` — choosing between pattern matching and a model for text extraction
-- (if the dev-toolkit plugin is installed) `dev-toolkit:database-migrations` — applying the collation and encoding changes above to a live schema
+- (if the dev-toolkit plugin is installed) `data-db:database-migrations` — applying the collation and encoding changes above to a live schema

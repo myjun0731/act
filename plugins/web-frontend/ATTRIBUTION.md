@@ -30,4 +30,19 @@
 ## 에이전트 (ECC 내재화, 0.2.0)
 react-build-resolver — 출처 ECC@`4adeee6`(`agents/`), MIT
 - 각 파일의 "Prompt Defense Baseline"(간접 프롬프트 주입 방어) 섹션은 그대로 둔다.
-- "MUST BE USED when a React build fails." → "Use when a React build fails.", 관련 항목의 ECC 규칙 파일·`/react-build`·`/react-review` 커맨드를 지우고 act 위치(`react-reviewer`는 dev-toolkit, 스킬은 web-frontend)로 고쳤다. 순수 TypeScript 오류는 없는 `typescript-build-resolver` 대신 dev-toolkit `build-error-resolver`로 넘기고, Bun 감지를 `bun.lock`·`bun.lockb`·`bunfig.toml` 중 하나만 있어도 되게, Tailwind 점검을 v4(`@tailwindcss/postcss`·`@import "tailwindcss"`)와 v3로 나눴다.
+- "MUST BE USED when a React build fails." → "Use when a React build fails.", 관련 항목의 ECC 규칙 파일·`/react-build`·`/react-review` 커맨드를 지우고 act 위치(`react-reviewer`와 스킬 모두 web-frontend, 3.0.0 재분류 전에는 `react-reviewer`가 dev-toolkit에 있었다)로 고쳤다. 순수 TypeScript 오류는 없는 `typescript-build-resolver` 대신 dev-toolkit `build-error-resolver`로 넘기고, Bun 감지를 `bun.lock`·`bun.lockb`·`bunfig.toml` 중 하나만 있어도 되게, Tailwind 점검을 v4(`@tailwindcss/postcss`·`@import "tailwindcss"`)와 v3로 나눴다.
+
+## dev-toolkit에서 옮겨 옴 (3.0.0 재분류 B2)
+dev-toolkit에서 그대로 옮긴 요소다. 파일 내용은 옮기기 전과 같고, 출처·변경 기록은 dev-toolkit `ATTRIBUTION.md`·`THIRD_PARTY_NOTICES.md`에 있던 것을 아래로 가져왔다.
+
+### 에이전트: react-reviewer, vue-reviewer
+- 출처 ECC(https://github.com/affaan-m/ECC, MIT License, © 2026 Affaan Mustafa). dev-toolkit 최초 내재화분(리뷰어 에이전트)이다.
+- 각 파일의 frontmatter 메타데이터와 "Prompt Defense Baseline" 섹션을 보존했다.
+- ECC 커밋 `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`과 비교하면 두 파일 모두 바뀌었다. act에 없는 ECC 스킬·훅·명령 참조를 빼거나 act 이름으로 바꾼 것이다.
+
+### 스킬: web-artifacts-builder
+- 출처 Anthropic Agent Skills(https://github.com/anthropics/skills), 커밋 `e4bb5d960d87126ff3b3a8af1a104b7db67560ba`.
+- 라이선스: Apache License 2.0. 원문은 스킬 폴더의 `LICENSE.txt`이며 그대로 둔다.
+- 변경(Apache-2.0 §4(b)에 따른 고지 — 아래 파일은 원본에서 수정됐다): `SKILL.md`, `scripts/init-artifact.sh`,
+  `scripts/bundle-artifact.sh`. 나머지 파일(`LICENSE.txt`, `scripts/shadcn-components.tar.gz`)은 원본 그대로다.
+- 재배포 시 `LICENSE.txt`와 이 변경 고지를 유지할 것.

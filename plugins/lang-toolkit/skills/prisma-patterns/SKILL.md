@@ -404,6 +404,6 @@ await prisma.post.deleteMany({ where: { authorId: userId } });
 ## Related Skills
 
 - `nestjs-patterns` — NestJS service layer that integrates Prisma
-- (if the dev-toolkit plugin is installed) `dev-toolkit:postgres-patterns` — PostgreSQL-level indexing and connection tuning
-- (if the dev-toolkit plugin is installed) `dev-toolkit:database-migrations` — multi-step migration planning for production
+- (if the dev-toolkit plugin is installed) `data-db:postgres-patterns` — PostgreSQL-level indexing and connection tuning
+- (if the dev-toolkit plugin is installed) `data-db:database-migrations` — multi-step migration planning for production
 - (if the dev-toolkit plugin is installed) `dev-toolkit:backend-patterns` — general API and service layer design

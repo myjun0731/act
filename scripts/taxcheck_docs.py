@@ -32,7 +32,8 @@ fixtures run it with --stage. `breaking` follows taxcheck_stage.EXPECT_BY_STAGE 
   trim       B5  README trim section: lang-toolkit and agentic rows, `claude plugin uninstall <shell>@act` (AC-105-2)
                                                                                               trim
 residue [--bundle B<n>]: old `<current>:<name>` tokens of element rows that sit at their proposed plugin now (moved),
-  in every file taxonomy_move may rewrite, outside ALLOW (RENAMES.md, CHANGELOG.md, the shell README) (AC-009-1).
+  in every file taxonomy_move may rewrite, outside ALLOW (RENAMES.md, CHANGELOG.md, the shell README) (AC-009-1) and
+  outside the generated `gen:moved-in` / `gen:moved-out` README regions (per-plugin slices of the renames table).
   ERROR residue <path>:<line> <token>; WARN residue-pending when rows of --bundle are not moved yet.
 attrib --before REV | --before-root DIR: for each element that changed plugin between the two trees, a notice entry of
   the sending plugin (its name in that plugin's notice files) must exist in the receiving plugin's notice files
@@ -346,6 +347,13 @@ def token_rx(token):
     return re.compile(r"(?<![0-9A-Za-z_-])" + re.escape(token) + r"(?![0-9A-Za-z_-])")
 
 
+def _mask_moved_regions(text):
+    """The generated `gen:moved-in` / `gen:moved-out` README regions blanked (line count kept): they are per-plugin
+    slices of the renames table and keep the old names on purpose (taxonomy_move never rewrites them either)."""
+    import taxonomy_move
+    return taxonomy_move.mask_regions(text)
+
+
 def residue(paths, tokens, allow, root=None):
     """ERROR residue findings for every occurrence of a token in paths (POSIX, relative to root) outside allow (globs).
     Token match is exact: the characters around it may not be ASCII word characters or `-`."""
@@ -361,6 +369,7 @@ def residue(paths, tokens, allow, root=None):
         text = read_text(rt / rel)
         if text is None or not any(t in text for t in toks):
             continue
+        text = _mask_moved_regions(text)
         for no, line in enumerate(text.split("\n"), 1):
             for t, rx in rules:
                 if rx.search(line):

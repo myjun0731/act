@@ -62,7 +62,7 @@ Earlier sources take precedence when names collide: project agents > user agents
 ### Step 1: Discover Available Agents
 
 Glob the locations listed under Configuration:
-- **Plugin agents** come from a plugin's `agents/` directory. Use the plugin name as the domain (e.g., `dev-toolkit:security-reviewer` → domain `dev-toolkit`).
+- **Plugin agents** come from a plugin's `agents/` directory. Use the plugin name as the domain (e.g., `security:security-reviewer` → domain `dev-toolkit`).
 - **Project and user agents** come from `./.claude/agents/` and `~/.claude/agents/`. Read each markdown file to extract the name and description.
 - **Built-in agents** (e.g., `Explore`, `Plan`) have no files and are skipped unless the user explicitly asks to include them.
 

@@ -736,6 +736,16 @@
       "tags": []
     },
     {
+      "current": "agentic",
+      "kind": "notice",
+      "name": "THIRD_PARTY_NOTICES.md",
+      "proposed": "agentic",
+      "ruleId": "R9",
+      "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
+      "tags": [],
+      "added": "B2"
+    },
+    {
       "current": "allinone",
       "kind": "docs",
       "name": "README.md",
@@ -928,6 +938,16 @@
       "ruleId": "R9",
       "reason": "R9: plugin-level document of data-db; each plugin keeps its own (REQ-030)",
       "tags": []
+    },
+    {
+      "current": "data-db",
+      "kind": "docs",
+      "name": "workflows/README.md",
+      "proposed": "data-db",
+      "ruleId": "R9",
+      "reason": "R9: generated workflow table of data-db (REQ-037); stays with data-db",
+      "tags": [],
+      "added": "B2"
     },
     {
       "current": "data-db",
@@ -3601,6 +3621,16 @@
       "ruleId": "R9",
       "reason": "R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010)",
       "tags": []
+    },
+    {
+      "current": "lang-toolkit",
+      "kind": "rules-payload",
+      "name": "rules-payload/README.md",
+      "proposed": "lang-toolkit",
+      "ruleId": "R9",
+      "reason": "R9: lang-toolkit part of the split payload README (design 2.9); stays with lang-toolkit",
+      "tags": [],
+      "added": "B2"
     },
     {
       "current": "media-docs",

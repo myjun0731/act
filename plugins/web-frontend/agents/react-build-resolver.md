@@ -210,5 +210,5 @@ Final: `Build Status: SUCCESS | Errors Fixed: N | Files Modified: <list>` or `Bu
 
 ## Related
 
-- Agent: (if the dev-toolkit plugin is installed) `dev-toolkit:react-reviewer` for code review after build is green
+- Agent: (if the dev-toolkit plugin is installed) `web-frontend:react-reviewer` for code review after build is green
 - Skills: `react-patterns`, `frontend-patterns` (web-frontend)

@@ -42,7 +42,7 @@ Check for:
 
 ### Step 2b: Security Review
 
-Check before continuing — if any CRITICAL security issue is found, stop and hand off to `security-reviewer` (if the dev-toolkit plugin is installed, `dev-toolkit:security-reviewer`; otherwise report it as CRITICAL and stop):
+Check before continuing — if any CRITICAL security issue is found, stop and hand off to `security-reviewer` (if the dev-toolkit plugin is installed, `security:security-reviewer`; otherwise report it as CRITICAL and stop):
 - Hardcoded API keys, tokens, or secrets in Dart source
 - Sensitive data in plaintext storage instead of platform-secure storage
 - Missing input validation on user input and deep link URLs
@@ -212,7 +212,7 @@ Adapt to the project's chosen architecture (Clean Architecture, MVVM, feature-fi
 - **Missing input validation** — User input passed to APIs/navigation without sanitization
 - **Unsafe deep links** — Handlers that act without validation
 
-If any CRITICAL security issue is present, stop and escalate to `security-reviewer` (if the dev-toolkit plugin is installed, `dev-toolkit:security-reviewer`; otherwise report it as CRITICAL and stop).
+If any CRITICAL security issue is present, stop and escalate to `security-reviewer` (if the dev-toolkit plugin is installed, `security:security-reviewer`; otherwise report it as CRITICAL and stop).
 
 ## Output Format
 

@@ -29,6 +29,8 @@ verify checks (in this order; --only / --skip take these names)
 ties checks: cases (T/data/tax_ties.json), border (T/data/tax_border.json, AC-004-1), judge, order (+ the ADR-T1
 `Rule order:` line of docs/prd-ecosystem/DECISIONS.md).
 preserve: (kind, name) multiset before = after, and the moves between them = the bundle ledger (AC-001-4, AC-021-5).
+  Non-element assets a bundle creates (design 2.9: split payload README, generated workflows/README.md, a new notice
+  file) are declared by their mapping row's `added: B<n>` and left out of the comparison (preserve-added checks them).
 
 Expected plugin of a row (verify --after B<n> [--dest P]): `proposed` when the row's bundle (by destination, design
 2.9) is B<n> or earlier, else `current`. With --dest P the rows of B<n> going elsewhere may be at either place (the
@@ -73,7 +75,7 @@ ELEMENT_LETTERS = ("S", "A", "W", "C")
 NONELEM_KINDS = ("docs", "hooks", "notice", "rules-payload", "settings-payload")
 KIND_ORDER = ELEMENT_LETTERS + NONELEM_KINDS
 ROW_KEYS = ("current", "kind", "name", "proposed", "ruleId", "reason", "tags")
-ROW_OPTIONAL = ("candidates", "adr")
+ROW_OPTIONAL = ("candidates", "adr", "added")
 CAND_KEYS = ("rule", "dest", "r2", "stage", "primary")
 
 # design 2.9: the bundle of a moved row is the bundle of its destination
@@ -90,7 +92,10 @@ R0_SDLC = {("S", "pipeline")} | {("W", w) for w in ("analyze", "design", "implem
                                                       "deliver")}
 R8_LAYERS = ("domain", "vendored")
 COUPLE_TYPES = ("link", "script-call")
-# R9 rule payloads placed per file (analysis 3.4); the README key stays with the security copy (B0-07)
+# R9 rule payloads placed per file (analysis 3.4); the README key stays with the security copy (B0-07).
+# The table covers the dev-toolkit payload only; a payload file of any other plugin (e.g. the lang-toolkit part of
+# the split README, design 2.9 B2) stays with its plugin.
+R9_PAYLOAD_SOURCE = "dev-toolkit"
 R9_PAYLOAD = (("rules-payload/common/security.md", "security"), ("rules-payload/java/*", "lang-toolkit"),
               ("rules-payload/README.md", "security"))
 
@@ -412,6 +417,8 @@ def _decide_r9(row, c):
     if kind in ELEMENT_LETTERS:
         raise DecideError("mech-rule", "R9 holds non-element assets only")
     if kind == "rules-payload":
+        if cur != R9_PAYLOAD_SOURCE:
+            return cur
         for pat, dest in R9_PAYLOAD:
             if fnmatch.fnmatchcase(name, pat):
                 return dest
@@ -541,6 +548,13 @@ def row_shape_errors(row):
                     errs.append(f"candidate {json.dumps(x, sort_keys=True)} needs rule and dest only from {CAND_KEYS}")
     if "adr" in row and not (isinstance(row["adr"], str) and ADR_RE.match(row["adr"])):
         errs.append("adr is not ADR-T<n>")
+    if "added" in row:
+        try:
+            taxcheck_stage.bundle_index(row["added"])
+        except (taxcheck_stage.StageError, TypeError, ValueError):
+            errs.append("added is not a bundle name")
+        if row.get("current") != row.get("proposed") or row.get("kind") in ELEMENT_LETTERS:
+            errs.append("added holds only for a non-element asset that stays where it is created")
     return errs
 
 
@@ -571,6 +585,9 @@ def check_fields(ctx):
 def expected_places(row, stage, dest=None):
     """Plugins where the row's asset may sit at stage (one, or two for an unmoved destination of the running bundle)."""
     cur, prop = row["current"], row["proposed"]
+    added = row.get("added")
+    if added and taxcheck_stage.bundle_index(added) > taxcheck_stage.bundle_index(stage):
+        return ()                       # created by a later bundle (design 2.9): not expected anywhere yet
     if cur == prop:
         return (cur,)
     b = bundle_of(prop)
@@ -597,6 +614,8 @@ def check_keys(ctx):
     for r in sorted(ctx.good_rows, key=sort_key):
         places = expected_places(r, ctx.stage, ctx.dest)
         hits = {(p, r["kind"], r["name"]) for p in places} & inv
+        if not places:
+            continue
         if not hits:
             out.append(ct.error("map-extra", f"{key_str(key(r))} expected in {'|'.join(places)} at {ctx.stage}, "
                                              f"not in the inventory"))
@@ -1050,6 +1069,12 @@ def bundle_ledger(rows, bundle):
             if r["current"] != r["proposed"] and bundle_of(r["proposed"]) == bundle}
 
 
+def bundle_additions(rows, bundle):
+    """Non-element assets a bundle creates (mapping rows with added == bundle, design 2.9): {(plugin, kind, name)}.
+    AC-001-4 (r2): the difference of the key sets is the bundle ledger's moves plus its declared additions."""
+    return {(r["current"], r["kind"], r["name"]) for r in rows if r.get("added") == bundle}
+
+
 def load_ledger(path):
     data = load_json(path)
     rows = data.get("rows") if isinstance(data, dict) else data
@@ -1063,9 +1088,18 @@ def load_ledger(path):
     return out
 
 
-def preserve(before, after, ledger):
-    """AC-001-4: (kind, name) multisets equal; moves (same kind+name, other plugin) = ledger exactly."""
+def preserve(before, after, ledger, additions=()):
+    """AC-001-4: (kind, name) multisets equal; moves (same kind+name, other plugin) = ledger exactly.
+    additions: (plugin, kind, name) assets the bundle declares as created (mapping `added`); each must exist after
+    the bundle and not before, and is left out of the comparison."""
     out = []
+    additions = set(additions)
+    for a in sorted(additions):
+        if a in set(before):
+            out.append(ct.error("preserve-added", f"{a[1]}:{a[2]} at {a[0]} is declared added but existed before"))
+        elif a not in set(after):
+            out.append(ct.error("preserve-added", f"{a[1]}:{a[2]} at {a[0]} is declared added but does not exist"))
+    after = [e for e in after if e not in additions]
     bm, am = {}, {}
     for p, k, n in before:
         bm.setdefault((k, n), []).append(p)
@@ -1153,7 +1187,7 @@ def run(sub, argv):
             raise ct.UsageError(str(e))
         before = scan_inventory(args.before_root) if args.before_root else inventory_at(root, args.before)
         after = scan_inventory(root)
-        ledger = load_ledger(args.ledger) if args.ledger else bundle_ledger(load_mapping(data / "mapping.json"),
-                                                                             args.bundle)
-        return preserve(norm_entries(before), norm_entries(after), ledger)
+        rows = load_mapping(data / "mapping.json") if (data / "mapping.json").is_file() else []
+        ledger = load_ledger(args.ledger) if args.ledger else bundle_ledger(rows, args.bundle)
+        return preserve(norm_entries(before), norm_entries(after), ledger, bundle_additions(rows, args.bundle))
     raise ct.UsageError(f"taxcheck_map does not handle {sub}")

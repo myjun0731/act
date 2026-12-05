@@ -22,7 +22,8 @@ Modes
 Token match is exact: the character before the token and the one after it may not be a word character or `-`.
 Never rewritten (design 2.3): any CHANGELOG.md, docs/taxonomy/**, .sdlc/**, scripts/hook_tests/p3_*.jsonl, and the
 wfmock golden traces and renames tables (scripts/hook_tests/data/wfmock/{golden,renames}/**), which record the
-pre-move names on purpose (`wfmock.cjs --compare GOLDEN --renames FILE`).
+pre-move names on purpose (`wfmock.cjs --compare GOLDEN --renames FILE`). Inside other files, the generated
+`<!-- gen:moved-in -->` / `<!-- gen:moved-out -->` regions (old -> new tables written by gen_taxonomy) are skipped.
 Files scanned: `git ls-files --cached --others --exclude-standard` (walk of the tree when the root is not a git repo).
 
 Bundles: the destinations of each bundle come from taxonomy.json `bundles` when that key exists (fixtures), else
@@ -267,6 +268,27 @@ def token_rules(moves):
     return [rules[k] for k in sorted(rules)]
 
 
+# Generated old -> new tables of plugin READMEs (gen_taxonomy readme_moved, design 2.4). Like RENAMES.md they keep
+# the old call names on purpose, so tokens inside them are neither candidates nor rewritten (the generator owns them).
+MOVED_REGION = re.compile(r"(<!-- gen:(moved-in|moved-out) -->)(.*?)(<!-- /gen:\2 -->)", re.S)
+
+
+def split_regions(text):
+    """[(is_generated_region, chunk)] covering text in order."""
+    out, pos = [], 0
+    for m in MOVED_REGION.finditer(text):
+        out.append((False, text[pos:m.start(3)]))
+        out.append((True, m.group(3)))
+        pos = m.end(3)
+    out.append((False, text[pos:]))
+    return out
+
+
+def mask_regions(text):
+    """text with the inside of the generated moved-in / moved-out regions blanked (line count kept)."""
+    return "".join(re.sub(r"[^\r\n]", "", c) if gen else c for gen, c in split_regions(text))
+
+
 def _read(path):
     try:
         with open(path, encoding="utf-8", newline="") as f:
@@ -287,6 +309,7 @@ def scan_tokens(root, rules, files):
         text = _read(root / rel)
         if text is None or not any(q in text for q in quick):
             continue
+        text = mask_regions(text)
         for no, line in enumerate(text.splitlines(), 1):
             for old, new, rx, _m in rules:
                 for _ in rx.finditer(line):
@@ -305,10 +328,14 @@ def rewrite(root, rules, hits):
         text = _read(path)
         if text is None:
             continue
-        new_text, n = text, 0
-        for old, new, rx, _m in active:
-            new_text, k = rx.subn(new, new_text)
-            n += k
+        chunks, n = [], 0
+        for gen, chunk in split_regions(text):
+            if not gen:
+                for old, new, rx, _m in active:
+                    chunk, k = rx.subn(new, chunk)
+                    n += k
+            chunks.append(chunk)
+        new_text = "".join(chunks)
         if n and new_text != text:
             with open(path, "w", encoding="utf-8", newline="") as f:
                 f.write(new_text)

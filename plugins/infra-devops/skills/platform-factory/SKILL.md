@@ -86,7 +86,7 @@ npm install left-pad && pf project freeze && pf build && pf verify .platform-fac
 
 ## Related Skills
 
-- (if the dev-toolkit plugin is installed) `dev-toolkit:docker-patterns` - container conventions when a Dockerfile is still involved
-- (if the dev-toolkit plugin is installed) `dev-toolkit:deployment-patterns` - rollout and release strategies
+- (if the dev-toolkit plugin is installed) `infra-devops:docker-patterns` - container conventions when a Dockerfile is still involved
+- (if the dev-toolkit plugin is installed) `infra-devops:deployment-patterns` - rollout and release strategies
 - `kubernetes-patterns` - running the produced image on a cluster
 - (if the security plugin is installed) `security:security-review` - reviewing supply-chain and secret handling

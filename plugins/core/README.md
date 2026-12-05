@@ -14,6 +14,19 @@
 | 스킬 | skill-stocktake | 스킬·커맨드 품질 점검. Bash·Node·`jq` 필요. `~/.claude/skills`와 프로젝트 스킬만 훑고 플러그인 스킬은 대상이 아님 |
 | 스킬 | skill-scout | 새 스킬을 만들기 전에 비슷한 기존 스킬을 찾음 |
 | 스킬 | mcp-dependency-review | MCP 설정의 버전 미고정 패키지 참조를 실행 없이 검사 |
+| 스킬 | config-health | 설정 드리프트·낡은 규칙·연결 안 된 훅을 세션 중에 점검. 동봉한 Python 스크립트는 읽기만 하고 항상 종료 0. dev-toolkit에서 옮겨 옴 |
+| 스킬 | terminal-opener | 실행 파일과 인자 배열을 셸 없이 새 터미널 창으로 연다. 기본은 실행하지 않는 계획만 보여 주고 `--launch`일 때만 연다. Node 필요. dev-toolkit에서 옮겨 옴 |
+
+## 옮겨 온 요소
+
+다른 플러그인에서 옮겨 온 요소의 이전 호출명과 새 호출명이다. 아래 표는 `scripts/gen_taxonomy.py`가 만든다. 손으로 고치지 않는다.
+
+<!-- gen:moved-in -->
+| 종류 | 이전 호출명 | 새 호출명 |
+|---|---|---|
+| skill | `dev-toolkit:config-health` | `core:config-health` |
+| skill | `dev-toolkit:terminal-opener` | `core:terminal-opener` |
+<!-- /gen:moved-in -->
 
 ## 설치
 ```
@@ -23,9 +36,11 @@
 
 ## 라이선스
 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
+config-gc, skill-stocktake, skill-scout, mcp-dependency-review, config-health, terminal-opener는 ECC(MIT)에서 가져왔다. config-health와 terminal-opener는 3.0.0 분류 개편 때 dev-toolkit에서 옮겨 왔고, 원본 커밋과 고친 내용은 dev-toolkit 시절 고지를 그대로 이어 받는다.
 
 ## 필요한 것
 - Python 3 (`python` 명령). 훅과 상태줄이 Python 스크립트다.
+- terminal-opener는 Node(`node` 명령)가 있어야 한다.
 - prettier 포맷은 Node/npx와 프로젝트의 prettier 설치가 있을 때만 동작한다. 없으면 아무것도 하지 않는다.
 
 ## setup이 건드리는 곳

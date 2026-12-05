@@ -477,7 +477,7 @@ Before opening a PR:
 ## Related Skills
 
 - `kubernetes-patterns` - cluster workloads once the infrastructure exists
-- (if the dev-toolkit plugin is installed) `dev-toolkit:docker-patterns` - container images that Terraform-managed infrastructure runs
-- (if the dev-toolkit plugin is installed) `dev-toolkit:deployment-patterns` - release and rollout strategies
+- (if the dev-toolkit plugin is installed) `infra-devops:docker-patterns` - container images that Terraform-managed infrastructure runs
+- (if the dev-toolkit plugin is installed) `infra-devops:deployment-patterns` - release and rollout strategies
 - (if the security plugin is installed) `security:security-review` - broader security checklist
-- (if the dev-toolkit plugin is installed) `dev-toolkit:database-migrations` - schema changes, distinct from infrastructure changes
+- (if the dev-toolkit plugin is installed) `data-db:database-migrations` - schema changes, distinct from infrastructure changes

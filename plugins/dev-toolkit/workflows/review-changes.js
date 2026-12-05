@@ -113,25 +113,25 @@ if (notReviewed.length) {
 function reviewerFor(type) {
   switch (type) {
     case 'java':
-      return { agentType: 'dev-toolkit:java-reviewer', ask: 'review it for Spring/JPA layering, transactions, concurrency and security' }
+      return { agentType: 'lang-toolkit:java-reviewer', ask: 'review it for Spring/JPA layering, transactions, concurrency and security' }
     case 'sql_mapper':
       return {
-        agentType: 'dev-toolkit:sql-pro',
+        agentType: 'data-db:sql-pro',
         ask:
           'check, besides SQL correctness and index/execution-plan optimization, mapper consistency across the 5 dialects (postgresql, tibero, oracle, mysql, mariadb) and ' +
           'MariaDB→PostgreSQL migration traps (setString type errors on integer columns, casts on varchar(n) datetime columns, function/syntax differences). ' +
           'Apply the mybatis-patterns, postgres-patterns and sql-optimization-patterns skill guidance if available',
       }
     case 'frontend_react':
-      return { agentType: 'dev-toolkit:react-reviewer', ask: 'review hook correctness, render performance, server/client boundaries, accessibility and security' }
+      return { agentType: 'web-frontend:react-reviewer', ask: 'review hook correctness, render performance, server/client boundaries, accessibility and security' }
     case 'frontend_vue':
-      return { agentType: 'dev-toolkit:vue-reviewer', ask: 'review Composition API correctness, reactivity pitfalls, component structure and template security' }
+      return { agentType: 'web-frontend:vue-reviewer', ask: 'review Composition API correctness, reactivity pitfalls, component structure and template security' }
     case 'frontend_ts':
-      return { agentType: 'dev-toolkit:typescript-reviewer', ask: 'review type safety, async correctness and Node/web security' }
+      return { agentType: 'lang-toolkit:typescript-reviewer', ask: 'review type safety, async correctness and Node/web security' }
     case 'migration':
     case 'schema':
       return {
-        agentType: 'dev-toolkit:database-architect',
+        agentType: 'data-db:database-architect',
         ask:
           'review schema design and migration safety. Apply the postgresql-table-design and database-migration skill guidance if available, and ' +
           'check zero-downtime rollout, rollback feasibility and data integrity',
