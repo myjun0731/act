@@ -3,7 +3,9 @@
 
 Sequence (fixed order; names are stable and are the keys of --steps-file)
   0 stage     write docs/taxonomy/stage.json = {"bundle": "B<n>"} (D-T-P3). Restored on failure.
-  1 validate  `claude plugin validate .` and `claude plugin validate plugins/<p>` for every plugin
+  1 validate  `claude plugin validate .` and `claude plugin validate plugins/<p>` for every plugin. Each run of
+              this step uses a fresh temporary CLAUDE_CONFIG_DIR (removed afterwards); the caller's config dir is
+              neither read nor written.
   2 refs      check_refs.py --strict
   3 skills    check_skills.py: exit 0, ERROR 0 and WARN <= 14 read from its `[skillcheck] ERROR n . WARN m` line
               (AC-010-1). A missing summary line fails the step (never an empty pass).
@@ -36,7 +38,7 @@ Output: one `[gate] <n> <step> exit=<codes> ...` line per step; last line always
 `[gate] bundle=B<n> mode=gate|revert passed=true|false ...`.
 Exit: 0 passed, 1 a step failed (or tree differs / codes differ), 2 configuration error.
 """
-import argparse, json, os, platform, re, subprocess, sys, tempfile, time
+import argparse, json, os, platform, re, shutil, subprocess, sys, tempfile, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -103,8 +105,10 @@ def tracked_dirty(repo):
     return [l for l in out.splitlines() if l.strip()]
 
 
-def run_cmd(argv, repo, timeout):
+def run_cmd(argv, repo, timeout, *, extra_env=None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    if extra_env:
+        env.update(extra_env)
     t0 = time.time()
     try:
         p = subprocess.run(argv, cwd=str(repo), capture_output=True, timeout=timeout, env=env)
@@ -194,26 +198,69 @@ def fill(argv, tokens):
 
 # ---------------------------------------------------------------- running steps
 
+def make_cfg():
+    """(path, None) for a fresh temporary CLAUDE_CONFIG_DIR, or (None, reason) when it cannot be created."""
+    try:
+        # module attribute on purpose: the cfgfault fixture replaces tempfile.mkdtemp
+        return tempfile.mkdtemp(prefix="tax_gate_cfg_"), None
+    except OSError as e:
+        return None, "cannot create temporary CLAUDE_CONFIG_DIR: " + type(e).__name__
+
+
+def discard_cfg(path):
+    """Best-effort removal of a temporary CLAUDE_CONFIG_DIR. Never raises OSError and never prints the path."""
+    def retry(func, p, _exc):
+        try:
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass                          # keep removing the rest; the exists() check below reports leftovers
+    failed = False
+    try:
+        # module attribute on purpose: the cfgfault fixture replaces shutil.rmtree
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(path, onexc=retry)
+        else:
+            shutil.rmtree(path, onerror=retry)
+    except OSError:
+        failed = True
+    if failed or os.path.exists(path):
+        print("[gate] warn: temporary CLAUDE_CONFIG_DIR not removed", file=sys.stderr)
+
+
 def run_step(name, cmds, repo, tokens):
     timeout = HARNESS_TIMEOUT if name == "harness" else STATIC_TIMEOUT
     rec = {"step": name, "no": STEPS.index(name) + 1, "commands": []}
     ok = True
     text_all = ""
-    for tpl in cmds:
-        argv = fill(tpl, tokens)
-        code, out, secs = run_cmd(argv, repo, timeout)
-        e, w = counts(out)
-        c = {"argv": argv, "exit": code, "errors": e, "warns": w, "seconds": secs}
-        if code != 0:
-            c["tail"] = out.splitlines()[-TAIL_LINES:]
-            ok = False
-        rec["commands"].append(c)
-        text_all += out + "\n"
+    cfg = cfg_err = None
+    try:
+        if name == "validate":            # the only step that runs the claude CLI: fresh config dir per step run
+            cfg, cfg_err = make_cfg()
+        extra = {"CLAUDE_CONFIG_DIR": cfg} if cfg else None
+        for tpl in cmds:
+            argv = fill(tpl, tokens)
+            if cfg_err:
+                code, out, secs = 126, cfg_err, 0
+            else:
+                code, out, secs = run_cmd(argv, repo, timeout, extra_env=extra)
+            e, w = counts(out)
+            c = {"argv": argv, "exit": code, "errors": e, "warns": w, "seconds": secs}
+            if code != 0:
+                c["tail"] = out.splitlines()[-TAIL_LINES:]
+                ok = False
+            rec["commands"].append(c)
+            text_all += out + "\n"
+    finally:
+        if cfg:
+            discard_cfg(cfg)
     rec["exits"] = [c["exit"] for c in rec["commands"]]
     rec["errors"] = sum(c["errors"] for c in rec["commands"])
     rec["warns"] = sum(c["warns"] for c in rec["commands"])
     rec["seconds"] = round(sum(c["seconds"] for c in rec["commands"]), 2)
     notes = []
+    if cfg_err:
+        notes.append("no temporary CLAUDE_CONFIG_DIR")
     if name == "skills":
         m = None
         for m in SKILL_SUMMARY.finditer(text_all):

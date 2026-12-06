@@ -4,6 +4,8 @@
 
 ## [3.1.0] - 2026-12-05
 
+**개발 도구.** `scripts/tax_gate.py`의 validate 단계가 실행마다 새 임시 `CLAUDE_CONFIG_DIR`을 만들어 쓰고 끝나면 지운다(실제 사용자 설정 폴더를 쓰지 않는다). 회귀 케이스 `tax.gate.cfgdir`, `.cfgfault`, `.cfgdir.sentinel`. 라우터를 켠 sdlc pipeline 1회 실행(RT-17 ②)의 결과물이다.
+
 **보안 보강.** 재분류에서 새로 들어간 코드를 검토하고 고쳤다.
 - 외부 리뷰어 지적의 제목도 외부 출력으로 감싸고, 파일·줄·심각도·분류 값을 검증한다. review `review-changes`의 검증 프롬프트는 분류 단계의 경로를 쓴다. sdlc `review`의 중복 묶음 프롬프트에도 외부 데이터 안내를 붙인다(sdlc 0.7.11, review 0.1.5).
 - sdlc `save_artifact`: 결과의 `artifacts[].path`는 현재 폴더나 `--dir` 안의 상대 경로만 읽는다. 절대 경로, `..`, 밖을 가리키는 링크는 건너뛴다.
