@@ -815,6 +815,113 @@ def check_reg_perf():
         fact("live registry median <= 3.0 s (AC-026-1)", med <= 3.0, f"{med:.2f}s")
 
 
+# ---- stage span (plan --to) ----------------------------------------------------------------------------------------
+
+STAGES = ROSTER_DATA["stages"]
+
+
+def _without_stages(obj):
+    d = dict(obj or {})
+    d.pop("stages", None)
+    return d
+
+
+def check_span_default():
+    """Without --to the plan is the single-stage plan (no `stages`); --to <entry stage> only adds stages [entry]."""
+    with Sandbox() as sb:
+        code, text, obj = sb.plan("F2", *JAVA)
+        fact("span.default exit 0", code == 0, f"exit {code}")
+        fact("span.default no --to -> no stages key", obj is not None and "stages" not in obj, json.dumps(sorted(obj or {})))
+        fact("span.default no --to -> every slot of the entry stage review",
+             bool(obj and obj.get("slots")) and all(r["id"].startswith("review.") for r in obj["slots"]),
+             json.dumps([r["id"] for r in (obj or {}).get("slots") or []])[:300])
+        code2, text2, obj2 = sb.plan("F2", *JAVA, "--to", "review")
+        fact("span.default --to review exit 0", code2 == 0, f"exit {code2}")
+        fact("span.default --to review -> stages [review]", (obj2 or {}).get("stages") == ["review"],
+             json.dumps((obj2 or {}).get("stages")))
+        fact("span.default --to review without stages = the plan without --to, byte for byte",
+             obj2 is not None and json.dumps(_without_stages(obj2), sort_keys=True, ensure_ascii=False, indent=2) + "\n" == text,
+             "differs")
+        _, text3, _ = sb.plan("F2", *JAVA)
+        fact("span.default no --to twice -> same bytes", text3 == text and text, "differs")
+
+
+def check_span_all():
+    """--stage analyze --to report: stages = roster stages, and every row/binding equals the per-stage plans united."""
+    with Sandbox() as sb:
+        code, text, obj = sb.plan("F2", *JAVA, "--stage", "analyze", "--to", "report")
+        fact("span.all exit 0", code == 0, f"exit {code}")
+        if obj is None:
+            fact("span.all output is JSON", False, text[:300])
+            return
+        fact("span.all stages = roster stages in order", obj.get("stages") == STAGES, json.dumps(obj.get("stages")))
+        fact("span.all stage stays the entry stage analyze", obj.get("stage") == "analyze", obj.get("stage"))
+        fact("span.all classifiedBy session", obj.get("classifiedBy") == "session", obj.get("classifiedBy"))
+        rows, roster, degraded = {}, {}, []
+        for st in STAGES:
+            c, _, one = sb.plan("F2", *JAVA, "--stage", st)
+            fact(f"span.all per-stage plan {st} exit 0", c == 0, f"exit {c}")
+            for r in (one or {}).get("slots") or []:
+                rows[r["id"]] = r
+            roster.update((one or {}).get("roster") or {})
+            degraded += (one or {}).get("degraded") or []
+        got_ids = [r["id"] for r in obj.get("slots") or []]
+        fact("span.all slots = the six per-stage plans united, sorted by id", got_ids == sorted(rows),
+             json.dumps(sorted(set(got_ids) ^ set(rows))))
+        fact("span.all covers a slot of every stage", {i.split(".")[0] for i in got_ids} == set(STAGES),
+             json.dumps(sorted({i.split(".")[0] for i in got_ids})))
+        fact("span.all every slot row equals its per-stage row", all(rows.get(r["id"]) == r for r in obj.get("slots") or []),
+             "row differs")
+        fact("span.all roster = the per-stage rosters united", obj.get("roster") == roster, json.dumps(obj.get("roster"))[:300])
+        fact("span.all degraded = the per-stage degraded united, sorted by slot",
+             obj.get("degraded") == sorted(degraded, key=lambda x: x["slot"]), json.dumps(obj.get("degraded"))[:300])
+        fact("span.all request text not echoed", "리뷰" not in text, "echoed")
+        # keyword classification: '영향' -> analyze, --to report spans from the classified stage
+        code, text, obj = sb.plan("F2", "--text", "영향", "--to", "report")
+        fact("span.all keyword '영향' --to report exit 0", code == 0, f"exit {code}")
+        fact("span.all keyword -> stage analyze, classifiedBy keyword, stages all six",
+             (obj or {}).get("stage") == "analyze" and (obj or {}).get("classifiedBy") == "keyword"
+             and (obj or {}).get("stages") == STAGES, json.dumps({k: (obj or {}).get(k) for k in ("stage", "classifiedBy", "stages")}))
+        code, text, obj = sb.plan("F2", "--text", "리뷰", "--to", "report")
+        fact("span.all keyword '리뷰' --to report -> stages [review, report]",
+             code == 0 and (obj or {}).get("stages") == ["review", "report"] and (obj or {}).get("stage") == "review",
+             json.dumps((obj or {}).get("stages")))
+
+
+def check_span_order():
+    """--to before the entry stage, or an unknown --to, is an input error: exit 2, a message, nothing written."""
+    with Sandbox() as sb:
+        for label, argv in (("stage", ["--stage", "review", "--to", "analyze"]),
+                            ("keyword", ["--to", "analyze"]),
+                            ("unknown", ["--stage", "review", "--to", "deploy"])):
+            text_arg = ["--text", "리뷰"] if label == "keyword" else JAVA
+            code, out, err = sb.route("plan", "--registry-in", HERE / "F2.json", *text_arg, *argv)
+            fact(f"span.order[{label}] exit 2", code == 2, f"exit {code}")
+            fact(f"span.order[{label}] stdout empty", out == "", out[:200])
+            fact(f"span.order[{label}] stderr names --to", "[core:route]" in err and "--to" in err, err.strip()[-200:])
+            fact(f"span.order[{label}] no route.json written",
+                 not (sb.project / ".act" / "route" / "route.json").exists(), "written")
+
+
+def check_span_schema():
+    with Sandbox() as sb:
+        code, text, obj = sb.plan("F2", *JAVA, "--stage", "analyze", "--to", "report")
+        errs = schema_errors(obj, ROUTE_SCHEMA) if obj is not None else ["not JSON"]
+        fact("span plan analyze -> report is valid route.v1", not errs, "; ".join(errs[:3]))
+        fact("span plan text = json.dumps(sort_keys, indent=2, ensure_ascii=False) + LF",
+             obj is not None and text == json.dumps(obj, sort_keys=True, ensure_ascii=False, indent=2) + "\n", "form")
+        written = sb.project / ".act" / "route" / "route.json"
+        code, text, obj = sb.plan("F2", *JAVA, "--to", "report", out=None)
+        fact("span plan written route.json = stdout and valid route.v1",
+             written.is_file() and written.read_bytes() == text.encode("utf-8") and not schema_errors(obj, ROUTE_SCHEMA),
+             "missing or differs")
+    bad = dict(obj or {})
+    bad["stages"] = ["deploy"]
+    fact("sentinel: an unknown stage in stages is invalid", bool(schema_errors(bad, ROUTE_SCHEMA)), "accepted")
+    bad["stages"] = []
+    fact("sentinel: an empty stages array is invalid", bool(schema_errors(bad, ROUTE_SCHEMA)), "accepted")
+
+
 # ---- dispatch ------------------------------------------------------------------------------------------------------
 
 CHECKS = {f"route.{n}": (lambda n=n: check_fixture(n)) for n in FCASES}
@@ -829,6 +936,8 @@ CHECKS.update({
     "reg.enabled": check_reg_enabled, "reg.workflow": check_reg_workflow, "reg.hash": check_reg_hash,
     "reg.nogit": check_reg_nogit, "reg.cache": check_reg_cache, "reg.single": check_reg_single,
     "reg.fixtures": check_reg_fixtures, "reg.perf": check_reg_perf,
+    "route.span.default": check_span_default, "route.span.all": check_span_all, "route.span.order": check_span_order,
+    "route.span.schema": check_span_schema,
 })
 CHECKS.update({f"route.{k}": (lambda k=k: check_K(k)) for k in KCASES})
 

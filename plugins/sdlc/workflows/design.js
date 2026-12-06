@@ -1,7 +1,7 @@
 export const meta = {
   name: 'design',
   description: 'SDLC design phase: approaches from different angles → write the design document → judge-panel scoring → keep revising until the user-specified quality is reached → extract the implementation task list (02-tasks.json)',
-  whenToUse: 'Step 2 of /sdlc:pipeline (user gate). Run after the analysis document (01-analysis.md) is approved. args: { dir, analysis, quality:{...}, feedback, previous }.',
+  whenToUse: 'Step 2 of /sdlc:pipeline (user gate). Run after the analysis document (01-analysis.md) is approved. args: { dir, analysis, quality:{...} (a string is read as {level}), feedback, previous }.',
   phases: [
     { title: 'Approaches', detail: 'Approaches from three angles: MVP, scalability, minimum risk' },
     { title: 'Write', detail: 'Write the design draft / revised version' },
@@ -144,6 +144,7 @@ const DEFAULT_CRITERIA = [
   { key: 'risk', weight: 1, desc: 'Risk management — risks, mitigation, rollback, and compatibility/migration considerations are covered' },
 ]
 const Q = resolveQuality(A.quality, DEFAULT_CRITERIA)
+Q.notes.forEach((n) => log(`⚠ ${n}`))
 log(`Goal: weighted mean ≥ ${Q.target}, per-criterion floor ≥ ${Q.floor}, ${Q.mustHave.length} must-have item(s), ${Q.judges} judge(s), at most ${Q.maxRounds} round(s)`)
 
 // ---------------------------------------------------------------------------
@@ -284,7 +285,7 @@ return wfResult(Object.assign({
   phase: 'design',
   tasksPath: tasks ? TASKS : null,
   taskCount: tasks && tasks.tasks ? tasks.tasks.length : 0,
-}, result), {
+}, result, Q.notes.length ? { notes: Q.notes } : {}), {
   status: (result.error || !designPath) ? 'error' : 'ok',
   error: result.error || 'no design document was written',
   artifacts: designPath ? [{ path: designPath, kind: 'report' }].concat(tasks ? [{ path: TASKS, kind: 'data' }] : []) : [],
@@ -319,9 +320,19 @@ function writeResult(out, path, round) {
 }
 
 function resolveQuality(q, defaults) {
-  q = q || {}
-  const LEVELS = Object.assign(Object.create(null), { standard: [75, 60], high: [85, 70], strict: [92, 80] })  // null-proto: even if q.level is constructor/toString etc. it yields undefined rather than an inherited value → the || LEVELS.high fallback applies
-  const lv = LEVELS[q.level] || LEVELS.high
+  // Shorthand: a bare string is the level ("standard" = { level: "standard" }). Anything that is not an object counts as no quality.
+  if (typeof q === 'string') q = { level: q }
+  q = (q && typeof q === 'object' && !Array.isArray(q)) ? q : {}
+  const LEVELS = Object.assign(Object.create(null), { standard: [75, 60], high: [85, 70], strict: [92, 80] })  // null-proto: even if q.level is constructor/toString etc. it yields undefined rather than an inherited value → the high fallback applies
+  // A level that is given but unknown (a typo, another type) falls back to high and is reported in notes (the caller logs them and
+  // adds them to its result), so a misspelt "standrad" does not silently run with the stricter target.
+  const notes = []
+  const levelKey = typeof q.level === 'string' ? q.level.trim().toLowerCase() : q.level
+  let lv = LEVELS.high
+  if (q.level !== undefined && q.level !== null) {
+    if (typeof levelKey === 'string' && LEVELS[levelKey]) lv = LEVELS[levelKey]
+    else notes.push(`unknown quality level '${String(typeof q.level === 'string' ? q.level : JSON.stringify(q.level)).slice(0, 60)}', using high`)
+  }
   const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
   const criteria0 = (Array.isArray(q.criteria) && q.criteria.length ? q.criteria : defaults)
@@ -340,6 +351,7 @@ function resolveQuality(q, defaults) {
     patience: Math.max(1, num(q.patience, 2)),
     criteria: criteria,
     mustHave: Array.isArray(q.mustHave) ? q.mustHave.map(String) : [],
+    notes: notes,
   }
 }
 

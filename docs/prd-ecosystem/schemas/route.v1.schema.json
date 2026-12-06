@@ -17,7 +17,17 @@
       "description": "keyword: a roster keyword item matched the request. session: the session chose the stage and passed --stage (AC-013-4).",
       "enum": ["keyword", "session"]
     },
-    "stage": {"enum": ["analyze", "design", "implement", "test", "review", "report"]},
+    "stage": {
+      "description": "Entry stage: the classified stage, or --stage.",
+      "enum": ["analyze", "design", "implement", "test", "review", "report"]
+    },
+    "stages": {
+      "description": "Optional; present only when plan was given --to. The covered stages from the entry stage through --to, in roster stages order (the first item equals stage). slots, degraded and roster then cover every one of these stages. Absent: only stage was planned.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {"enum": ["analyze", "design", "implement", "test", "review", "report"]}
+    },
     "stacks": {
       "description": "Stack contexts (--stack united with --files-from + roster stackByPath), sorted.",
       "type": "array",
@@ -37,7 +47,7 @@
       "items": {"enum": ["trust-file-invalid"]}
     },
     "slots": {
-      "description": "Slot instances of the stage, sorted by id. A stack lane or replacement without its own roster child gets the id <base>.<stack>/<kind>.",
+      "description": "Slot instances of the stage (of every stage in stages when present), sorted by id. A stack lane or replacement without its own roster child gets the id <base>.<stack>/<kind>.",
       "type": "array",
       "items": {
         "type": "object",

@@ -46,16 +46,27 @@ Invoking this skill is itself the **opt-in to running dynamic workflows**. Call 
    Also accepted: `mustHave` (list of items that must be present — passes only if a majority of judges rule each one met),
    `criteria` (replaces the default scoring criteria, `[{key, desc, weight}]`), `judges` (number of judges 1–5, default 3),
    `maxRounds` (default 5), `patience` (consecutive rounds allowed without score improvement, default 2).
+   Pass the quality to the workflows as an object: `{ level: "standard" }`, or `{ target: 80, floor: 65, mustHave: [...] }` for a custom level.
+   A bare string such as `"standard"` is read as `{ level: "standard" }`. An unknown level falls back to `high`; the workflow logs it
+   and its result carries `notes: ["unknown quality level '<x>', using high"]` — tell the user.
 3. **Working directory**: `slug` = a kebab-case summary of the request. `dir = .sdlc/<slug>`.
 4. **Baseline**: if `git status --porcelain` is not empty, tell the user (it would mix into the review scope). Record `baseRef = git rev-parse HEAD`.
 5. Write `.sdlc/<slug>/state.json`: `{ request, dir, baseRef, quality:{analysis, design}, stage:"analysis", history:[] }`.
    If it already exists, **continue**: resume from the step after `stage`.
+6. **Router preflight** (only when the router is on — see "Is the router on?" below): run the core route skill's `route.py list` once,
+   before the analysis step. The pipeline uses slots of every role plugin (research, arch, build, qa, review, docs). If any `role` line
+   says `missing` or `partial`, show those lines with the install commands they print, add "a new session is needed after installing"
+   (a plugin installed now is not loaded into this session), and ask the user with `AskUserQuestion` whether to continue. Continuing means
+   the slots of those roles run degraded (a generic agent, listed in `degraded`). Never install anything yourself. When every role line
+   says `installed`, say nothing and go on.
 
 ## 1. Analysis (user gate)
 
 ```
-Workflow({ name: "sdlc:analyze", args: { request, dir, quality: <analysis quality> } })
+Workflow({ name: "sdlc:analyze", args: { request, dir, quality: { level: "high" } } })
 ```
+
+`quality` is the analysis quality from step 0 in object form (`{ level }` or `{ target, floor, ... }`).
 
 Inside the workflow, `write → judge-panel scoring → revise starting from the weakest criterion` repeats until
 **score ≥ target + every criterion ≥ floor + must-have items met**. Stop conditions: `passed` (reached) · `stagnated` (no improvement for patience consecutive rounds) · `maxRounds` · `error`.
@@ -75,7 +86,7 @@ Once approved, record the score and rounds in `state.json` as `history` and set 
 ## 2. Design (user gate)
 
 ```
-Workflow({ name: "sdlc:design", args: { dir, quality: <design quality> } })
+Workflow({ name: "sdlc:design", args: { dir, quality: { level: "high" } } })
 ```
 
 Runs the same quality loop as analysis (criteria: traceability, structural soundness, implementability, testability, risk), and on finalization
@@ -86,6 +97,16 @@ If `taskCount` is 0, tell the user before approval. Once approved, set `stage:"i
 
 After the design is approved, **do not ask for confirmation between steps**; call the next workflow right away. Read each result and decide
 the next call with the gate rules below. At each step update `stage`·`history` in `state.json`, and report progress in one line only.
+
+Start with implementation:
+
+```
+Workflow({ name: "sdlc:implement", args: { dir, checkpointCmd: <testCmd from 02-tasks.json> } })
+```
+
+`checkpointCmd` is the full regression command the workflow runs once at each wave boundary (a failed checkpoint stops the later waves).
+By default pass the design's `testCmd` from `02-tasks.json`; leave it out only when the suite is very slow. Without it the workflow returns
+`checkpoints[]` with `ran: false`: run their `command` once yourself right after implement returns and report the result in the progress line.
 
 | Previous result | Next call |
 |---|---|
@@ -123,8 +144,12 @@ return findings as text…" etc.). In that case report returns `path: null`·`er
 Right after design approval you may run 3–6 as one (the gate rules above are implemented in the script):
 
 ```
-Workflow({ name: "sdlc:deliver", args: { dir, baseRef, maxCycles: 2, history } })
+Workflow({ name: "sdlc:deliver", args: { dir, baseRef, maxCycles: 2, history, checkpointCmd: <testCmd from 02-tasks.json> } })
 ```
+
+`checkpointCmd` defaults to the plan's `testCmd` even when left out (deliver asks implement to use the `testCmd` of `02-tasks.json`), so
+implement runs a regression checkpoint at every wave boundary. Pass `checkpointCmd: false` to turn the checkpoints off for a very slow suite;
+then implement's `checkpoints[]` come back with `ran: false` and are not run inside deliver — run their `command` once yourself after deliver returns.
 
 Step-by-step calls are recommended by default because Claude can read the results and judge whether there is a design defect; `deliver` is for unattended runs.
 
@@ -152,7 +177,8 @@ Specialists are named here only by **slot id** (`<stage>.<name>/<kind>`, kind `a
 **Is the router on?** Run the core route skill's `route.py enabled` (it prints `on` or `off`; `ACT_ROUTE=on|off` in the environment wins, otherwise `defaultEnabled` in `roster.json`, which ships as `false`).
 
 - `off`: call every step workflow **without** `args.roster`. The workflows use their built-in defaults and report `rosterSource: "builtin"`. This is the same behavior as before slots existed.
-- `on`: follow the core route skill once per request. Build the registry (once per session), then run `route.py plan --text "<request>"` with the stacks of the change. On exit code 3 (`needsSessionClassification`), decide the stage with the size reasoning of the orch-pipeline skill and call `plan` again with `--stage <stage> --classified-by session`. Pass only the plan's `roster` object as `args.roster` to each step workflow (the results then report `rosterSource: "args"`), plus the plan's `untrusted` list as `args.untrusted` when the plan has one. Do not pass the registry or the whole plan. If `route.py` ends with any other non-zero code, or the plan has no valid `roster`, continue without `args.roster`.
+- `on`: follow the core route skill **once per request**, not once per step. Build the registry (once per session), then run `route.py plan --text "<request>" --to report` with the stacks of the change: the entry stage is the classified one and `--to report` plans every stage from there through report, so one `roster` covers all the steps. On exit code 3 (`needsSessionClassification`), decide the entry stage with the size reasoning of the orch-pipeline skill and call `plan` again with `--stage <stage> --classified-by session --to report`. Keep that plan for the whole request and pass only its `roster` object as `args.roster` to the step workflows that consume it (the results then report `rosterSource: "args"`), plus the plan's `untrusted` list as `args.untrusted` when the plan has one. Do not pass the registry or the whole plan. If `route.py` ends with any other non-zero code, or the plan has no valid `roster`, continue without `args.roster`.
+- Steps that consume `args.roster`: design, implement, test, review, report and deliver (deliver hands it down to every step it calls). The analyze step ignores `args.roster`: the analyze-stage slots (`analyze.codemap/workflow`, `analyze.impact/workflow`) are advisory and are called by the session when needed (see "Layers" below), with the workflow bound in the plan's `roster`.
 - In both cases, tell the user in one line which slots came back in a result's `degraded` list, and name any `coverageGap` slot.
 
 **Layers.**

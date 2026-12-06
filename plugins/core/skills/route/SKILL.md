@@ -26,18 +26,19 @@ Prints `on` or `off`. `ACT_ROUTE=on|off` in the environment wins; otherwise `plu
    Add `--refresh` after installing, enabling or disabling a plugin in the same session.
 2. Plan:
    ```
-   python "<this skill's base directory>/route.py" plan --text "<the user's request>" [--stack java]... [--files-from <file listing changed paths>] [--role <role>]
+   python "<this skill's base directory>/route.py" plan --text "<the user's request>" [--to <stage>] [--stack java]... [--files-from <file listing changed paths>] [--role <role>]
    ```
+   - `--to <stage>`: plan every stage from the entry stage (the classified one, or `--stage`) through `<stage>`, in the order of `stages` in `roster.json` (`analyze, design, implement, test, review, report`). The plan then also carries `stages` (the covered stages, in order) and one `roster` for all of them; `stage` stays the entry stage. Without `--to` only the entry stage is planned. A `--to` stage that comes before the entry stage is an input error (exit 2). The sdlc pipeline plans once per request with `--to report`.
    - `--stack` / `--files-from`: the stacks of the change (for example the output of `git diff --name-only` saved to a file). They pick the stack lanes such as `review.lang.java/agent`.
    - `--role research|arch|build|qa|review|docs`: keep only elements of that role plugin or tagged with that role.
 3. Exit code 3 with `{"needsSessionClassification": true}` means no keyword matched. Decide the stage yourself with the size and stage reasoning of the sdlc `orch-pipeline` skill ("Step 0 — Classify size (right-sizing)"), pick one of `analyze, design, implement, test, review, report`, and call again:
    ```
-   python "<this skill's base directory>/route.py" plan --text "<the request>" --stage <stage> --classified-by session
+   python "<this skill's base directory>/route.py" plan --text "<the request>" --stage <stage> --classified-by session [--to <stage>]
    ```
 4. Exit code 0 prints the route.v1 plan (also saved to `.act/route/route.json`). Pass only its `roster` object to the sdlc workflow as `args.roster`, and its `untrusted` list (present only when a plugin from another marketplace reuses the name of a trusted plugin) as `args.untrusted`. Do not pass the registry or the whole plan.
 5. Tell the user in one or two lines which slots are `degraded` (no installed candidate, a generic agent runs instead). A slot with `coverageGap: true` is a blocking security slot with no reviewer: say that the security gate is not covered and must not be treated as passed.
 
-Exit code 2 is a usage or input error (a broken registry file, an unknown stage); show the message and stop.
+Exit code 2 is a usage or input error (a broken registry file, an unknown stage, a `--to` before the entry stage); show the message and stop.
 
 ## Which role plugins are installed
 

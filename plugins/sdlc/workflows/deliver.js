@@ -1,7 +1,7 @@
 export const meta = {
   name: 'deliver',
   description: 'SDLC automatic segment chaining: runs implement → test → review (re-cycling test(verify)·review while unresolved) → report in one go, following the gate rules',
-  whenToUse: 'When the user has approved the analysis and design and you want to run the remaining steps in one go. args: { dir, baseRef, maxCycles, maxFixRounds, maxBuildFixes, history, augment?:bool, coverage?:bool }. With augment=true, after convergence it calls the augmentation leaves bound to roster slots (impact-analysis, etc.) for augmentation and includes them only in the report (not reflected in the gate). With coverage=true, also test-coverage-boost (modifies the repo). args.roster (route.v1 roster) is passed down to every leaf. Calls sdlc leaves and augmentation leaves one level deep, so one run schedules many agents (the Large workflow warning is advisory and does not block it). ⚠️ Modifies code (no commit).',
+  whenToUse: 'When the user has approved the analysis and design and you want to run the remaining steps in one go. args: { dir, baseRef, maxCycles, maxFixRounds, maxBuildFixes, history, checkpointCmd?:string|false, augment?:bool, coverage?:bool }. checkpointCmd (default: the plan testCmd) is passed to implement for a regression run at each wave boundary; false turns it off. With augment=true, after convergence it calls the augmentation leaves bound to roster slots (impact-analysis, etc.) for augmentation and includes them only in the report (not reflected in the gate). With coverage=true, also test-coverage-boost (modifies the repo). args.roster (route.v1 roster) is passed down to every leaf. Calls sdlc leaves and augmentation leaves one level deep, so one run schedules many agents (the Large workflow warning is advisory and does not block it). ⚠️ Modifies code (no commit).',
   phases: [
     { title: 'Implement', detail: 'sdlc:implement (+ one retry of failed tasks)' },
     { title: 'Verify', detail: 'sdlc:test ↔ sdlc:review cycle' },
@@ -147,14 +147,19 @@ async function leaf(name, a) {
   }
 }
 
+// Wave checkpoints (REQ-017, AC-017-4): implement runs the full regression once at each wave boundary when it gets a checkpointCmd.
+// A command string is passed on as given; false turns the checkpoints off (implement then returns checkpoints[] with ran:false and the
+// session runs them); absent -> true, which tells implement to use the testCmd of the plan it loads (02-tasks.json).
+const CHECKPOINT = (A.checkpointCmd === false) ? false : ((typeof A.checkpointCmd === 'string' && A.checkpointCmd.trim()) ? A.checkpointCmd : true)
+
 let status = 'completed'
 let blocker = ''
 
 phase('Implement')
-let impl = await leaf('implement')
+let impl = await leaf('implement', { checkpointCmd: CHECKPOINT })
 if (impl && impl.failed && impl.failed.length) {
   log(`Retrying failed tasks ${impl.failed.join(', ')}`)
-  const retry = await leaf('implement', { only: impl.failed })
+  const retry = await leaf('implement', { only: impl.failed, checkpointCmd: CHECKPOINT })
   // Merge tasks by task id so the changedFiles of tasks that succeeded on retry are not missing from the augment step (the changed computation below)
   // (the retry result overwrites the first run). done is a 'count' returned by implement, so recount it from the merged tasks —
   // code that treated it as an array and concatenated it killed the whole deliver with a TypeError on the retry path (happened in a real run).

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'implement',
   description: 'SDLC implementation phase: split the design document\'s task list into batches (waves) by dependency order with no file conflicts and implement them in parallel → build verification and fixes → implementation record (03-implementation.md)',
-  whenToUse: 'Step 3 of /sdlc:pipeline (invoked automatically by Claude). After the design is approved. args: { dir, only:[TASK id], skip:[TASK id], dryRun, checkpointCmd, maxBuildFixes }. Runs only tasks with kind "edit" and executor "workflow" (the defaults); the others come back in sessionTasks. ⚠️ Modifies repository code (does not commit).',
+  whenToUse: 'Step 3 of /sdlc:pipeline (invoked automatically by Claude). After the design is approved. args: { dir, only:[TASK id], skip:[TASK id], dryRun, checkpointCmd (a command, or true = the plan testCmd), maxBuildFixes }. Runs only tasks with kind "edit" and executor "workflow" (the defaults); the others come back in sessionTasks. ⚠️ Modifies repository code (does not commit).',
   phases: [
     { title: 'Prepare', detail: 'Load task list and build commands, compute waves' },
     { title: 'Implement', detail: 'Parallel implementation per wave (no overlapping files)' },
@@ -22,9 +22,11 @@ const only = Array.isArray(A.only) ? A.only.map(String) : null
 const skipIds = Array.isArray(A.skip) ? A.skip.map(String) : (Array.isArray(A.exclude) ? A.exclude.map(String) : [])
 const dryRun = A.dryRun === true
 // A checkpointCmd with a line break is refused (it would smuggle extra lines into the checkpoint agent's prompt): ignored, noted in
-// `notes` and the log, and the session runs the checkpoints as when none was given.
+// `notes` and the log, and the session runs the checkpoints as when none was given. checkpointCmd true (what deliver passes by
+// default) means the testCmd of the loaded plan, under the same line-break rule; a plan without testCmd leaves them to the session.
 const CHECKPOINT_CMD_BAD = typeof A.checkpointCmd === 'string' && /[\r\n\u2028\u2029]/.test(A.checkpointCmd)
-const checkpointCmd = (!CHECKPOINT_CMD_BAD && typeof A.checkpointCmd === 'string' && A.checkpointCmd.trim()) ? A.checkpointCmd.trim() : null
+const CHECKPOINT_FROM_PLAN = A.checkpointCmd === true
+let checkpointCmd = (!CHECKPOINT_CMD_BAD && typeof A.checkpointCmd === 'string' && A.checkpointCmd.trim()) ? A.checkpointCmd.trim() : null
 const NOTES = CHECKPOINT_CMD_BAD ? ['checkpointCmd ignored: it contains a line break'] : []
 if (CHECKPOINT_CMD_BAD) log('args.checkpointCmd contains a line break — ignored')
 const maxBuildFixes = (typeof A.maxBuildFixes === 'number') ? A.maxBuildFixes : 3
@@ -200,6 +202,14 @@ const plan = await agent(
 if (!plan || !plan.tasks || !plan.tasks.length) {
   return wfResult({ phase: 'implementation', buildOk: false, stopReason: 'no-tasks', note: `Task list not found: ${TASKS}` },
     { status: 'error', error: `Task list not found: ${TASKS}`, signals: { buildOk: false } })
+}
+if (CHECKPOINT_FROM_PLAN) {
+  const tc = typeof plan.testCmd === 'string' ? plan.testCmd : ''
+  if (/[\r\n\u2028\u2029]/.test(tc)) {
+    NOTES.push('checkpointCmd ignored: the plan testCmd contains a line break')
+    log('plan testCmd contains a line break — not used as checkpointCmd')
+  } else if (tc.trim()) checkpointCmd = tc.trim()
+  else log('checkpointCmd true but the plan has no testCmd — checkpoints are left to the session')
 }
 let tasks = plan.tasks
 if (only) {

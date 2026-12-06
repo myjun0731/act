@@ -10,12 +10,16 @@ Subcommands
       config folder's installed_plugins.json and the enabledPlugins settings files) is unchanged, so `claude` is called
       at most once per session (AC-013-5). Live mode also lists the loose skills and agents of the config folder and of
       <project>/.claude (marketplaces "user" and "project"); --from-list mode lists only the listed plugins.
-  plan --text STR [--stage S [--classified-by session|keyword]] [--stack K]... [--files-from FILE] [--role R]
+  plan --text STR [--stage S [--classified-by session|keyword]] [--to S] [--stack K]... [--files-from FILE] [--role R]
        [--allow MKT]... [--trust act-only|allowlist|installed] [--trust-file F] [--registry-in FILE] [--out PATH]
       Classify the request into a stage, expand the stage's slots, filter and score the registry entries per slot and
       print route.v1 JSON (docs/prd-ecosystem/schemas/route.v1.schema.json). Also writes it to --out (default
       <project>/.act/route/route.json; "-" = stdout only). Exit 3 with {"needsSessionClassification": true} when no
       keyword matches and no --stage was given: the session decides the stage and calls again with --stage.
+      --to S spans the plan from the entry stage (classified or --stage) through S in roster `stages` order: the slots of
+      every covered stage are planned and the plan carries `stages` (the covered stages, in order). Without --to only the
+      entry stage is planned and `stages` is left out (the single-stage plan, byte for byte). --to before the entry
+      stage is an input error (exit 2).
   list [--show-external] [--registry-in FILE] [--allow MKT]... [--trust M] [--trust-file F]
       One line per role plugin and runguard: installed | partial | missing, with the install command when missing
       (AC-030-3). --show-external adds the non-act elements the current trust settings would admit, per slot nature.
@@ -618,9 +622,29 @@ def _is_security(d):
     return d.get("gate") == "blocks" and "security" in ((d.get("select") or {}).get("tags") or [])
 
 
+def stage_span(stages, entry, to=None):
+    """Stages from entry through `to` in roster order ([entry] when to is None). InputError when to comes first."""
+    if to is None or to == entry:
+        return [entry]
+    i, j = stages.index(entry), stages.index(to)
+    if j < i:
+        raise InputError(f"--to {to} comes before the entry stage {entry}")
+    return stages[i:j + 1]
+
+
 def select(ctx, registry, roster):
-    """route.v1 body (without schema/installSetHash) for an already classified request."""
-    insts = expand(ctx["stage"], ctx["stacks"], roster, ctx["extraSlots"])
+    """route.v1 body (without schema/installSetHash) for an already classified request.
+
+    ctx["span"] (optional) lists the covered stages; every stage's slots are planned, rows sorted by id."""
+    span = ctx.get("span") or [ctx["stage"]]
+    if len(span) == 1:
+        insts = expand(span[0], ctx["stacks"], roster, ctx["extraSlots"])
+    else:
+        byid = {}
+        for st in span:
+            for inst in expand(st, ctx["stacks"], roster, ctx["extraSlots"]):
+                byid.setdefault(inst["id"], inst)
+        insts = [byid[k] for k in sorted(byid)]
     slots, degraded, binding_map = [], [], {}
     for inst in insts:
         d = inst["def"]
@@ -718,6 +742,8 @@ def cmd_plan(args):
     roster = load_roster(args.roster)
     stages = [s for s in roster["stages"] if isinstance(s, str)]
     extra = []
+    if args.to is not None and args.to not in stages:
+        raise InputError(f"--to must be one of {', '.join(stages)}")
     if args.stage:
         if args.stage not in stages:
             raise InputError(f"--stage must be one of {', '.join(stages)}")
@@ -731,6 +757,7 @@ def cmd_plan(args):
         extra = [s for s in item.get("slots") or [] if isinstance(s, str)]
         if stage not in stages:
             raise InputError("roster keyword item names an unknown stage")
+    span = stage_span(stages, stage, args.to)
     stacks = {s for s in args.stack or [] if s}
     if args.files_from:
         try:
@@ -741,11 +768,14 @@ def cmd_plan(args):
     registry = _registry_for(args, project)
     tinfo = resolve_trust(args.trust_file, args.trust, args.allow or ())
     ctx = _context(roster, registry, tinfo, stage, stacks, args.role, extra)
+    ctx["span"] = span
     body = select(ctx, registry, roster)
     route = {"schema": "route.v1", "installSetHash": registry["installSetHash"], "classifiedBy": by,
              "stage": stage, "stacks": ctx["stacks"], "role": args.role, "trust": tinfo["trust"]["mode"],
              "trustSource": tinfo["source"], "trustWarnings": sorted(tinfo["warnings"])}
     route.update(body)
+    if args.to is not None:
+        route["stages"] = span
     untrusted = untrusted_names(registry)
     if untrusted:
         route["untrusted"] = untrusted
@@ -837,6 +867,7 @@ def main(argv=None):
     p.add_argument("--text", required=True)
     p.add_argument("--stage")
     p.add_argument("--classified-by", choices=("session", "keyword"))
+    p.add_argument("--to", help="last stage of the plan (roster stages order; default: the entry stage only)")
     p.add_argument("--stack", action="append")
     p.add_argument("--files-from")
     p.add_argument("--role", choices=ROLES)

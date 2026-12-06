@@ -1,7 +1,7 @@
 export const meta = {
   name: 'analyze',
   description: 'SDLC analysis phase: parallel investigation → write the analysis document → judge-panel scoring → keep revising until the user-specified quality (target score, per-criterion floor, must-have items) is reached',
-  whenToUse: 'Step 1 of /sdlc:pipeline (user gate). args: { request, dir, quality:{level|target,floor,judges,maxRounds,patience,criteria,mustHave}, feedback, previous }. A string args is treated as the request.',
+  whenToUse: 'Step 1 of /sdlc:pipeline (user gate). args: { request, dir, quality:{level|target,floor,judges,maxRounds,patience,criteria,mustHave}, feedback, previous }. A string args is treated as the request; a string quality is read as {level}.',
   phases: [
     { title: 'Investigate', detail: 'Parallel investigation of code, requirements, and risks' },
     { title: 'Write', detail: 'Write the analysis draft / revised version' },
@@ -33,6 +33,7 @@ const DEFAULT_CRITERIA = [
 ]
 
 const Q = resolveQuality(A.quality, DEFAULT_CRITERIA)
+Q.notes.forEach((n) => log(`⚠ ${n}`))
 log(`Goal: weighted mean ≥ ${Q.target}, per-criterion floor ≥ ${Q.floor}, ${Q.mustHave.length} must-have item(s), ${Q.judges} judge(s), at most ${Q.maxRounds} round(s)`)
 
 // ---------------------------------------------------------------------------
@@ -118,7 +119,7 @@ if (result.bestPath) {
   finalPath = copied ? FINAL : result.bestPath
 }
 // The quality verdict (passed, score) is a gate input, not a workflow failure. No document at all is an error; a failed final copy returns the round path.
-return wfResult(Object.assign({ phase: 'analysis' }, result), {
+return wfResult(Object.assign({ phase: 'analysis' }, result, Q.notes.length ? { notes: Q.notes } : {}), {
   status: (result.error || !finalPath) ? 'error' : 'ok',
   error: result.error || 'no analysis document was written',
   artifacts: finalPath ? [{ path: finalPath, kind: 'report' }] : [],
@@ -153,9 +154,19 @@ function writeResult(out, path, round) {
 }
 
 function resolveQuality(q, defaults) {
-  q = q || {}
-  const LEVELS = Object.assign(Object.create(null), { standard: [75, 60], high: [85, 70], strict: [92, 80] })  // null-proto: even if q.level is constructor/toString etc. it yields undefined rather than an inherited value → the || LEVELS.high fallback applies
-  const lv = LEVELS[q.level] || LEVELS.high
+  // Shorthand: a bare string is the level ("standard" = { level: "standard" }). Anything that is not an object counts as no quality.
+  if (typeof q === 'string') q = { level: q }
+  q = (q && typeof q === 'object' && !Array.isArray(q)) ? q : {}
+  const LEVELS = Object.assign(Object.create(null), { standard: [75, 60], high: [85, 70], strict: [92, 80] })  // null-proto: even if q.level is constructor/toString etc. it yields undefined rather than an inherited value → the high fallback applies
+  // A level that is given but unknown (a typo, another type) falls back to high and is reported in notes (the caller logs them and
+  // adds them to its result), so a misspelt "standrad" does not silently run with the stricter target.
+  const notes = []
+  const levelKey = typeof q.level === 'string' ? q.level.trim().toLowerCase() : q.level
+  let lv = LEVELS.high
+  if (q.level !== undefined && q.level !== null) {
+    if (typeof levelKey === 'string' && LEVELS[levelKey]) lv = LEVELS[levelKey]
+    else notes.push(`unknown quality level '${String(typeof q.level === 'string' ? q.level : JSON.stringify(q.level)).slice(0, 60)}', using high`)
+  }
   const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
   const criteria0 = (Array.isArray(q.criteria) && q.criteria.length ? q.criteria : defaults)
@@ -174,6 +185,7 @@ function resolveQuality(q, defaults) {
     patience: Math.max(1, num(q.patience, 2)),
     criteria: criteria,
     mustHave: Array.isArray(q.mustHave) ? q.mustHave.map(String) : [],
+    notes: notes,
   }
 }
 

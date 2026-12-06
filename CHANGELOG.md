@@ -4,6 +4,15 @@
 
 ## [3.1.0] - 2026-12-05
 
+**라우터·파이프라인 정합.** 라우터를 켠 sdlc pipeline 실행(RT-17 ②)에서 드러난 라우터·워크플로·pipeline 스킬의 어긋남을 고쳤다.
+- core `route`: `route.py plan --to <단계>`로 진입 단계부터 그 단계까지 로스터 `stages` 순서대로 한 번에 계획한다. 계획에 덮은 단계 목록 `stages`가 붙고 `stage`는 진입 단계로 남는다. `--to`가 없으면 출력이 이전과 같고, 진입 단계보다 앞선 `--to`는 입력 오류(종료 코드 2)다. `route.v1` 스키마에 선택 속성 `stages`를 더했다.
+- sdlc `pipeline` 준비 단계: 라우터가 켜져 있으면 분석 전에 `route.py list`를 한 번 돌리고, 역할이 `missing`·`partial`이면 설치 명령과 "설치 후 새 세션이 필요하다"를 보여 준 뒤 계속할지 묻는다. 자동으로 설치하지 않는다. 계획은 요청마다 한 번 `--to report`로 만들고 그 `roster`를 단계 워크플로에 넘긴다.
+- 웨이브 체크포인트: pipeline의 implement 호출과 `deliver`가 설계의 `testCmd`를 `checkpointCmd`로 넘긴다. `deliver`는 `checkpointCmd`가 없으면 implement에 계획의 `testCmd`를 쓰게 하고(`checkpointCmd: true`), `false`면 끈다. 체크포인트를 끄면 implement가 돌려준 `checkpoints[]`(ran:false)를 세션이 한 번 실행한다.
+- 품질 단축형: `analyze`·`design`이 문자열 `quality`를 `{level}`로 읽는다. 모르는 수준은 high로 돌리고 로그와 결과 `notes`에 남긴다. pipeline 예시를 객체 형태로 고쳤다.
+- 문서: `args.roster`를 쓰는 단계(design, implement, test, review, report, deliver)를 적고, analyze 단계 슬롯(codemap, impact)은 참고용으로 세션이 필요할 때 부른다고 적었다. `analyze`는 `args.roster`를 읽지 않는다.
+- 회귀 케이스 `tax.route.span.*` 4건, `tax.wf.quality.*` 6건, `tax.wf.deliver.checkpoint.*` 5건. `p2.docs.wt.implsha`(implement 변경)와 `p3.int.rel.bump.02`(sdlc 0.7.12)의 고정값을 바꿨다(ADR-037).
+- 버전: core 0.5.16, sdlc 0.7.12.
+
 **개발 도구.** `scripts/tax_gate.py`의 validate 단계가 실행마다 새 임시 `CLAUDE_CONFIG_DIR`을 만들어 쓰고 끝나면 지운다(실제 사용자 설정 폴더를 쓰지 않는다). 회귀 케이스 `tax.gate.cfgdir`, `.cfgfault`, `.cfgdir.sentinel`. 라우터를 켠 sdlc pipeline 1회 실행(RT-17 ②)의 결과물이다.
 
 **보안 보강.** 재분류에서 새로 들어간 코드를 검토하고 고쳤다.
