@@ -1,6 +1,6 @@
 ---
 name: click-path-audit
-description: "Trace every user-facing button/touchpoint through its full state change sequence to find bugs where functions individually work but cancel each other out, produce wrong final state, or leave the UI in an inconsistent state. Use when: systematic debugging found no bugs but users report broken buttons, or after any major refactor touching shared state stores."
+description: "Trace every user-facing button/touchpoint through its full state change sequence to find functions that work alone but cancel each other out or leave inconsistent state. Use when: debugging found no bugs but users report broken buttons, or after a major refactor of shared state stores."
 metadata:
   origin: community
 ---

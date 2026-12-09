@@ -20,3 +20,6 @@
 - nodejs-keccak256: 예시 주소를 올바른 EIP-55 체크섬 표기로, web3.js 절을 "legacy"(2025년 3월 개발 종료·보관)로 표시, ethers 예시에 빠진 `toUtf8Bytes` import 추가.
 - prediction-market-risk-review: 특정 데이터 업체(Itô) 이름과 `ITO_API_KEY`를 일반 표현("gated or paid data-provider feeds", "data-provider ... API keys")으로 바꿨다.
 - 위에 적은 곳 말고는 원본 그대로.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): evm-token-decimals, nodejs-keccak256, prediction-market-oracle-research.

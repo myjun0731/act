@@ -34,6 +34,7 @@ Recommended production stack:
 2. quality gates ((if the dev-toolkit plugin is installed) `review:plankton-code-quality` + build/test/lint checks)
 3. eval loop (`eval-harness`)
 4. session persistence (checkpoint files in the repo that survive context compaction)
+5. observation masking for runs of dozens of tool calls (`agent-harness-construction`, Observation Lifecycle)
 
 ## Failure Modes
 

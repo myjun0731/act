@@ -1,6 +1,6 @@
 ---
 name: opensource-pipeline
-description: "Open-source pipeline: fork, sanitize, and package private projects for safe public release. Chains 3 subagent stages (forker, sanitizer, packager). Triggers: '/sdlc:opensource-pipeline', 'open source this', 'make this public', 'prepare for open source'. Use when a private project must be forked, stripped of secrets, and packaged for public release."
+description: "Open-source pipeline: fork, sanitize, and package private projects for safe public release via forker, sanitizer, and packager stages. Use for '/sdlc:opensource-pipeline', 'open source this', 'make this public', or when a private project must be stripped of secrets and published."
 metadata:
   origin: ECC
 ---

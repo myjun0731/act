@@ -29,3 +29,6 @@ sdlc의 워크플로·`pipeline` 스킬은 act 자체 저작물이다. 아래 �
 |---|---|---|---|---|
 | retro | garrytan/gstack | 0b7af8a | MIT | concept reference (no code or text ported) |
 | plan-eng-review, office-hours (gate concept) | garrytan/gstack | 0b7af8a | MIT | concept reference (no code or text ported) |
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): brownfield-retrospective, opensource-pipeline, orch-build-mvp, orch-pipeline, retro, story-lifecycle.

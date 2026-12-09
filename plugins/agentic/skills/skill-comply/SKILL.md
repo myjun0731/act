@@ -1,6 +1,6 @@
 ---
 name: skill-comply
-description: Visualize whether skills, rules, and agent definitions are actually followed — auto-generates scenarios at 3 prompt strictness levels, runs agents, classifies behavioral sequences, and reports compliance rates with full tool call timelines. Use when checking whether agents actually follow the skills, rules, and definitions they were given, rather than assuming they do.
+description: Visualize whether skills, rules, and agent definitions are actually followed — generates scenarios at 3 strictness levels, runs agents, and reports compliance rates with tool call timelines. Use when checking whether agents actually follow the skills, rules, and definitions they were given.
 metadata:
   origin: ECC
 ---

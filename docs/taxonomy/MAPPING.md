@@ -2,7 +2,7 @@
 
 생성물이다. 손으로 고치지 않는다. 원천은 `docs/taxonomy/mapping.json`, 다시 만들기는 `python scripts/gen_taxonomy.py --write --target mapping_md`.
 
-행 437개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
+행 439개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
 
 | 현재 | 종류 | 이름 | 제안 | 규칙 | 이유 | tags | adr |
 |---|---|---|---|---|---|---|---|
@@ -19,6 +19,7 @@
 | agentic | S | `ai-first-engineering` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `autonomous-loops` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `benchmark-optimization-loop` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
+| agentic | S | `blackboard-coordination` | agentic | R2 | 다중 에이전트 조율 방법(R2>R3 분석) | research | ADR-T11 |
 | agentic | S | `blueprint` | agentic | R2 | 다중 에이전트 작업 계획(R2>R3 설계) | arch | - |
 | agentic | S | `context-budget` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `continuous-agent-loop` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
@@ -34,6 +35,7 @@
 | agentic | S | `gan-style-harness` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `hookify-rules` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `iterative-retrieval` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
+| agentic | S | `lats-tree-search` | agentic | R2 | 에이전트 탐색 방법(R2>R3 설계) | arch | ADR-T11 |
 | agentic | S | `loop-design-check` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `parallel-execution-optimizer` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |
 | agentic | S | `prompt-caching-strategy` | agentic | R2 | 에이전트·LLM 하네스 운영 | - | - |

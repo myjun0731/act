@@ -1,6 +1,6 @@
 ---
 name: database-optimizer
-description: Expert database optimizer specializing in modern performance tuning, query optimization, and scalable architectures. Masters advanced indexing, N+1 resolution, multi-tier caching, partitioning strategies, and cloud database optimization. Handles complex query analysis, migration strategies, and performance monitoring. Use PROACTIVELY for database optimization, performance issues, or scalability challenges.
+description: Expert database optimizer for performance tuning, query optimization, indexing, N+1 resolution, caching, and partitioning. Handles complex query analysis and performance monitoring. Use PROACTIVELY for database optimization, performance issues, or scalability challenges.
 model: inherit
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: platform-factory
-description: Build deterministic OCI images, SBOM/provenance evidence and hardened container or microVM runs from a compiled executable with the Platform Factory (pf) CLI, and keep its freeze lock in sync with a companion Claude Code hook. Use when a project contains .platform-factory/, when the user runs or asks about pf/platform-factory (detect, plan, freeze, build, verify, run, launch), or wants reproducible OCI builds without a Docker daemon.
+description: Build deterministic OCI images, SBOM/provenance evidence and hardened container or microVM runs from a compiled executable with the Platform Factory (pf) CLI, with a hook keeping its freeze lock in sync. Use when a project has .platform-factory/, the user asks about pf, or wants daemonless builds.
 metadata:
   origin: community
 ---

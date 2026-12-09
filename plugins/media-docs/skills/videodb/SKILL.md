@@ -1,6 +1,6 @@
 ---
 name: videodb
-description: Ingest, index, search, edit, and monitor video and audio with the VideoDB Python SDK — upload from files, URLs, or RTSP feeds, build spoken and scene indexes with timestamped search and playable clips, transcode and reframe, do timeline edits (subtitles, overlays, dubbing), and run real-time alerts on live streams or desktop capture. Use when working with video search, transcription, clipping, transcoding, streaming, or live video alerts.
+description: Ingest, index, search, edit, and monitor video and audio with the VideoDB Python SDK — spoken and scene indexes, timestamped clips, transcoding, timeline edits, and live-stream alerts. Use when working with video search, transcription, clipping, subtitles, dubbing, streaming, or live video alerts.
 metadata:
   origin: ECC
 allowed-tools: Read Grep Glob Bash(python:*)

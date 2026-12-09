@@ -1,6 +1,6 @@
 ---
 name: find-animation-opportunities
-description: Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't. Read-only; it proposes motion with exact values, it does not implement it. Use when the user asks "what could be animated here?" or wants to "make this feel more alive". For fixing existing animations, use improve-animations, or ask the user to run /design-eng:review-animations (it is slash-command only).
+description: Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't. Read-only; proposes motion with exact values. Use when the user asks "what could be animated here?" or "make this feel more alive". To fix existing motion, use improve-animations instead.
 ---
 
 # Finding Animation Opportunities

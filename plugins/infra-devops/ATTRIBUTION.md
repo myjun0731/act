@@ -41,3 +41,7 @@ dev-toolkit `ATTRIBUTION.md`의 기록(2차 추가: docker-patterns, deployment-
   - docker-patterns: ECC 저장소의 `docker/plugin-setup/` 파일을 전제로 한 "ECC Plugin Setup Harness" 세 하위 섹션을 걷어내고 일반 지침으로 바꿨다.
   - deployment-patterns, canary-watch, dashboard-builder: 고정 커밋 `4adeee6`의 같은 경로 `skills/<스킬>/SKILL.md`와 다르다. 줄 단위 차이는 diff해서 확인한다.
 - 이동하면서 스킬 본문의 다른 스킬 참조 토큰(`dev-toolkit:<이름>` → 새 플러그인 이름)만 바뀌었을 수 있다.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): docker-patterns, flox-environments, homelab-network-readiness, homelab-pihole-dns, homelab-vlan-segmentation, kubernetes-patterns, platform-factory, terraform-patterns.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: kubernetes-patterns.

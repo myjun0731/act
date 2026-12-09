@@ -1,6 +1,6 @@
 ---
 name: agent-harness-construction
-description: Design and optimize AI agent action spaces, tool definitions, and observation formatting for higher completion rates. Use when defining or revising an agent's tool set, action space, or observation format.
+description: Design and optimize AI agent action spaces, tool definitions, and observation formatting, including CodeAct and observation masking. Use when defining or revising an agent's tool set, action space, or observation format, or when a long-running agent's context fills with old tool output.
 metadata:
   origin: ECC
 ---
@@ -52,11 +52,93 @@ For every error path, include:
 3. Prefer references to files over inlining long documents.
 4. Compact at phase boundaries, not arbitrary token thresholds.
 
+### Progressive Disclosure
+
+Expose only a short index up front: tool names and one-line skill descriptions. Load a skill's
+full instructions, its reference files and any tools only it needs at the moment the task calls
+for them. A description is the routing signal, so it must say when to use the skill; the body
+is paid for only when used. Signs the index is too heavy: overlapping descriptions, tools the
+agent never calls, or guidance that applies to one task type sitting in the always-on prompt.
+
+The same rule applies to documents the agent reads at run time:
+- Let the agent fetch documents through tools instead of pre-loading them into the prompt.
+- Read tools take a line range or a byte cap and return line numbers, so the agent can ask for
+  the next range instead of the whole file.
+- Resolve every requested path and reject it unless it stays inside the allowed root (no `..`,
+  no symlink escape); return a plain "not found" rather than the resolved path.
+- Put a per-call and a per-task budget on loaded text. When a filter matches more than the
+  budget, return the list of matches and let the agent choose, instead of truncating silently.
+- Keep progress in a notes or state file the agent re-reads after compaction, rather than
+  relying on the transcript to remember it.
+- Add vector search only when lexical search and file structure stop being enough; return chunks
+  with their source path and line range so the agent can open the original.
+
+### Observation Lifecycle (Observation Masking)
+
+Old tool output is the main source of context growth in long coding and debugging runs: logs,
+file dumps and page bodies stay in the window long after the step that needed them.
+
+Masking keeps the agent's reasoning and actions from every turn but replaces the raw tool
+output of turns older than a recent window with a short placeholder, for example
+`[output of turn 12 omitted: 480 lines of test log, saved to .agent/obs/12.log]`.
+
+| | Masking | LLM summarization |
+|---|---|---|
+| Extra model call | none | one per compaction |
+| Detail kept | recent outputs verbatim, older ones re-readable from disk | a lossy digest of everything |
+| Prompt cache | prefix stays stable until the masked turn | the whole history is rewritten |
+| Risk | the agent loses a fact it never restated | the summary drops or distorts a fact |
+
+Rules:
+- Mask observations, never the agent's own reasoning, decisions or the task statement.
+- Keep a window of the last N observations verbatim (start with 5 to 10 tool results and tune
+  against completion rate, not token count alone).
+- Write large outputs to a file and put the path in the placeholder, so the agent can re-read
+  instead of re-running the command.
+- Make the agent restate a fact it will need later (an error code, a failing test name) in its
+  own words before the output that held it ages out.
+- Combine with summarization only at phase boundaries; masking handles the steady state.
+
+In Claude Code you do not control the transcript directly. The same effect comes from sending
+long output to a file and reading only the matching lines, letting subagents read bulky
+material and return conclusions, and keeping checkpoint notes that survive compaction. On the
+Claude API, context editing that clears old tool results is the built-in form of masking.
+
 ## Architecture Pattern Guidance
 
 - ReAct: best for exploratory tasks with uncertain path.
 - Function-calling: best for structured deterministic flows.
 - Hybrid (recommended): ReAct planning + typed tool execution.
+- Code as action (CodeAct): best when one step combines many calls with loops, conditions or
+  data transforms. See below.
+
+## Code As Action (CodeAct)
+
+Instead of one JSON tool call per turn, the agent writes a short program that calls the tools
+as functions, and the harness runs it and returns what it printed. One program can loop over
+50 files, filter results and branch on them, work that would otherwise take 50 turns.
+
+Use it when:
+- a step is a composition of tool calls (map, filter, join, retry) rather than one call;
+- the data is too large to pass through the model between calls;
+- the task is data analysis, file manipulation or batch lookups.
+
+Avoid it when:
+- each action is high-risk and must be approved one by one (deploy, migration, payment);
+- there is no isolated runtime to execute untrusted generated code.
+
+Contract:
+1. Sandbox is mandatory: no host credentials, a scratch filesystem, network off or
+   allow-listed, CPU, memory and wall-clock limits. See `security:agent-security-hardening`.
+2. Expose tools as a small typed library with docstrings; the program is the only way to call them.
+3. The observation is stdout plus a structured tail: exit status, exception type and message,
+   and the paths of any files written. Truncate long stdout and point to the full file.
+4. On an exception, return the traceback's last frame and let the agent fix the program;
+   cap repair attempts like any other retry.
+5. Keep the JSON tool path for actions that need per-call approval; mixing both is normal.
+
+In Claude Code, the Bash or Python tool used to run a throwaway script over many files is
+already this pattern; the contract above is what makes it safe to automate.
 
 ## Benchmarking
 

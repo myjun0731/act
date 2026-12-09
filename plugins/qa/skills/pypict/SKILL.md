@@ -1,6 +1,6 @@
 ---
 name: pypict
-description: Design comprehensive test cases using PICT (Pairwise Independent Combinatorial Testing) for any piece of requirements or code. Analyzes inputs, generates PICT models with parameters, values, and constraints for valid scenarios using pairwise testing. Outputs the PICT model, markdown table of test cases, and expected results.
+description: Design comprehensive test cases using PICT (Pairwise Independent Combinatorial Testing) for any requirements or code. Models parameters, values, and constraints, then outputs the PICT model, a markdown table of test cases, and expected results.
 ---
 
 # PICT Test Designer

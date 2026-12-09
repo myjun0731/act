@@ -228,6 +228,30 @@
     {
       "current": "agentic",
       "kind": "S",
+      "name": "blackboard-coordination",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "다중 에이전트 조율 방법(R2>R3 분석)",
+      "tags": [
+        "research"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "research",
+          "stage": "analyze"
+        }
+      ],
+      "adr": "ADR-T11"
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
       "name": "blueprint",
       "proposed": "agentic",
       "ruleId": "R2",
@@ -487,6 +511,30 @@
           "r2": "agentic-host"
         }
       ]
+    },
+    {
+      "current": "agentic",
+      "kind": "S",
+      "name": "lats-tree-search",
+      "proposed": "agentic",
+      "ruleId": "R2",
+      "reason": "에이전트 탐색 방법(R2>R3 설계)",
+      "tags": [
+        "arch"
+      ],
+      "candidates": [
+        {
+          "rule": "R2",
+          "dest": "agentic",
+          "r2": "agentic-host"
+        },
+        {
+          "rule": "R3",
+          "dest": "arch",
+          "stage": "design"
+        }
+      ],
+      "adr": "ADR-T11"
     },
     {
       "current": "agentic",

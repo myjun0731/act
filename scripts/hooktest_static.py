@@ -225,6 +225,9 @@ def neutral_fixed(extra=None):
     """check_neutral.py fixed rules (no private terms) over the phase 2 test assets and the extra files."""
     files = _case_files() + sorted(_glob.glob(os.path.join(SCRIPTS, "hooktest_*.py"))) + _data_files(False)
     files += [_path(p) for p in _as_list(extra)]
+    # Relative to REPO (the cwd below): absolute paths of ~350 files exceed the Windows command line limit (32,767).
+    files = [os.path.relpath(f, REPO) if os.path.splitdrive(f)[0] == os.path.splitdrive(REPO)[0] else f
+             for f in files]
     env = dict(os.environ)
     env[TERMS_ENV] = os.path.join(tempfile.gettempdir(), "hooktest-static-no-terms", "absent.txt")
     env["PYTHONIOENCODING"] = "utf-8"

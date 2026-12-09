@@ -80,3 +80,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): django-verification, fastapi-patterns, generating-python-installer, java-pro, mybatis-patterns, prisma-patterns, quarkus-patterns, quarkus-security, quarkus-verification, rails-patterns, rails-security, springboot-verification, tinystruct-patterns, typescript-patterns.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: cpp-coding-standards, django-patterns, django-tdd, generating-python-installer, kotlin-exposed-patterns, kotlin-testing, laravel-security, quarkus-patterns, quarkus-tdd, tinystruct-patterns, typescript-patterns.

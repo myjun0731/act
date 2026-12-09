@@ -1,6 +1,6 @@
 ---
 name: ralphinho-rfc-pipeline
-description: Split an RFC into a multi-agent execution DAG — decompose into work units with dependencies and acceptance tests, run research, plan, implement, test, and review per unit, then merge through a queue with re-based branches and final system verification. Use when a feature is too large for a single agent pass, orchestrating RFC-driven multi-agent execution, or managing merge queues across agent-built units.
+description: Split an RFC into a multi-agent execution DAG — work units with dependencies and acceptance tests, each researched, planned, implemented, tested, and reviewed, then merged through a queue. Use when a feature is too large for a single agent pass or when managing merge queues across agent units.
 metadata:
   origin: ECC
 ---

@@ -88,3 +88,7 @@ SOFTWARE.
 ```
 
 ECC의 MIT 원문은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있다.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): data-throughput-accelerator, database-architect, database-migrations, database-optimizer.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: database-migrations.

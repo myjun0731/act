@@ -1,6 +1,6 @@
 ---
 name: loop-design-check
-description: "Design a goal-oriented agent loop or review one for failure modes: spinning, Goodhart-gaming the verifier, or running a wrong answer to completion. Covers machine-decidable goals, loop types, plan/build/judge skeletons, and runaway prevention; mechanism wiring lives in autonomous-loops. Use when designing, writing, or checking an agent loop."
+description: "Design a goal-oriented agent loop or review one for failure modes: spinning, Goodhart-gaming the verifier, or running a wrong answer to completion. Covers machine-decidable goals and runaway prevention; wiring lives in autonomous-loops. Use when designing, writing, or checking an agent loop."
 metadata:
   origin: ECC
 ---

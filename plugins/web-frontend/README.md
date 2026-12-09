@@ -18,20 +18,20 @@ claude plugin install web-frontend@act
 
 | 스킬 | 설명 |
 |---|---|
-| `accessibility` | Design, implement, and audit accessible UI to WCAG 2.2 Level AA across Web, iOS, and Android — semantic ARIA roles and labels, accessibility traits a… |
+| `accessibility` | Design, implement, and audit accessible UI to WCAG 2.2 Level AA across Web, iOS, and Android — ARIA roles and labels, accessibility traits, focus man… |
 | `angular-developer` | Generates Angular code and provides architectural guidance. |
-| `design-system` | Generate a design system from an existing codebase or audit one for visual consistency: extract tokens (colors, typography, spacing, shadows) into de… |
+| `design-system` | Generate a design system from an existing codebase or audit one for visual consistency: extract design tokens into design-tokens.json and CSS custom … |
 | `frontend-a11y` | Accessibility patterns for React and Next.js — semantic HTML, ARIA attributes, form labeling, keyboard navigation, focus management, and screen reade… |
 | `frontend-design-direction` | Set a product-specific frontend design direction for production UI work. |
 | `frontend-patterns` | Frontend development patterns for React, Next.js, state management, performance optimization, and UI best practices. |
 | `i18n-sync` | Translate and synchronize application JSON locale files using source-key usage, project terminology, and focused validation. |
 | `make-interfaces-feel-better` | Apply concrete design-engineering details that make interfaces feel polished. |
-| `motion-advanced` | Advanced motion patterns for React / Next.js — drag & drop, gestures, text animations, SVG path drawing, custom hooks, imperative sequences (useAnima… |
+| `motion-advanced` | Advanced motion patterns for React / Next.js — drag & drop, gestures, text animations, SVG path drawing, custom hooks, loaders, and imperative sequen… |
 | `motion-foundations` | Motion tokens, spring presets, performance rules, device adaptation, accessibility enforcement, and SSR safety for React / Next.js using motion/react. |
 | `motion-patterns` | Production-ready animation patterns for React / Next.js — button, modal, toast, stagger, page transitions, exit animations, scroll, and layout — buil… |
-| `nextjs-turbopack` | Next.js 16+ and Turbopack guidance — incremental Rust bundling, file-system caching, faster dev startup and HMR, Turbopack vs webpack tradeoffs, and … |
+| `nextjs-turbopack` | Next.js 16+ and Turbopack guidance — incremental bundling, file-system caching, faster dev startup and HMR, Turbopack vs webpack tradeoffs, and the m… |
 | `nuxt4-patterns` | Nuxt 4 app patterns for hydration safety, performance, route rules, lazy loading, and SSR-safe data fetching with useFetch and useAsyncData. |
-| `react-native-patterns` | React Native and Expo app patterns — Expo Router navigation, state separation (server/client/route/form), TanStack Query data fetching with Zod, perf… |
+| `react-native-patterns` | React Native and Expo app patterns — Expo Router navigation, state separation, TanStack Query data fetching with Zod, performant lists, NativeWind/St… |
 | `react-patterns` | React 18/19 patterns including hooks discipline, server/client component boundaries, Suspense + error boundaries, form actions, data fetching, state … |
 | `react-performance` | React and Next.js performance optimization patterns. Organizes 70+ rules across 8 priority categories (waterfalls, bundle size, re-render and more). |
 | `react-testing` | React component testing with React Testing Library, Vitest/Jest, MSW for network mocking, accessibility assertions with axe, and the decision boundar… |

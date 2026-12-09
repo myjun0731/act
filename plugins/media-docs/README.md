@@ -25,5 +25,5 @@ claude plugin install media-docs@act
 | `nutrient-document-processing` | Process, convert, OCR, extract, redact, sign, and fill documents using the Nutrient DWS API. |
 | `ui-demo` | Record polished UI demo videos using Playwright. |
 | `video-editing` | AI-assisted video editing workflows for cutting, structuring, and augmenting real footage. |
-| `videodb` | Ingest, index, search, edit, and monitor video and audio with the VideoDB Python SDK — upload from files, URLs, or RTSP feeds, build spoken and scene… |
+| `videodb` | Ingest, index, search, edit, and monitor video and audio with the VideoDB Python SDK — spoken and scene indexes, timestamped clips, transcoding, time… |
 <!-- inventory:end -->

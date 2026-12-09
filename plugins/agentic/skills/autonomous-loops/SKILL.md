@@ -39,37 +39,7 @@ From simplest to most sophisticated:
 
 **The simplest loop.** Break daily development into a sequence of non-interactive `claude -p` calls. Each call is a focused step with a clear prompt.
 
-### Core Insight
-
-> If you can't figure out a loop like this, it means you can't even drive the LLM to fix your code in interactive mode.
-
-The `claude -p` flag runs Claude Code non-interactively with a prompt, exits when done. Chain calls to build a pipeline:
-
-```bash
-#!/bin/bash
-# daily-dev.sh — Sequential pipeline for a feature branch
-
-set -e
-
-# In a Manual-mode `claude -p` run, any call that needs approval (Edit/Write,
-# most Bash) is denied, so a step without permission flags can only read.
-WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
-
-# Step 1: Implement the feature
-claude -p "Read the spec in docs/auth-spec.md. Implement OAuth2 login in src/auth/. Write tests first (TDD). Do NOT create any new documentation files." "${WRITE[@]}"
-
-# Step 2: De-sloppify (cleanup pass)
-claude -p "Review all uncommitted changes in the working tree (git status and git diff, including new untracked files). Remove any unnecessary type tests, overly defensive checks, or testing of language features (e.g., testing that TypeScript generics work). Keep real business logic tests. Run the test suite after cleanup." "${WRITE[@]}"
-
-# Step 3: Verify
-claude -p "Run the full build, lint, type check, and test suite. Fix any failures. Do not add new features." "${WRITE[@]}"
-
-# Step 4: Commit
-claude -p "Stage the changes from the previous steps and create a conventional commit. Use 'feat: add OAuth2 login flow' as the message." \
-  --allowedTools "Bash(git status *),Bash(git diff *),Bash(git add *),Bash(git commit *)"
-```
-
-Adjust the `Bash(...)` rules to your toolchain, or use `--permission-mode auto` to let the classifier review each action. A denied call does not fail the run, so `set -e` will not catch a step that was silently blocked.
+Pipeline script, permission flags, and variations: [references/sequential-pipeline.md](references/sequential-pipeline.md). Read it when writing the pipeline.
 
 ### Key Design Principles
 
@@ -78,66 +48,13 @@ Adjust the `Bash(...)` rules to your toolchain, or use `--permission-mode auto` 
 3. **Negative instructions are dangerous** — Don't say "don't test type systems." Instead, add a separate cleanup step (see [De-Sloppify Pattern](#4-the-de-sloppify-pattern)).
 4. **Exit codes propagate** — `set -e` stops the pipeline on failure.
 
-### Variations
-
-**With model routing:**
-```bash
-# Research with Opus (deep reasoning)
-claude -p --model opus --permission-mode acceptEdits "Analyze the codebase architecture and write a plan for adding caching to docs/caching-plan.md..."
-
-# Implement with Sonnet (fast, capable)
-claude -p --model sonnet --permission-mode acceptEdits "Implement the caching layer according to the plan in docs/caching-plan.md..."
-
-# Review with Opus (thorough)
-claude -p --model opus "Review all changes for security issues, race conditions, and edge cases..."
-```
-
-**With environment context:**
-```bash
-# Pass context via files, not prompt length
-echo "Focus areas: auth module, API rate limiting" > .claude-context.md
-claude -p "Read .claude-context.md for priorities. Work through them in order."
-rm .claude-context.md
-```
-
-**With `--allowedTools` restrictions:**
-```bash
-# Read-only analysis pass
-claude -p "Audit this codebase for security vulnerabilities..." --allowedTools "Read,Grep,Glob"
-
-# Write-only implementation pass
-claude -p "Implement the fixes from security-audit.md..." --allowedTools "Read,Write,Edit,Bash"
-```
-
 ---
 
 ## 2. Infinite Agentic Loop
 
 **A two-prompt system** that orchestrates parallel sub-agents for specification-driven generation. Developed by disler (credit: @disler).
 
-### Architecture: Two-Prompt System
-
-```
-PROMPT 1 (Orchestrator)              PROMPT 2 (Sub-Agents)
-┌─────────────────────┐             ┌──────────────────────┐
-│ Parse spec file      │             │ Receive full context  │
-│ Scan output dir      │  deploys   │ Read assigned number  │
-│ Plan iteration       │────────────│ Follow spec exactly   │
-│ Assign creative dirs │  N agents  │ Generate unique output │
-│ Manage waves         │             │ Save to output dir    │
-└─────────────────────┘             └──────────────────────┘
-```
-
-### The Pattern
-
-1. **Spec Analysis** — Orchestrator reads a specification file (Markdown) defining what to generate
-2. **Directory Recon** — Scans existing output to find the highest iteration number
-3. **Parallel Deployment** — Launches N sub-agents, each with:
-   - The full spec
-   - A unique creative direction
-   - A specific iteration number (no conflicts)
-   - A snapshot of existing iterations (for uniqueness)
-4. **Wave Management** — For infinite mode, deploys waves of 3-5 agents until context is exhausted
+Two-prompt architecture and the orchestration pattern: [references/infinite-agentic-loop.md](references/infinite-agentic-loop.md).
 
 ### Implementation via Claude Code Commands
 
@@ -167,105 +84,7 @@ Don't rely on agents to self-differentiate. The orchestrator **assigns** each ag
 
 **A production-grade shell script** that runs Claude Code in a continuous loop, creating PRs, waiting for CI, and merging automatically. Created by AnandChowdhary (credit: @AnandChowdhary).
 
-### Core Loop
-
-```
-┌─────────────────────────────────────────────────────┐
-│  CONTINUOUS CLAUDE ITERATION                        │
-│                                                     │
-│  1. Create branch (continuous-claude/iteration-N)   │
-│  2. Run claude -p with enhanced prompt              │
-│  3. (Optional) Reviewer pass — separate claude -p   │
-│  4. Commit changes (claude generates message)       │
-│  5. Push + create PR (gh pr create)                 │
-│  6. Wait for CI checks (poll gh pr checks)          │
-│  7. CI failure? → Auto-fix pass (claude -p)         │
-│  8. Merge PR (squash/merge/rebase)                  │
-│  9. Return to main → repeat                         │
-│                                                     │
-│  Limit by: --max-runs N | --max-cost $X             │
-│            --max-duration 2h | completion signal     │
-└─────────────────────────────────────────────────────┘
-```
-
-### Installation
-
-> **Warning:** Install continuous-claude from its repository after reviewing the code. Do not pipe external scripts directly to bash.
-
-### Usage
-
-```bash
-# Basic: 10 iterations
-continuous-claude --prompt "Add unit tests for all untested functions" --max-runs 10
-
-# Cost-limited
-continuous-claude --prompt "Fix all linter errors" --max-cost 5.00
-
-# Time-boxed
-continuous-claude --prompt "Improve test coverage" --max-duration 8h
-
-# With code review pass
-continuous-claude \
-  --prompt "Add authentication feature" \
-  --max-runs 10 \
-  --review-prompt "Run npm test && npm run lint, fix any failures"
-
-# Parallel via worktrees
-continuous-claude --prompt "Add tests" --max-runs 5 --worktree tests-worker &
-continuous-claude --prompt "Refactor code" --max-runs 5 --worktree refactor-worker &
-wait
-```
-
-### Cross-Iteration Context: SHARED_TASK_NOTES.md
-
-The critical innovation: a `SHARED_TASK_NOTES.md` file persists across iterations:
-
-```markdown
-## Progress
-- [x] Added tests for auth module (iteration 1)
-- [x] Fixed edge case in token refresh (iteration 2)
-- [ ] Still need: rate limiting tests, error boundary tests
-
-## Next Steps
-- Focus on rate limiting module next
-- The mock setup in tests/helpers.ts can be reused
-```
-
-Claude reads this file at iteration start and updates it at iteration end. This bridges the context gap between independent `claude -p` invocations.
-
-### CI Failure Recovery
-
-When PR checks fail, Continuous Claude automatically:
-1. Fetches the failed run ID via `gh run list`
-2. Spawns a new `claude -p` with CI fix context
-3. Claude inspects logs via `gh run view`, fixes code, commits, pushes
-4. Re-waits for checks (up to `--ci-retry-max` attempts)
-
-### Completion Signal
-
-Claude can signal "I'm done" by outputting a magic phrase:
-
-```bash
-continuous-claude \
-  --prompt "Fix all bugs in the issue tracker" \
-  --completion-signal "CONTINUOUS_CLAUDE_PROJECT_COMPLETE" \
-  --completion-threshold 3  # Stops after 3 consecutive signals
-```
-
-Three consecutive iterations signaling completion stops the loop, preventing wasted runs on finished work.
-
-### Key Configuration
-
-| Flag | Purpose |
-|------|---------|
-| `--max-runs N` | Stop after N successful iterations |
-| `--max-cost $X` | Stop after spending $X |
-| `--max-duration 2h` | Stop after time elapsed |
-| `--merge-strategy squash` | squash, merge, or rebase |
-| `--worktree <name>` | Parallel execution via git worktrees |
-| `--disable-commits` | Edit locally without commits, PRs or merges (`--dry-run` simulates without changes) |
-| `--review-prompt "..."` | Add reviewer pass per iteration |
-| `--ci-retry-max N` | Auto-fix CI failures (default: 1) |
+Core loop, installation, usage, `SHARED_TASK_NOTES.md`, CI failure recovery, completion signal, and configuration: [references/continuous-claude.md](references/continuous-claude.md). Read it before running or configuring the loop.
 
 ---
 
@@ -273,62 +92,7 @@ Three consecutive iterations signaling completion stops the loop, preventing was
 
 **An add-on pattern for any loop.** Add a dedicated cleanup/refactor step after each Implementer step.
 
-### The Problem
-
-When you ask an LLM to implement with TDD, it takes "write tests" too literally:
-- Tests that verify TypeScript's type system works (testing `typeof x === 'string'`)
-- Overly defensive runtime checks for things the type system already guarantees
-- Tests for framework behavior rather than business logic
-- Excessive error handling that obscures the actual code
-
-### Why Not Negative Instructions?
-
-Adding "don't test type systems" or "don't add unnecessary checks" to the Implementer prompt has downstream effects:
-- The model becomes hesitant about ALL testing
-- It skips legitimate edge case tests
-- Quality degrades unpredictably
-
-### The Solution: Separate Pass
-
-Instead of constraining the Implementer, let it be thorough. Then add a focused cleanup agent:
-
-```bash
-# Writing steps need permission flags (see Section 1), or every edit is denied.
-WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
-
-# Step 1: Implement (let it be thorough)
-claude -p "Implement the feature with full TDD. Be thorough with tests." "${WRITE[@]}"
-
-# Step 2: De-sloppify (separate context, focused cleanup)
-claude -p "Review all changes in the working tree. Remove:
-- Tests that verify language/framework behavior rather than business logic
-- Redundant type checks that the type system already enforces
-- Over-defensive error handling for impossible states
-- Console.log statements
-- Commented-out code
-
-Keep all business logic tests. Run the test suite after cleanup to ensure nothing breaks." "${WRITE[@]}"
-```
-
-### In a Loop Context
-
-```bash
-WRITE=(--permission-mode acceptEdits --allowedTools "Bash(npm *),Bash(npx *)")
-
-for feature in "${features[@]}"; do
-  # Implement
-  claude -p "Implement $feature with TDD." "${WRITE[@]}"
-
-  # De-sloppify
-  claude -p "Cleanup pass: review the uncommitted changes in the working tree (git status, git diff), remove test/code slop, run tests." "${WRITE[@]}"
-
-  # Verify
-  claude -p "Run build + lint + tests. Fix any failures." "${WRITE[@]}"
-
-  # Commit
-  claude -p "Commit with message: feat: add $feature" --allowedTools "Bash(git add *),Bash(git commit *)"
-done
-```
+Why negative instructions fail and the separate cleanup pass (alone and inside a loop): [references/de-sloppify.md](references/de-sloppify.md).
 
 ### Key Insight
 
@@ -340,157 +104,7 @@ done
 
 **The most sophisticated pattern.** An RFC-driven, multi-agent pipeline that decomposes a spec into a dependency DAG, runs each unit through a tiered quality pipeline, and lands them via an agent-driven merge queue. Created by enitrat (credit: @enitrat).
 
-### Architecture Overview
-
-```
-RFC/PRD Document
-       │
-       ▼
-  DECOMPOSITION (AI)
-  Break RFC into work units with dependency DAG
-       │
-       ▼
-┌──────────────────────────────────────────────────────┐
-│  RALPH LOOP (up to 3 passes)                         │
-│                                                      │
-│  For each DAG layer (sequential, by dependency):     │
-│                                                      │
-│  ┌── Quality Pipelines (parallel per unit) ───────┐  │
-│  │  Each unit in its own worktree:                │  │
-│  │  Research → Plan → Implement → Test → Review   │  │
-│  │  (depth varies by complexity tier)             │  │
-│  └────────────────────────────────────────────────┘  │
-│                                                      │
-│  ┌── Merge Queue ─────────────────────────────────┐  │
-│  │  Rebase onto main → Run tests → Land or evict │  │
-│  │  Evicted units re-enter with conflict context  │  │
-│  └────────────────────────────────────────────────┘  │
-│                                                      │
-└──────────────────────────────────────────────────────┘
-```
-
-### RFC Decomposition
-
-AI reads the RFC and produces work units:
-
-```typescript
-interface WorkUnit {
-  id: string;              // kebab-case identifier
-  name: string;            // Human-readable name
-  rfcSections: string[];   // Which RFC sections this addresses
-  description: string;     // Detailed description
-  deps: string[];          // Dependencies (other unit IDs)
-  acceptance: string[];    // Concrete acceptance criteria
-  tier: "trivial" | "small" | "medium" | "large";
-}
-```
-
-**Decomposition Rules:**
-- Prefer fewer, cohesive units (minimize merge risk)
-- Minimize cross-unit file overlap (avoid conflicts)
-- Keep tests WITH implementation (never separate "implement X" + "test X")
-- Dependencies only where real code dependency exists
-
-The dependency DAG determines execution order:
-```
-Layer 0: [unit-a, unit-b]     ← no deps, run in parallel
-Layer 1: [unit-c]             ← depends on unit-a
-Layer 2: [unit-d, unit-e]     ← depend on unit-c
-```
-
-### Complexity Tiers
-
-Different tiers get different pipeline depths:
-
-| Tier | Pipeline Stages |
-|------|----------------|
-| **trivial** | implement → test |
-| **small** | implement → test → code-review |
-| **medium** | research → plan → implement → test → PRD-review + code-review → review-fix |
-| **large** | research → plan → implement → test → PRD-review + code-review → review-fix → final-review |
-
-This prevents expensive operations on simple changes while ensuring architectural changes get thorough scrutiny.
-
-### Separate Context Windows (Author-Bias Elimination)
-
-Each stage runs in its own agent process with its own context window:
-
-| Stage | Model | Purpose |
-|-------|-------|---------|
-| Research | Sonnet | Read codebase + RFC, produce context doc |
-| Plan | Opus | Design implementation steps |
-| Implement | Sonnet | Write code following the plan |
-| Test | Sonnet | Run build + test suite |
-| PRD Review | Sonnet | Spec compliance check |
-| Code Review | Opus | Quality + security check |
-| Review Fix | Sonnet (fresh context) | Address review issues |
-| Final Review | Opus | Quality gate (large tier only) |
-
-**Critical design:** The reviewer never wrote the code it reviews. This eliminates author bias — the most common source of missed issues in self-review.
-
-In Claude Code, run each stage as its own `claude -p --model <sonnet|opus|haiku>` call or as a subagent with its own `model:`, so the Code Review stage never shares a context with Implement or Review Fix.
-
-### Merge Queue with Eviction
-
-After quality pipelines complete, units enter the merge queue:
-
-```
-Unit branch
-    │
-    ├─ Rebase onto main
-    │   └─ Conflict? → EVICT (capture conflict context)
-    │
-    ├─ Run build + tests
-    │   └─ Fail? → EVICT (capture test output)
-    │
-    └─ Pass → Fast-forward main, push, delete branch
-```
-
-**File Overlap Intelligence:**
-- Non-overlapping units land speculatively in parallel
-- Overlapping units land one-by-one, rebasing each time
-
-**Eviction Recovery:**
-When evicted, full context is captured (conflicting files, diffs, test output) and fed back to the implementer on the next Ralph pass:
-
-```markdown
-## MERGE CONFLICT — RESOLVE BEFORE NEXT LANDING
-
-Your previous implementation conflicted with another unit that landed first.
-Restructure your changes to avoid the conflicting files/lines below.
-
-{full eviction context with diffs}
-```
-
-### Data Flow Between Stages
-
-```
-research.contextFilePath ──────────────────→ plan
-plan.implementationSteps ──────────────────→ implement
-implement.{filesCreated, whatWasDone} ─────→ test, reviews
-test.failingSummary ───────────────────────→ reviews, implement (next pass)
-reviews.{feedback, issues} ────────────────→ review-fix → implement (next pass)
-final-review.reasoning ────────────────────→ implement (next pass)
-evictionContext ───────────────────────────→ implement (after merge conflict)
-```
-
-### Worktree Isolation
-
-Every unit runs in an isolated worktree (uses jj/Jujutsu, not git):
-```
-/tmp/workflow-wt-{unit-id}/
-```
-
-Pipeline stages for the same unit **share** a worktree, preserving state (context files, plan files, code changes) across research → plan → implement → test → review.
-
-### Key Design Principles
-
-1. **Deterministic execution** — Upfront decomposition locks in parallelism and ordering
-2. **Human review at leverage points** — The work plan is the single highest-leverage intervention point
-3. **Separate concerns** — Each stage in a separate context window with a separate agent
-4. **Conflict recovery with context** — Full eviction context enables intelligent re-runs, not blind retries
-5. **Tier-driven depth** — Trivial changes skip research/review; large changes get maximum scrutiny
-6. **Resumable workflows** — Full state persisted to SQLite; resume from any point
+Architecture, RFC decomposition, complexity tiers, author-bias elimination, merge queue with eviction, data flow, worktree isolation, and design principles: [references/ralphinho-dag.md](references/ralphinho-dag.md). Read it before building a DAG pipeline.
 
 ### When to Use Ralphinho vs Simpler Patterns
 
@@ -568,3 +182,12 @@ These patterns compose well:
 | Ralphinho | enitrat | credit: @enitrat |
 | Infinite Agentic Loop | disler | credit: @disler |
 | Continuous Claude | AnandChowdhary | credit: @AnandChowdhary |
+
+## Reference Files
+
+- [references/sequential-pipeline.md](references/sequential-pipeline.md) — pattern 1 script, permission flags, variations. Read when writing a `claude -p` pipeline.
+- [references/infinite-agentic-loop.md](references/infinite-agentic-loop.md) — pattern 2 two-prompt architecture. Read when setting up spec-driven parallel generation.
+- [references/infinite-command.md](references/infinite-command.md) — the `/infinite` command file. Copy it to `.claude/commands/`.
+- [references/continuous-claude.md](references/continuous-claude.md) — pattern 3 loop, flags, CI recovery. Read before running the PR loop.
+- [references/de-sloppify.md](references/de-sloppify.md) — pattern 4 cleanup pass. Read when adding a cleanup step.
+- [references/ralphinho-dag.md](references/ralphinho-dag.md) — pattern 5 DAG orchestration. Read before building an RFC-driven pipeline.

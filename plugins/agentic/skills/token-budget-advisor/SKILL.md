@@ -1,6 +1,6 @@
 ---
 name: token-budget-advisor
-description: Offer a choice of response depth (25%/50%/75%/100%) with token estimates before answering, then answer at that level. Use when the user asks to control response length or token budget, such as 'token budget', 'short version', 'brief answer', 'short vs long answer', 'how many tokens', 'save tokens', 'answer at 50%', 'give me the short version', 'I want to control how much you use'. Skip if depth is already set this session or 'token' means an auth/payment token.
+description: Offer a choice of response depth (25%/50%/75%/100%) with token estimates before answering, then answer at that level. Use when the user asks to control response length or token budget ('short version', 'how many tokens'). Skip if depth is already set or 'token' means an auth/payment token.
 metadata:
   origin: community
 ---

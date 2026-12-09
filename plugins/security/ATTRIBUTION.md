@@ -35,3 +35,7 @@
 | 규칙 `rules-payload/common/security.md` | dev-toolkit | ECC 커밋 `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`의 `rules/common/security.md`, MIT | 원본 그대로. 경로만 `plugins/dev-toolkit/rules-payload/` → `plugins/security/rules-payload/` |
 
 - 이 세 요소도 위 MIT 표기 대상이다. 재배포 시 본 표기를 유지할 것.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): agent-security-hardening, llm-trading-agent-security, security-scan, web-perimeter-owasp-2025-audit.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: security-review, web-perimeter-owasp-2025-audit.

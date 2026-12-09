@@ -30,3 +30,7 @@ Apple 플랫폼(iOS·macOS) 개발용 항목 — 사용자 결정으로 제거. 
 - 스킬 7개: swiftui-patterns, swift-actor-persistence, swift-concurrency-6-2, swift-protocol-di-testing, liquid-glass-design, foundation-models-on-device, ios-icon-gen(스크립트 `generate_icons.swift`·`iconify_gen.sh` 포함, 원 기여자 origin `community`)
 - 에이전트 2개: swift-reviewer, swift-build-resolver
 - 지우기 전에 이 저장소에서 고쳤던 내용(ios-icon-gen 스크립트 보안·동작 수정, swift-actor-persistence 손상 파일 처리, swift-reviewer description·`swift format` 안내 등)도 함께 빠졌다. 필요하면 git 기록이나 ECC 원본을 본다.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): dart-flutter-patterns, flutter-dart-code-review.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: flutter-dart-code-review.

@@ -1,6 +1,6 @@
 ---
 name: java-pro
-description: Master Java 21+ with modern features like virtual threads, pattern matching, and Spring Boot 4.x (3.x for existing apps). Expert in the latest Java ecosystem including GraalVM, Project Loom, and cloud-native patterns. Use PROACTIVELY for Java development, microservices architecture, or performance optimization.
+description: Master Java 21+ with virtual threads, pattern matching, and Spring Boot 4.x (3.x for existing apps), plus GraalVM, Project Loom, and cloud-native patterns. Use PROACTIVELY for Java development, microservices architecture, or performance optimization.
 model: opus
 ---
 

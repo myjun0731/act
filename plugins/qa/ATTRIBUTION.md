@@ -137,3 +137,7 @@ SOFTWARE.
 | qa-web-e2e, qa-visual-regression, qa-accessibility | testland | 3f673f05 | not confirmed (S2-06 unrunnable) | install guide only (no code or text ported) |
 
 License files of the three plugins were not checked (S2-06). Confirm the source and license before installing them, and before any port.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): ai-regression-testing, benchmark, browser-qa, click-path-audit, pypict, test-collaboration.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: windows-desktop-e2e.

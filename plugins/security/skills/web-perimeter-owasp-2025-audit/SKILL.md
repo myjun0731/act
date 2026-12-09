@@ -1,6 +1,6 @@
 ---
 name: web-perimeter-owasp-2025-audit
-description: Passive, non-destructive web perimeter security auditing mapped to OWASP Top 10:2025 surface leads, CDN Unkeyed Header Web Cache Poisoning (X-Forwarded-Host), supply chain manifest exposure, git object dumping prevention (/.git/HEAD), cryptographic headers, and AI crawler boundary governance (llms.txt, robots.txt). Use when auditing production domains, configuring Cloudflare/Vercel/Nginx edge security, or preparing pre-launch perimeter checks.
+description: Passive, non-destructive web perimeter security audit mapped to OWASP Top 10:2025 — cache poisoning, exposed manifests and /.git, security headers, and AI crawler rules. Use when auditing production domains, configuring Cloudflare/Vercel/Nginx edge security, or running pre-launch perimeter checks.
 metadata:
   origin: ECC
 ---
@@ -13,10 +13,7 @@ Conduct non-destructive, deterministic perimeter security audits against web app
 
 External HTTP response headers, CDN cache behavior, crawler policies, and disclosure files only inspect the **publicly observable edge perimeter**. Passing this checklist does **not** establish full OWASP Top 10:2025 compliance. Always report the following application-layer areas as **unverified by perimeter probing** unless backed by separate code review and authenticated testing:
 
-- **Authorization & Object-Level Access Control (A01:2025):** BOLA/IDOR, tenant isolation, and privilege escalation require authenticated multi-role integration tests ([OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)).
-- **Authentication & Session Lifecycle (A07:2025):** MFA enforcement, credential stuffing defenses, token rotation, and server-side session revocation cannot be proven from `Set-Cookie` flags alone ([OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)).
-- **Injection & Business Logic Processing (A05 / A06:2025):** SQL/NoSQL/command injection, SSRF, and race conditions require source analysis (SAST) and targeted DAST ([OWASP Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html)).
-- **Internal Security Logging & Alerting (A09:2025):** Audit trail completeness, tamper resistance, and SIEM alerting must be verified inside the telemetry pipeline ([OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)).
+Unverified areas (A01 access control, A07 session lifecycle, A05/A06 injection and business logic, A09 logging and alerting), with what each requires: [references/unverified-areas.md](references/unverified-areas.md).
 
 ## Important Safety Contract
 
@@ -52,95 +49,11 @@ External HTTP response headers, CDN cache behavior, crawler policies, and disclo
    - Send `Origin: https://evil-probe.invalid` with `--connect-timeout 3 --max-time 5`.
    - If the response reflects `Access-Control-Allow-Origin: https://evil-probe.invalid` together with `Access-Control-Allow-Credentials: true`, record it as a **HIGH-priority perimeter lead**. Verify whether the endpoint serves authenticated or non-public user data in a browser context before escalating to **CRITICAL** (public endpoints that return identical unauthenticated content regardless of cookies are a lower-severity misconfiguration).
 3. **Unkeyed Header Web Cache Poisoning (Bounded Probe & Local Staging Fixture):**
-   - Only after proving query-key isolation (`?__cb=${CB_A}` reaches `HIT` within 3 bounded requests while `?__cb=${CB_B}` returns `MISS`) or on an isolated staging host, run the bounded probe inside a private temporary directory:
-     ```bash
-     set -euo pipefail
-     CB_A="$(openssl rand -hex 8)"
-     CB_B="$(openssl rand -hex 8)"
-     if [[ ! "${CB_A}" =~ ^[0-9a-f]{16}$ ]] || [[ ! "${CB_B}" =~ ^[0-9a-f]{16}$ ]] || [[ "${CB_A}" == "${CB_B}" ]]; then
-       echo "Fail closed: invalid cache-buster entropy" >&2
-       exit 1
-     fi
-
-     WORK_DIR="$(mktemp -d)"
-     trap 'rm -rf "${WORK_DIR}"' EXIT
-
-     TARGET_BASE="https://example.com/"
-     # Step 1: Prove query-key isolation (max 3 attempts for HIT on CB_A, then MISS on CB_B)
-     CACHE_HIT=0
-     for attempt in 1 2 3; do
-       curl -sS --connect-timeout 3 --max-time 5 -D "${WORK_DIR}/iso_a_headers.txt" -o /dev/null "${TARGET_BASE}?__cb=${CB_A}"
-       if grep -Eiq '^(cf-cache-status:\s*HIT|x-cache:\s*Hit|age:\s*[1-9])' "${WORK_DIR}/iso_a_headers.txt"; then
-         CACHE_HIT=1
-         break
-       fi
-     done
-     curl -sS --connect-timeout 3 --max-time 5 -D "${WORK_DIR}/iso_b_headers.txt" -o /dev/null "${TARGET_BASE}?__cb=${CB_B}"
-     if [[ "${CACHE_HIT}" -ne 1 ]] || ! grep -Eiq '^(cf-cache-status:[[:space:]]*MISS([[:space:]]|$)|x-cache:[[:space:]]*Miss([[:space:]]|$))' "${WORK_DIR}/iso_b_headers.txt" || grep -Eiq '^(cf-cache-status:[[:space:]]*HIT|x-cache:[[:space:]]*Hit|age:[[:space:]]*[1-9])' "${WORK_DIR}/iso_b_headers.txt"; then
-       echo "Aborting live probe: query-key cache isolation not proven; use isolated staging." >&2
-       exit 1
-     fi
-
-     # Step 2: Isolated GET probe on a fresh cache-buster key
-     CB_PROBE="$(openssl rand -hex 8)"
-     [[ "${CB_PROBE}" =~ ^[0-9a-f]{16}$ && "${CB_PROBE}" != "${CB_A}" && "${CB_PROBE}" != "${CB_B}" ]] || exit 1
-     PROBE_URL="${TARGET_BASE}?__cb=${CB_PROBE}"
-
-     curl -sS --connect-timeout 3 --max-time 5 \
-       -D "${WORK_DIR}/probe_headers.txt" -o "${WORK_DIR}/probe_body.txt" "${PROBE_URL}" \
-       -H "X-Forwarded-Host: cache-probe.invalid" \
-       -H "X-Forwarded-Scheme: nothttps"
-
-     # Step 3: Clean follow-up GET to the identical URL without probe headers
-     curl -sS --connect-timeout 3 --max-time 5 \
-       -D "${WORK_DIR}/clean_headers.txt" -o "${WORK_DIR}/clean_body.txt" "${PROBE_URL}"
-     ```
+   - Only after proving query-key isolation (`?__cb=${CB_A}` reaches `HIT` within 3 bounded requests while `?__cb=${CB_B}` returns `MISS`) or on an isolated staging host, run the bounded probe script in [references/cache-poisoning-probe.md](references/cache-poisoning-probe.md) inside a private temporary directory.
    - Flag **MEDIUM (Unkeyed Input Reflection)** if `cache-probe.invalid` appears in `${WORK_DIR}/probe_headers.txt` (`Location`) or `${WORK_DIR}/probe_body.txt` on the first request alone.
    - Escalate to **HIGH (Confirmed Web Cache Poisoning)** only when the subsequent clean follow-up request (`${WORK_DIR}/clean_headers.txt` and `${WORK_DIR}/clean_body.txt`) is served from cache (`CF-Cache-Status: HIT`, `X-Cache: Hit from cloudfront`, or `Age > 0`) **and** replays the injected `cache-probe.invalid` reflection or poisoned `4xx`/`5xx` status.
    - **Self-Contained Local Staging Fixture (Positive Replay vs. Negative Control):**
-     To validate your detection logic locally without touching external networks, run this loopback fixture:
-     ```bash
-     python3 - << 'EOF'
-     import http.server, threading, urllib.request
-
-     STORE = {}
-     class EdgeFixture(http.server.BaseHTTPRequestHandler):
-         def log_message(self, *args): pass
-         def do_GET(self):
-             mode, _, query = self.path.partition("?")
-             xfh = self.headers.get("X-Forwarded-Host", "clean.example")
-             # /vulnerable caches by query only (unkeyed X-Forwarded-Host)
-             # /safe includes X-Forwarded-Host in the cache key (negative control)
-             key = (mode, query) if mode == "/vulnerable" else (mode, query, xfh)
-             if key in STORE:
-                 body, hit = STORE[key], "HIT"
-             else:
-                 body = f"<link href='https://{xfh}/app.js'>".encode()
-                 STORE[key], hit = body, "MISS"
-             self.send_response(200)
-             self.send_header("CF-Cache-Status", hit)
-             self.end_headers()
-             self.wfile.write(body)
-
-     srv = http.server.HTTPServer(("127.0.0.1", 0), EdgeFixture)
-     port = srv.server_port
-     threading.Thread(target=srv.serve_forever, daemon=True).start()
-
-     def check_path(path):
-         url = f"http://127.0.0.1:{port}{path}?__cb=deadbeef01234567"
-         req1 = urllib.request.Request(url, headers={"X-Forwarded-Host": "cache-probe.invalid"})
-         urllib.request.urlopen(req1, timeout=3).read()
-         resp2 = urllib.request.urlopen(url, timeout=3)
-         body2 = resp2.read().decode()
-         hit2 = resp2.headers.get("CF-Cache-Status")
-         return hit2 == "HIT" and "cache-probe.invalid" in body2
-
-     assert check_path("/vulnerable") is True, "Expected positive replay detection on /vulnerable"
-     assert check_path("/safe") is False, "Expected negative control to stay clean on /safe"
-     srv.shutdown()
-     print("Staging fixture verified: positive replay detected and negative control clean.")
-     EOF
-     ```
+     To validate your detection logic locally without touching external networks, run the loopback fixture in [references/cache-poisoning-probe.md](references/cache-poisoning-probe.md).
 
 ### 2. Software Supply Chain & Integrity Leads (Related to A03 / A08:2025)
 
@@ -183,124 +96,11 @@ External HTTP response headers, CDN cache behavior, crawler policies, and disclo
 
 ## Optional External Verification (Explicit Opt-In Only)
 
-By default, perform all checks locally using the `curl` workflows above so private or staging hostnames never leave the local environment. If the user explicitly authorizes third-party scanning for a public domain, pin the exact CLI version and note that its dependencies float (`@stealthmark/cli@0.1.6` depends on `@stealthmark/core ^0.1.5`), so pinning the CLI alone does not fix what runs. Install it in a private `mktemp -d` directory (removed afterwards) with a lockfile and install scripts disabled, pin the dependency too, review the installed code before running it, and treat the result as third-party output:
+Run all checks locally with `curl` by default. Use a third-party scanner only with explicit user authorization for a public domain; pinned procedure: [references/external-verification.md](references/external-verification.md).
 
-```bash
-# Opt-in only (requires user approval for external package execution / domain disclosure):
-SM_DIR="$(mktemp -d)" && trap 'cd / && rm -rf -- "${SM_DIR:?}"' EXIT && cd "$SM_DIR" && npm init -y >/dev/null
-npm i --ignore-scripts --save-exact @stealthmark/cli@0.1.6 @stealthmark/core@0.1.6
-npm ls --all          # review the resolved tree (and node_modules/@stealthmark) before running
-./node_modules/.bin/stealthmark audit https://example.com
-cd / && rm -rf -- "${SM_DIR:?}" && trap - EXIT   # private per-run directory, removed after the audit
-```
+## References
 
-## Remediation Reference (Next.js Headers + Path Denial Middleware)
-
-`next.config.ts` `headers()` attaches response headers only—it does **not** block access to sensitive paths. Pair `next.config.ts` with `proxy.ts` (Next.js 16+; named `middleware.ts` with `export function middleware` on 15.x and earlier, migrate with `npx @next/codemod@canary middleware-to-proxy .`), or with upstream Nginx/Cloudflare rules, to deny access to hidden repository metadata and lockfiles while preserving intentional public discovery endpoints:
-
-```typescript
-// 1) next.config.ts — baseline perimeter response headers & source map hardening
-import type { NextConfig } from "next";
-
-// Add "; includeSubDomains" only after confirming every subdomain supports HTTPS.
-// Add "; preload" only as an explicit decision per https://hstspreload.org/ requirements.
-const HSTS_POLICY =
-  process.env.HSTS_ENABLE_PRELOAD === "true"
-    ? "max-age=63072000; includeSubDomains; preload"
-    : process.env.HSTS_INCLUDE_SUBDOMAINS === "true"
-      ? "max-age=31536000; includeSubDomains"
-      : "max-age=31536000";
-
-const securityHeaders = [
-  { key: "Strict-Transport-Security", value: HSTS_POLICY },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-  // App Router pages: Next.js sets its own Vary (RSC, Next-Router-State-Tree, ...) after these
-  // headers, so on App Router page responses this value is replaced, not merged. A Vary set in
-  // proxy.ts is replaced the same way. If those pages vary by Origin, add it at the CDN or reverse
-  // proxy in front of Next.js. Route Handlers keep this value and append their own Response Vary.
-  { key: "Vary", value: "Accept-Encoding, Origin" },
-];
-
-const nextConfig: NextConfig = {
-  poweredByHeader: false,
-  productionBrowserSourceMaps: false,
-  async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
-  },
-};
-
-export default nextConfig;
-```
-
-```typescript
-// 2) proxy.ts (middleware.ts on Next.js <=15) — deny dotfiles, git metadata, registry configs, node_modules, and lockfiles while preserving public /.well-known endpoints
-import { NextResponse, type NextRequest } from "next/server";
-
-const PUBLIC_WELL_KNOWN_PATHS = new Set([
-  "/.well-known/security.txt",
-  "/.well-known/agent-card.json",
-]);
-
-const BLOCKED_PATH_PREFIXES = [
-  "/.git",
-  "/.npmrc",
-  "/.yarnrc.yml",
-  "/node_modules",
-  "/package.json",
-  "/package-lock.json",
-  "/pnpm-lock.yaml",
-  "/yarn.lock",
-];
-
-export function proxy(request: NextRequest) {
-  // Match on a decoded form: the raw pathname keeps %2e, %2F and repeated slashes,
-  // so "/%2egit/HEAD" or "//.git/HEAD" would otherwise slip past the prefix checks.
-  let pathname: string;
-  try {
-    pathname = decodeURIComponent(request.nextUrl.pathname);
-  } catch {
-    return new NextResponse(null, { status: 400 }); // malformed percent-encoding
-  }
-  // Reject what decoding can smuggle in, before matching, for Next.js and any server behind it:
-  // - backslashes and control characters (NUL, tab);
-  // - anything still percent-encoded after one decode: double or deeper encoding such as
-  //   "%252e", "%25252e" (a server that decodes again would see "." or "/").
-  //   Known cost: a route whose decoded value holds a literal "%" plus two hex digits ("/coupon/50%25AB") also gets 400.
-  if (/[\\\x00-\x1f\x7f]/.test(pathname) || /%[0-9a-f]{2}/i.test(pathname)) {
-    return new NextResponse(null, { status: 400 });
-  }
-  // Match on two readings of ";" and ":", so "/package.json;x" and "/;x/.git/HEAD" are caught while
-  // "/wiki/Category:Physics" or "/users/urn:uuid:1" still route:
-  // - cut: each segment cut at ";" or ":" (Tomcat/Jetty drop ";x" path parameters, NTFS reads
-  //   "file::$DATA" as "file"). A cut can empty a whole segment ("/;x/.git/HEAD" -> "//.git/HEAD"),
-  //   so repeated slashes are collapsed after the cut;
-  // - split: ";" and ":" read as "/" ("/;.git/HEAD" -> "/.git/HEAD").
-  const lower = pathname.toLowerCase();
-  const cut = lower
-    .split("/")
-    .map((s) => s.replace(/[;:].*$/, ""))
-    .join("/")
-    .replace(/\/{2,}/g, "/");
-  const split = lower.replace(/[;:]/g, "/").replace(/\/{2,}/g, "/");
-  // Pieces ending in "." or whitespace: ".." decoded from "..%2f" (never resolved by the URL
-  // parser), "..;" and Windows-stripped forms ("/package.json.", "/package.json%09").
-  // Also NTFS 8.3 short names: at most 8 characters before the dot, ending in "~" and a number.
-  // NTFS gives every long name one, dotfiles included ("/GIT~1/HEAD" is "/.git/HEAD",
-  // "/PACKAG~1.JSO" is "/package-lock.json", "/ENV~1" is "/.env").
-  // Known cost: a segment of that shape ("/v~2", "/draft~1.pdf") also gets 400; "/users/~alice" routes.
-  const shortName = /^(?=[^.]{2,8}(\.|$))[^.]*~\d+(\.|$)/;
-  if (split.split("/").some((s) => /[.\s]$/.test(s) || shortName.test(s))) {
-    return new NextResponse(null, { status: 400 });
-  }
-  const blocked = (p: string) =>
-    (p.startsWith("/.") && !PUBLIC_WELL_KNOWN_PATHS.has(p)) ||
-    BLOCKED_PATH_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
-  if (blocked(cut) || blocked(split)) {
-    return new NextResponse(null, { status: 404 });
-  }
-  return NextResponse.next();
-}
-```
+- [references/cache-poisoning-probe.md](references/cache-poisoning-probe.md): read before any cache probe.
+- [references/unverified-areas.md](references/unverified-areas.md): read when writing the report.
+- [references/external-verification.md](references/external-verification.md): read only after explicit opt-in.
+- [references/remediation-nextjs.md](references/remediation-nextjs.md): Next.js headers and path-denial middleware; read when proposing fixes.

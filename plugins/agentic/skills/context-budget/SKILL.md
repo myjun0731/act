@@ -1,6 +1,6 @@
 ---
 name: context-budget
-description: Routes live context checks to Claude Code's /context, /usage and /skill-doctor (or status line context_window fields) without scanning files, and runs a bounded static audit of CLAUDE.md, rules, skills, MCP and agents only when explicitly asked. Use for context-budget or remaining-capacity questions.
+description: Routes live context checks to Claude Code's /context, /usage and /skill-doctor (or status line context_window fields) without scanning files, and runs a bounded static audit of CLAUDE.md, rules, skills, MCP and agents only on request. Use for context-budget or remaining-capacity questions.
 metadata:
   origin: ECC
 ---

@@ -1,6 +1,6 @@
 ---
 name: living-docs-governance
-description: "Keep a long-lived project's documentation from rotting by assigning existing project docs clear constitution, map, status, and history roles, then wiring the active agent harness to those canonical sources. Use in the maintain phase when docs drift from code, agents lose context between sessions, or intentional removals keep being recreated. Prefer adopting the repository's current docs structure over creating new root files. Triggers: documentation governance, living docs, project status tracking, doc drift prevention, project map, health dashboard, delete-zone, long-lived project governance"
+description: "Keep a long-lived project's docs from rotting by giving existing docs constitution, map, status, and history roles and wiring the agent harness to them. Use when docs drift from code, agents lose context between sessions, or removed items keep being recreated (living docs, delete-zone)."
 metadata:
   origin: ECC
 ---

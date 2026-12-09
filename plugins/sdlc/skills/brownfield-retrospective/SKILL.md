@@ -1,6 +1,6 @@
 ---
 name: brownfield-retrospective
-description: Run a structured engineering process retroactively against an existing project slice. Audit current state, reconstruct past decisions, produce a four-axis gap register (thinking, coding practice, missing features, technology selection), then execute fixes forward through the plan-TDD-review pipeline. Use when adopting a structured process mid-project, taking over an inherited codebase, or asking what was missed and what would have been built differently from day one.
+description: Run a structured engineering process retroactively on an existing project slice — audit, reconstruct decisions, build a four-axis gap register, then fix forward. Use when adopting a process mid-project, taking over an inherited codebase, or asking what was missed from day one.
 metadata:
   origin: ECC
 ---

@@ -135,23 +135,23 @@ args.quality = {
 
 | 스킬 | 설명 |
 |---|---|
-| `brownfield-retrospective` | Run a structured engineering process retroactively against an existing project slice. |
-| `context-and-decisions` | Govern stable domain context with a narrowly scoped CONTEXT.md when needed, and route hard-to-reverse decisions to the existing architecture-decision… |
-| `docs-governance` | Route broad documentation-governance requests to existing act skills and run an opt-in, read-only audit of mapped documentation roles, links, ADR ind… |
-| `growth-log` | Write growth log entries that extract reusable patterns from completed work — root cause, transferable rule, and a recognizable signal — instead of d… |
-| `issue-review` | Review a GitHub issue the way a code review checks a PR. |
-| `module-governance` | Establish or maintain a business module's local agent instructions, domain-context links, and interface ownership when implementing a new module or c… |
-| `opensource-pipeline` | Open-source pipeline: fork, sanitize, and package private projects for safe public release. |
+| `brownfield-retrospective` | Run a structured engineering process retroactively on an existing project slice — audit, reconstruct decisions, build a four-axis gap register, then … |
+| `context-and-decisions` | Govern stable domain context with a narrowly scoped CONTEXT.md, and route hard-to-reverse decisions to the architecture-decision-records skill. |
+| `docs-governance` | Route broad documentation-governance requests to existing act skills and run an opt-in, read-only audit of mapped doc roles, links, ADR indexes, and … |
+| `growth-log` | Write growth log entries that extract reusable patterns from completed work (root cause, transferable rule, recognizable signal) instead of diary-sty… |
+| `issue-review` | Review a GitHub issue the way a code review checks a PR — fetch it with gh, check it against the codebase, find duplicates, assign severity, and draf… |
+| `module-governance` | Establish or maintain a business module's local agent instructions, domain-context links, and interface ownership. |
+| `opensource-pipeline` | Open-source pipeline: fork, sanitize, and package private projects for safe public release via forker, sanitizer, and packager stages. |
 | `orch-add-feature` | Orchestrate building a brand-new feature end to end — research, plan, TDD implementation, review, and gated commit — by delegating each phase to the … |
-| `orch-build-mvp` | Orchestrate bootstrapping a working MVP from a design or spec document — ingest the SDD/PRD, plan thin vertical slices, scaffold the first end-to-end… |
+| `orch-build-mvp` | Orchestrate bootstrapping a working MVP from a design or spec document — plan thin vertical slices, scaffold the first slice, then run a generator-ev… |
 | `orch-change-feature` | Orchestrate altering an existing, working feature to new desired behavior — update its tests to the new spec, change the implementation to match, rev… |
 | `orch-fix-defect` | Orchestrate fixing a bug — reproduce it as a failing regression test, fix to green, review, and gated commit — by delegating each phase to the matchi… |
-| `orch-pipeline` | Shared orchestration engine behind the orch-* skill family — the gated Research-Plan-TDD-Review-Commit pipeline mapped onto act's sdlc stages (analyz… |
+| `orch-pipeline` | Shared orchestration engine behind the orch-* skill family — the gated Research-Plan-TDD-Review-Commit pipeline mapped onto act's sdlc stages. |
 | `orch-refine-code` | Orchestrate a behavior-preserving refactor — confirm tests are green, restructure without changing behavior, keep tests green, review, and gated comm… |
-| `pipeline` | SDLC pipeline protocol that chains analysis → design → implementation → test → review → completion report as sdlc dynamic workflow units. |
+| `pipeline` | SDLC pipeline protocol that chains analysis → design → implementation → test → review → report as sdlc dynamic workflow units, with judge-panel quali… |
 | `product-capability` | Translate PRD intent, roadmap asks, or product discussions into an implementation-ready capability plan that exposes constraints, invariants, interfa… |
 | `production-audit` | Local-evidence production readiness audit for shipped apps, pre-launch reviews, post-merge checks, and "what breaks in prod?" questions without sendi… |
 | `retro` | User-invoked, read-only retrospective of one finished sdlc run (one `.sdlc/<slug>/` folder, plus optional runguard events) that reports what went wel… |
 | `search-first` | Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, … |
-| `story-lifecycle` | Manage a file-based epic → story → sprint development loop without requiring an external project management tool. |
+| `story-lifecycle` | Manage a file-based epic → story → sprint development loop without an external project management tool. |
 <!-- inventory:end -->

@@ -1,6 +1,6 @@
 ---
 name: quarkus-security
-description: "Quarkus security implementation patterns: JWT and OIDC authentication, @RolesAllowed RBAC and SecurityIdentity checks, Bean Validation and custom validators, parameterized Panache queries, BCrypt password hashing, CORS and security headers, rate limiting, audit logging, Vault or environment-variable secrets, and dependency CVE scanning. Use when adding authentication or authorization, validating input, managing secrets, or hardening a Quarkus application."
+description: "Quarkus security: JWT/OIDC auth, @RolesAllowed RBAC, Bean Validation, parameterized Panache queries, BCrypt hashing, CORS, rate limiting, audit logging, secrets, and CVE scanning. Use when adding authentication or authorization, validating input, managing secrets, or hardening a Quarkus app."
 metadata:
   origin: ECC
 ---

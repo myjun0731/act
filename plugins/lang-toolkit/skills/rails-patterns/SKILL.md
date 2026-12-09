@@ -1,6 +1,6 @@
 ---
 name: rails-patterns
-description: Ruby on Rails framework patterns for Rails 7.1+ and 8.x apps. Covers the directory contract, skinny controllers with service objects, form objects, query objects, idiomatic ActiveRecord, background jobs, ViewComponent, Hotwire, and the Rails 8 Solid stack. Use when building or reviewing Rails apps, controllers, models, services, jobs, or views.
+description: Ruby on Rails 7.1+ and 8.x framework patterns — skinny controllers with service, form, and query objects, idiomatic ActiveRecord, background jobs, ViewComponent, Hotwire, and the Solid stack. Use when building or reviewing Rails apps, controllers, models, services, jobs, or views.
 metadata:
   origin: community
 ---

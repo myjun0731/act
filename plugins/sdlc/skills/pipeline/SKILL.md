@@ -1,10 +1,7 @@
 ---
 name: pipeline
 description: >-
-  SDLC pipeline protocol that chains analysis → design → implementation → test → review → completion report as sdlc dynamic workflow units.
-  Analysis and design repeat judge-panel scoring and revision until the user-chosen quality level (target score, per-criterion floor, must-have items) is reached, then get user approval.
-  After the design is approved, Claude invokes implementation, test, review, and report on its own according to the gate rules, without asking.
-  Use for "from analysis to report", "SDLC pipeline", "/sdlc:pipeline", or carrying feature development through to the end as step-by-step workflows.
+  SDLC pipeline protocol that chains analysis → design → implementation → test → review → report as sdlc dynamic workflow units, with judge-panel quality loops and approval gates. Use for "from analysis to report", "SDLC pipeline", "/sdlc:pipeline", or carrying feature development through to the end.
 argument-hint: "<what to build or change> [quality: standard|high|strict|number]"
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: module-governance
 description: >-
-  Establish or maintain a business module's local agent instructions, domain-context links, and interface ownership when implementing a new module or changing its responsibilities. Reuse project-level rules and existing workflows; ordinary bug fixes, styling, and read-only design discussions do not start module documentation setup.
+  Establish or maintain a business module's local agent instructions, domain-context links, and interface ownership. Use when implementing a new module or changing its responsibilities; not for ordinary bug fixes, styling, or read-only design discussions.
 metadata:
   origin: ECC
 ---

@@ -1,7 +1,7 @@
 ---
 name: context-and-decisions
 description: >-
-  Govern stable domain context with a narrowly scoped CONTEXT.md when needed, and route hard-to-reverse decisions to the existing architecture-decision-records skill (dev-toolkit). Use when domain terms require repeated explanation, one term has multiple meanings, unclear language causes module-boundary mistakes, or domain semantics must remain separate from architecture decisions.
+  Govern stable domain context with a narrowly scoped CONTEXT.md, and route hard-to-reverse decisions to the architecture-decision-records skill. Use when domain terms need repeated explanation, one term has multiple meanings, or unclear language causes module-boundary mistakes.
 ---
 
 # Domain Context and Decision Handoff

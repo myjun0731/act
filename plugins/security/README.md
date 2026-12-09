@@ -19,13 +19,13 @@ claude plugin install security@act
 
 | 스킬 | 설명 |
 |---|---|
-| `agent-security-hardening` | Security hardening guidance for AI agent frameworks that process untrusted content, invoke tools, write workspace files, manage runtime identifiers,… |
+| `agent-security-hardening` | Security hardening guidance for AI agent frameworks that process untrusted content, invoke tools, write files, or handle credentials. |
 | `leanrea` | Reverse engineers shipped software with bounded local CLI inspection. |
-| `llm-trading-agent-security` | Security patterns for autonomous trading agents with wallet or transaction authority. |
+| `llm-trading-agent-security` | Security patterns for autonomous trading agents with wallet or transaction authority — prompt injection, spend limits, simulation, circuit breakers, … |
 | `security-bounty-hunter` | Hunt for exploitable, bounty-worthy security issues in repositories. |
 | `security-review` | Security review checklist and patterns for adding authentication, handling user input, managing secrets, creating API endpoints, or implementing paym… |
 | `security-scan` | Scan your Claude Code configuration (.claude/ directory) for security vulnerabilities, misconfigurations, and injection risks using AgentShield. |
-| `web-perimeter-owasp-2025-audit` | Passive, non-destructive web perimeter security auditing mapped to OWASP Top 10:2025 surface leads, CDN Unkeyed Header Web Cache Poisoning (X-Forward… |
+| `web-perimeter-owasp-2025-audit` | Passive, non-destructive web perimeter security audit mapped to OWASP Top 10:2025 — cache poisoning, exposed manifests and /.git, security headers, a… |
 
 ### 에이전트 (1)
 

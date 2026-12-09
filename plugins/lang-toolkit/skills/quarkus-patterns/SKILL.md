@@ -1,6 +1,6 @@
 ---
 name: quarkus-patterns
-description: Quarkus 3.x LTS architecture patterns with Camel for messaging, RESTful API design, CDI services, data access with Panache, and async processing. Use for Java Quarkus backend work with event-driven architectures. Use when building or reviewing a Quarkus service, especially with Camel messaging or Panache data access.
+description: Quarkus 3.x LTS architecture patterns with Camel messaging, RESTful API design, CDI services, Panache data access, and async processing for event-driven backends. Use when building or reviewing a Quarkus service, especially with Camel messaging or Panache data access.
 metadata:
   origin: ECC
 ---
@@ -73,245 +73,27 @@ public class OrderProcessingService {
 
 ## Custom Logging Context Pattern (Logback)
 
-```java
-@ApplicationScoped
-public class ProcessingService {
-
-    public void processDocument(Document doc) {
-        LogContext current = CustomLog.getCurrentContext();
-        LogContext logContext = current != null ? current : new LogContext();   // no ambient context outside a scope
-        try (SafeAutoCloseable ignored = CustomLog.startScope(logContext)) {
-            // Add context to all log statements
-            logContext.put("documentId", doc.getId().toString());
-            logContext.put("documentType", doc.getType());
-            logContext.put("userId", SecurityContext.getUserId());
-
-            log.info("Starting document processing");
-
-            // All logs within this scope inherit the context
-            processInternal(doc);
-
-            log.info("Document processing completed");
-        } catch (Exception e) {
-            log.error("Document processing failed", e);
-            throw e;
-        }
-    }
-}
-```
-
-**Logback Configuration (logback.xml):**
-
-```xml
-<configuration>
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-            <includeContext>true</includeContext>
-            <includeMdc>true</includeMdc>
-        </encoder>
-    </appender>
-
-    <logger name="com.example" level="INFO"/>
-    <root level="WARN">
-        <appender-ref ref="CONSOLE"/>
-    </root>
-</configuration>
-```
+Moved to [references/logging-and-events.md](references/logging-and-events.md).
 
 ## Event Service Pattern
 
-```java
-@Slf4j
-@ApplicationScoped
-@RequiredArgsConstructor
-public class EventService {
-    private final EventRepository eventRepository;
-    private final ObjectMapper objectMapper;
-
-    public void createSuccessEvent(Object payload, String eventType) {
-        Objects.requireNonNull(payload, "Payload cannot be null");
-        Event event = new Event();
-        event.setType(eventType);
-        event.setStatus(EventStatus.SUCCESS);
-        event.setPayload(serializePayload(payload));
-        event.setTimestamp(Instant.now());
-
-        eventRepository.persist(event);
-        log.info("Success event created: {}", eventType);
-    }
-
-    public void createErrorEvent(Object payload, String eventType, String errorMessage) {
-        Objects.requireNonNull(payload, "Payload cannot be null");
-        if (errorMessage == null || errorMessage.isBlank()) {
-            throw new IllegalArgumentException("Error message cannot be blank");
-        }
-        Event event = new Event();
-        event.setType(eventType);
-        event.setStatus(EventStatus.ERROR);
-        event.setErrorMessage(errorMessage);
-        event.setPayload(serializePayload(payload));
-        event.setTimestamp(Instant.now());
-
-        eventRepository.persist(event);
-        log.error("Error event created: {} - {}", eventType, errorMessage);
-    }
-
-    private String serializePayload(Object payload) {
-        try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Failed to serialize event payload", e);
-        }
-    }
-}
-```
+Moved to [references/logging-and-events.md](references/logging-and-events.md).
 
 ## Camel Message Publishing (RabbitMQ)
 
-```java
-@Slf4j
-@ApplicationScoped
-@RequiredArgsConstructor
-public class BusinessRulesPublisher {
-    private final ProducerTemplate producerTemplate;
-
-    public void publishSync(BusinessRulesPayload payload) {
-        producerTemplate.sendBody(
-            "direct:business-rules-publisher",
-            payload
-        );
-    }
-
-    public void publishAsync(BusinessRulesPayload payload) {
-        producerTemplate.asyncSendBody("direct:business-rules-publisher", payload);
-    }
-}
-```
-
-**Camel Route Configuration:**
-
-```java
-@ApplicationScoped
-public class BusinessRulesRoute extends RouteBuilder {
-
-    @ConfigProperty(name = "camel.rabbitmq.queue.business-rules")
-    String businessRulesQueue;
-
-    @ConfigProperty(name = "rabbitmq.host")
-    String rabbitHost;
-
-    @ConfigProperty(name = "rabbitmq.port")
-    Integer rabbitPort;
-
-    // spring-rabbitmq has no host/port URI options: the broker address comes from a
-    // ConnectionFactory bean, which the component auto-detects.
-    @Produces
-    @ApplicationScoped
-    ConnectionFactory rabbitConnectionFactory() {
-        return new CachingConnectionFactory(rabbitHost, rabbitPort); // also set username/password
-    }
-
-    @Override
-    public void configure() {
-        // URI path is the exchange name; "default" + routingKey=<queue> delivers to that queue
-        from("direct:business-rules-publisher")
-            .routeId("business-rules-publisher")
-            .log("Publishing message to RabbitMQ: ${body}")
-            .marshal().json(JsonLibrary.Jackson)
-            .to("spring-rabbitmq:default?routingKey=" + businessRulesQueue);
-    }
-}
-```
+Moved to [references/camel.md](references/camel.md).
 
 ## Camel Direct Routes (In-Memory)
 
-```java
-@ApplicationScoped
-public class DocumentProcessingRoute extends RouteBuilder {
-
-    @Override
-    public void configure() {
-        // Error handling
-        onException(ValidationException.class)
-            .handled(true)
-            .to("direct:validation-error-handler")
-            .log("Validation error: ${exception.message}");
-
-        // Main processing route
-        from("direct:process-document")
-            .routeId("document-processing")
-            .log("Processing document: ${header.documentId}")
-            .bean(DocumentValidator.class, "validate")
-            .bean(DocumentTransformer.class, "transform")
-            .choice()
-                .when(header("documentType").isEqualTo("INVOICE"))
-                    .to("direct:process-invoice")
-                .when(header("documentType").isEqualTo("CREDIT_NOTE"))
-                    .to("direct:process-credit-note")
-                .otherwise()
-                    .to("direct:process-generic")
-            .end();
-
-        from("direct:validation-error-handler")
-            // bind all three parameters; a bare "createErrorEvent" passes nulls for eventType/errorMessage
-            .bean(EventService.class,
-                "createErrorEvent(${body}, 'VALIDATION_ERROR', ${exception.message})")
-            .log("Validation error handled");
-    }
-}
-```
+Moved to [references/camel.md](references/camel.md).
 
 ## Camel File Processing
 
-```java
-@ApplicationScoped
-public class FileMonitoringRoute extends RouteBuilder {
-
-    @ConfigProperty(name = "file.input.directory")
-    String inputDirectory;
-
-    @ConfigProperty(name = "file.processed.directory")
-    String processedDirectory;
-
-    @ConfigProperty(name = "file.error.directory")
-    String errorDirectory;
-
-    @Override
-    public void configure() {
-        from("file:" + inputDirectory + "?move=" + processedDirectory +
-             "&moveFailed=" + errorDirectory + "&delay=5000")
-            .routeId("file-monitor")
-            .log("Processing file: ${header.CamelFileName}")
-            .to("direct:process-file");
-
-        from("direct:process-file")
-            // OrderFileImporter: a bean that parses the file body and calls
-            // OrderProcessingService.process(...) for each order in it
-            .bean(OrderFileImporter.class, "importFile")
-            .log("File processing completed");
-    }
-}
-```
+Moved to [references/camel.md](references/camel.md).
 
 ## Camel Bean Invocation
 
-```java
-@ApplicationScoped
-public class InvoiceRoute extends RouteBuilder {
-
-    @Override
-    public void configure() {
-        from("direct:invoice-validation")
-            .bean(InvoiceFlowValidator.class, "validateFlowWithConfig")
-            .log("Validation result: ${body}");
-
-        from("direct:persist-and-publish")
-            .bean(DocumentJobService.class, "createDocumentAndJobEntities")
-            .bean(BusinessRulesPublisher.class, "publishAsync")
-            .bean(EventService.class, "createSuccessEvent(${body}, 'PUBLISHED')");
-    }
-}
-```
+Moved to [references/camel.md](references/camel.md).
 
 ## REST API Structure
 
@@ -462,275 +244,23 @@ public class GenericExceptionMapper implements ExceptionMapper<Exception> {
 
 ## CompletableFuture Async Operations
 
-```java
-@Slf4j
-@ApplicationScoped
-@RequiredArgsConstructor
-public class FileStorageService {
-    private final S3Client s3Client;
-    private final ExecutorService executorService;
-
-    @ConfigProperty(name = "storage.bucket-name")
-    String bucketName;
-
-    public CompletableFuture<StoredDocumentInfo> uploadOriginalFile(
-            InputStream inputStream,
-            long size,
-            LogContext logContext,
-            InvoiceFormat format) {
-
-        return CompletableFuture.supplyAsync(() -> {
-            try (SafeAutoCloseable ignored = CustomLog.startScope(logContext)) {
-                String path = generateStoragePath(format);
-
-                PutObjectRequest request = PutObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(path)
-                    .contentLength(size)
-                    .build();
-
-                s3Client.putObject(request, RequestBody.fromInputStream(inputStream, size));
-
-                log.info("File uploaded to S3: {}", path);
-
-                return new StoredDocumentInfo(path, size, Instant.now());
-            } catch (Exception e) {
-                log.error("Failed to upload file to S3", e);
-                throw new StorageException("Upload failed", e);
-            }
-        }, executorService);
-    }
-}
-```
+Moved to [references/async-and-caching.md](references/async-and-caching.md).
 
 ## Caching
 
-```java
-@ApplicationScoped
-@RequiredArgsConstructor
-public class DocumentCacheService {
-  private final DocumentRepository repo;
-
-  @CacheResult(cacheName = "document-cache")
-  public Optional<Document> getById(@CacheKey Long id) {
-    return repo.findByIdOptional(id);
-  }
-
-  @CacheInvalidate(cacheName = "document-cache")
-  public void evict(@CacheKey Long id) {}
-
-  @CacheInvalidateAll(cacheName = "document-cache")
-  public void evictAll() {}
-}
-```
+Moved to [references/async-and-caching.md](references/async-and-caching.md).
 
 ## Configuration as YAML
 
-```yaml
-# application.yml
-"%dev":
-  quarkus:
-    datasource:
-      jdbc:
-        url: jdbc:postgresql://localhost:5432/dev_db
-      username: dev_user
-      password: ${DB_PASSWORD}
-    hibernate-orm:
-      schema-management:
-        strategy: drop-and-create
-
-  rabbitmq:
-    host: localhost
-    port: 5672
-    username: ${RABBITMQ_USER}
-    password: ${RABBITMQ_PASSWORD}
-
-"%test":
-  quarkus:
-    datasource:
-      jdbc:
-        url: jdbc:h2:mem:test
-    hibernate-orm:
-      schema-management:
-        strategy: drop-and-create
-
-  # Every @ConfigProperty without a defaultValue needs a value in %test (or at top level),
-  # otherwise @QuarkusTest fails at startup. BusinessRulesRoute injects these:
-  rabbitmq:
-    host: localhost
-    port: 5672
-
-  # FileMonitoringRoute: keep test files under target/ (move/moveFailed are relative to the input directory)
-  file:
-    input:
-      directory: target/test-files/in
-    processed:
-      directory: ../processed
-    error:
-      directory: ../error
-
-"%prod":
-  quarkus:
-    datasource:
-      jdbc:
-        url: ${DATABASE_URL}
-      username: ${DB_USER}
-      password: ${DB_PASSWORD}
-    hibernate-orm:
-      schema-management:
-        strategy: validate
-
-  rabbitmq:
-    host: ${RABBITMQ_HOST}
-    port: ${RABBITMQ_PORT}
-    username: ${RABBITMQ_USER}
-    password: ${RABBITMQ_PASSWORD}
-
-# All profiles: FileMonitoringRoute directories and the FileStorageService bucket
-file:
-  input:
-    directory: /data/in
-  processed:
-    directory: /data/processed
-  error:
-    directory: /data/error
-
-storage:
-  bucket-name: ${STORAGE_BUCKET:documents}
-
-# Camel configuration
-camel:
-  rabbitmq:
-    queue:
-      business-rules: business-rules-queue
-      invoice-processing: invoice-processing-queue
-```
+Moved to [references/config-and-deps.md](references/config-and-deps.md).
 
 ## Health Checks
 
-```java
-@Readiness
-@ApplicationScoped
-@RequiredArgsConstructor
-public class DatabaseHealthCheck implements HealthCheck {
-  private final AgroalDataSource dataSource;
-
-  @Override
-  public HealthCheckResponse call() {
-    try (Connection conn = dataSource.getConnection()) {
-      boolean valid = conn.isValid(2);
-      return HealthCheckResponse.named("Database connection")
-          .status(valid)
-          .build();
-    } catch (SQLException e) {
-      return HealthCheckResponse.down("Database connection");
-    }
-  }
-}
-
-@Liveness
-@ApplicationScoped
-public class CamelHealthCheck implements HealthCheck {
-  @Inject
-  CamelContext camelContext;
-
-  @Override
-  public HealthCheckResponse call() {
-    boolean isStarted = camelContext.getStatus().isStarted();
-    return HealthCheckResponse.named("Camel Context")
-        .status(isStarted)
-        .build();
-  }
-}
-```
+Moved to [references/config-and-deps.md](references/config-and-deps.md).
 
 ## Dependencies (Maven)
 
-```xml
-<properties>
-    <quarkus.platform.version>3.40.1</quarkus.platform.version> <!-- current LTS; check quarkus.io/releases -->
-    <lombok.version>1.18.42</lombok.version>
-    <assertj-core.version>3.24.2</assertj-core.version>
-    <jacoco-maven-plugin.version>0.8.13</jacoco-maven-plugin.version>
-    <maven.compiler.release>17</maven.compiler.release>
-</properties>
-
-<dependencyManagement>
-    <dependencies>
-        <dependency>
-            <groupId>io.quarkus.platform</groupId>
-            <artifactId>quarkus-bom</artifactId>
-            <version>${quarkus.platform.version}</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.quarkus.platform</groupId>
-            <artifactId>quarkus-camel-bom</artifactId>
-            <version>${quarkus.platform.version}</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
-
-<dependencies>
-    <!-- Quarkus Core -->
-    <dependency>
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-arc</artifactId>
-    </dependency>
-    <dependency>
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-config-yaml</artifactId>
-    </dependency>
-
-    <!-- Camel Extensions -->
-    <dependency>
-        <groupId>org.apache.camel.quarkus</groupId>
-        <artifactId>camel-quarkus-spring-rabbitmq</artifactId>
-    </dependency>
-    <dependency>
-        <groupId>org.apache.camel.quarkus</groupId>
-        <artifactId>camel-quarkus-direct</artifactId>
-    </dependency>
-    <dependency>
-        <groupId>org.apache.camel.quarkus</groupId>
-        <artifactId>camel-quarkus-bean</artifactId>
-    </dependency>
-    <dependency>
-        <groupId>org.apache.camel.quarkus</groupId>
-        <artifactId>camel-quarkus-jackson</artifactId> <!-- .marshal().json(JsonLibrary.Jackson) -->
-    </dependency>
-    <dependency>
-        <groupId>org.apache.camel.quarkus</groupId>
-        <artifactId>camel-quarkus-file</artifactId> <!-- from("file:...") -->
-    </dependency>
-    <!-- The REST, Panache, validation, health and cache sections also need quarkus-rest-jackson,
-         quarkus-hibernate-orm-panache plus a JDBC driver, quarkus-hibernate-validator,
-         quarkus-smallrye-health and quarkus-cache -->
-
-    <!-- Lombok -->
-    <dependency>
-        <groupId>org.projectlombok</groupId>
-        <artifactId>lombok</artifactId>
-        <version>${lombok.version}</version>
-        <scope>provided</scope>
-    </dependency>
-
-    <!-- Logging -->
-    <dependency>
-        <groupId>io.quarkiverse.logging.logback</groupId>
-        <artifactId>quarkus-logging-logback</artifactId>
-        <version>1.3.0</version> <!-- Quarkiverse; not managed by the platform BOM -->
-    </dependency>
-    <dependency>
-        <groupId>net.logstash.logback</groupId>
-        <artifactId>logstash-logback-encoder</artifactId>
-        <version>8.1</version> <!-- not in the BOM; 8.x uses Jackson 2, 9.x moved to Jackson 3 -->
-    </dependency>
-</dependencies>
-```
+Moved to [references/config-and-deps.md](references/config-and-deps.md).
 
 ## Best Practices
 
@@ -785,3 +315,10 @@ public class CamelHealthCheck implements HealthCheck {
 - Use Quarkus dev mode for hot reload
 - Add health checks for production readiness
 - Test native compilation compatibility periodically
+
+## References
+
+- [references/camel.md](references/camel.md) — read when publishing to RabbitMQ, using direct routes, file processing, or bean invocation with Camel
+- [references/logging-and-events.md](references/logging-and-events.md) — read when adding a Logback logging context or the event service pattern
+- [references/async-and-caching.md](references/async-and-caching.md) — read when writing CompletableFuture async operations or caching
+- [references/config-and-deps.md](references/config-and-deps.md) — read when writing YAML configuration, health checks, or the Maven dependency set

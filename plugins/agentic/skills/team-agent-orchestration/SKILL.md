@@ -1,6 +1,6 @@
 ---
 name: team-agent-orchestration
-description: "Run team-based orchestration for Claude Code squads (named subagents, agent teams, worktree sessions): work items with owners and scope, agent Kanban state, branch isolation, control pane visibility, and merge gates. Use when coordinating parallel agents across branches or worktrees and merging their output into one product."
+description: "Run team-based orchestration for Claude Code squads (named subagents, agent teams, worktree sessions) with owned work items, agent Kanban state, branch isolation, and merge gates. Use when coordinating parallel agents across branches or worktrees and merging their output into one product."
 metadata:
   origin: ECC
 ---

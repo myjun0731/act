@@ -542,11 +542,11 @@
       ],
       "trimHint": [
         {
-          "approxTokens": 4849,
+          "approxTokens": 4498,
           "plugin": "lang-toolkit"
         },
         {
-          "approxTokens": 3605,
+          "approxTokens": 3249,
           "plugin": "agentic"
         }
       ]

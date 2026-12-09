@@ -19,9 +19,9 @@ claude plugin install data-db@act
 | 스킬 | 설명 |
 |---|---|
 | `clickhouse-io` | ClickHouse database patterns, query optimization, analytics, and data engineering best practices for high-performance analytical workloads. |
-| `data-throughput-accelerator` | Diagnose and accelerate large data movement — ingestion, backfill, export, ETL, warehouse loading, manifest catch-up, and table synchronization — by i… |
+| `data-throughput-accelerator` | Diagnose and accelerate large data movement (ingestion, backfill, export, ETL, warehouse loading, table sync) by isolating the bottleneck, benchmarki… |
 | `database-migration` | Execute database migrations across ORMs and platforms with zero-downtime strategies, data transformation, and rollback procedures. |
-| `database-migrations` | Safe, reversible database migration patterns: forward-only production changes, expand-contract zero-downtime renames, concurrent indexes, batched bac… |
+| `database-migrations` | Safe, reversible database migration patterns: expand-contract zero-downtime changes, concurrent indexes, batched backfills, and workflows for Postgre… |
 | `mysql-patterns` | MySQL and MariaDB schema, query, indexing, transaction, replication, and connection-pool patterns for production backends. |
 | `postgres-patterns` | PostgreSQL database patterns for query optimization, schema design, indexing, and security. |
 | `postgresql-table-design` | Use this skill when designing or reviewing a PostgreSQL-specific schema. |

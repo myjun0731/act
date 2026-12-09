@@ -28,11 +28,11 @@ claude plugin install lang-toolkit@act
 | `django-patterns` | Django architecture patterns, REST API design with DRF, ORM best practices, caching, signals, middleware, and production-grade Django apps. |
 | `django-security` | Django security best practices, authentication, authorization, CSRF protection, SQL injection prevention, XSS prevention, and secure deployment confi… |
 | `django-tdd` | Django testing strategies with pytest-django, TDD methodology, factory_boy, mocking, coverage, and testing Django REST Framework APIs. |
-| `django-verification` | Run the full Django verification loop — environment check, mypy/ruff/black linting, migration safety, pytest with coverage targets, pip-audit and ban… |
+| `django-verification` | Run the full Django verification loop — environment check, mypy/ruff/black linting, migration safety, pytest coverage, pip-audit and bandit scans, se… |
 | `dotnet-patterns` | Idiomatic C# and .NET patterns, conventions, dependency injection, async/await, and best practices for building robust, maintainable .NET application… |
-| `fastapi-patterns` | FastAPI best practices covering project structure, Pydantic v2 schemas, dependency injection, async handlers, authentication, authorization, transact… |
+| `fastapi-patterns` | FastAPI best practices covering project structure, Pydantic v2 schemas, dependency injection, async handlers, auth, transactional service layers, and… |
 | `fsharp-testing` | F# testing patterns with xUnit, FsUnit, Unquote, FsCheck property-based testing, integration tests, and test organization best practices. |
-| `generating-python-installer` | Commercial-grade Python installer expert for Windows: Nuitka extreme compilation, dist slimming, DLL footprint analysis, and Inno Setup packaging to … |
+| `generating-python-installer` | Commercial-grade Python installer expert for Windows: Nuitka extreme compilation, dist slimming, DLL footprint analysis, and Inno Setup packaging for… |
 | `godot-patterns` | Idiomatic Godot 4 GDScript patterns - static typing, scene and node design, signals, resources, autoloads, input, and lifecycle safety. |
 | `godot-testing` | Testing Godot 4 GDScript projects - a zero-dependency headless check scene, gdUnit4 and GUT suites, scene-runner tests, signal assertions, and CI com… |
 | `golang-patterns` | Idiomatic Go patterns, best practices, and conventions for building robust, efficient, and maintainable Go applications. |
@@ -53,23 +53,23 @@ claude plugin install lang-toolkit@act
 | `perl-patterns` | Modern Perl 5.36+ idioms, best practices, and conventions for building robust, maintainable Perl applications. |
 | `perl-security` | Comprehensive Perl security covering taint mode, input validation, safe process execution, DBI parameterized queries, web security (XSS/SQLi/CSRF), a… |
 | `perl-testing` | Perl testing patterns using Test2::V0, Test::More, prove runner, mocking, coverage with Devel::Cover, and TDD methodology. |
-| `prisma-patterns` | Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, and critical traps like updateMany returni… |
+| `prisma-patterns` | Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, traps like updateMany counts, $transaction… |
 | `python-patterns` | Pythonic idioms, PEP 8 standards, type hints, and best practices for building robust, efficient, and maintainable Python applications. |
 | `python-testing` | Python testing strategies using pytest, TDD methodology, fixtures, mocking, parametrization, and coverage requirements. |
-| `quarkus-patterns` | Quarkus 3.x LTS architecture patterns with Camel for messaging, RESTful API design, CDI services, data access with Panache, and async processing. |
-| `quarkus-security` | Quarkus security implementation patterns: JWT and OIDC authentication, @RolesAllowed RBAC and SecurityIdentity checks, Bean Validation and custom val… |
+| `quarkus-patterns` | Quarkus 3.x LTS architecture patterns with Camel messaging, RESTful API design, CDI services, Panache data access, and async processing for event-dri… |
+| `quarkus-security` | Quarkus security: JWT/OIDC auth, @RolesAllowed RBAC, Bean Validation, parameterized Panache queries, BCrypt hashing, CORS, rate limiting, audit loggi… |
 | `quarkus-tdd` | Test-driven development for Quarkus 3.x LTS using JUnit 6 (JUnit 5 before 3.31), Mockito, REST Assured, Camel testing, and JaCoCo. |
-| `quarkus-verification` | Verification loop for Quarkus projects: build, static analysis (Checkstyle, PMD, SpotBugs), tests with JaCoCo coverage, OWASP dependency and containe… |
-| `rails-patterns` | Ruby on Rails framework patterns for Rails 7.1+ and 8.x apps. |
-| `rails-security` | Ruby on Rails security practices for Rails 7.1+ and 8.x apps. |
+| `quarkus-verification` | Verification loop for Quarkus projects: build, static analysis (Checkstyle, PMD, SpotBugs), JaCoCo test coverage, OWASP dependency and container scan… |
+| `rails-patterns` | Ruby on Rails 7.1+ and 8.x framework patterns — skinny controllers with service, form, and query objects, idiomatic ActiveRecord, background jobs, Vi… |
+| `rails-security` | Ruby on Rails 7.1+ and 8.x security practices — production config, authentication, authorization, strong parameters, SQL injection, XSS, CSRF, file u… |
 | `rust-patterns` | Idiomatic Rust patterns, ownership, error handling, traits, concurrency, and best practices for building safe, performant applications. |
 | `rust-testing` | Rust testing patterns including unit tests, integration tests, async testing, property-based testing, mocking, and coverage. |
 | `springboot-patterns` | Spring Boot architecture patterns, REST API design, layered services, data access, caching, async processing, and logging. |
 | `springboot-security` | Spring Security best practices for authn/authz, validation, CSRF, secrets, headers, rate limiting, and dependency security in Java Spring Boot servic… |
 | `springboot-tdd` | Test-driven development for Spring Boot using JUnit 5, Mockito, MockMvc, Testcontainers, and JaCoCo. |
-| `springboot-verification` | Run the full Spring Boot verification loop — Maven or Gradle build, SpotBugs, PMD, and Checkstyle static analysis, unit and Testcontainers integratio… |
-| `tinystruct-patterns` | Expert guidance for developing with the tinystruct Java framework. |
-| `typescript-patterns` | TypeScript patterns for strict, type-safe, maintainable code in modern TypeScript and JavaScript applications. |
+| `springboot-verification` | Run the Spring Boot verification loop — Maven/Gradle build, SpotBugs/PMD/Checkstyle, unit and Testcontainers tests with JaCoCo, OWASP dependency and … |
+| `tinystruct-patterns` | Expert guidance for the tinystruct Java framework — Application classes, @Action routes, bin/dispatcher launchers, HTTP/CLI dual mode, the built-in H… |
+| `typescript-patterns` | TypeScript patterns for strict, type-safe, maintainable code — strict compiler config, type design, narrowing, discriminated unions, generics, async … |
 
 ### 에이전트 (21)
 
@@ -86,7 +86,7 @@ claude plugin install lang-toolkit@act
 | `lang-toolkit:go-build-resolver` | Go build, vet, and compilation error resolution specialist. |
 | `lang-toolkit:go-reviewer` | Expert Go code reviewer specializing in idiomatic Go, concurrency patterns, error handling, and performance. |
 | `lang-toolkit:java-build-resolver` | Java/Maven/Gradle build, compilation, and dependency error resolution specialist. |
-| `lang-toolkit:java-pro` | Master Java 21+ with modern features like virtual threads, pattern matching, and Spring Boot 4.x (3.x for existing apps). |
+| `lang-toolkit:java-pro` | Master Java 21+ with virtual threads, pattern matching, and Spring Boot 4.x (3.x for existing apps), plus GraalVM, Project Loom, and cloud-native pat… |
 | `lang-toolkit:java-reviewer` | Expert Java code reviewer for Spring Boot and Quarkus projects. |
 | `lang-toolkit:kotlin-build-resolver` | Kotlin/Gradle build, compilation, and dependency error resolution specialist. |
 | `lang-toolkit:kotlin-reviewer` | Kotlin and Android/KMP code reviewer. |

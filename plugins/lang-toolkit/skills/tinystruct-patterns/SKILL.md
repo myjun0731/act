@@ -1,6 +1,6 @@
 ---
 name: tinystruct-patterns
-description: Expert guidance for developing with the tinystruct Java framework. Use when working on the tinystruct codebase or any project built on tinystruct — including generating the bin/dispatcher and bin/dispatcher.cmd launcher scripts when a project lacks them, creating Application classes, @Action-mapped routes, unit tests, ActionRegistry, HTTP/CLI dual-mode handling, the built-in HTTP server, the event system, JSON with Builder/Builders, database persistence with AbstractData, POJO generation, Server-Sent Events (SSE), file uploads, and outbound HTTP networking.
+description: Expert guidance for the tinystruct Java framework — Application classes, @Action routes, bin/dispatcher launchers, HTTP/CLI dual mode, the built-in HTTP server, events, JSON Builders, AbstractData persistence, and SSE. Use when working on the tinystruct codebase or any project built on tinystruct.
 metadata:
   origin: ECC
   upstream: tinystruct==1.7.37
@@ -16,75 +16,7 @@ Architecture and implementation patterns for building modules with the **tinystr
 
 ## Primary Development Tool: `bin/dispatcher`
 
-**`bin/dispatcher` is the default, highest-priority tool for developing, running, testing, and debugging a tinystruct application — reach for it before an IDE run configuration, a hand-written `main()`, curl, or a browser.** Because transport-neutral `@Action` methods are dual-mode by design, `bin/dispatcher` lets you exercise routing, argument binding, and business logic directly from the terminal, with the fastest possible feedback loop and no server/browser required. Actions bound to an HTTP method (`Mode.HTTP_POST`, `Mode.HTTP_GET`, ...) cannot be reached from `bin/dispatcher`; test those through an HTTP client against the running server.
-
-```bash
-# Run a CLI-compatible @Action directly to verify a new action
-# (the class must be imported; see --import or default.import.applications in application.properties)
-bin/dispatcher greet/James --import com.example.MyService
-bin/dispatcher echo --words "Praise the Lord"
-
-# Start the HTTP server when you need the web-facing counterpart
-bin/dispatcher start --import org.tinystruct.system.HttpServer
-
-# Import additional Application/MCP classes for the current run
-# (one --import per class; a comma-separated list fails with ClassNotFoundException)
-bin/dispatcher start --import org.tinystruct.system.HttpServer --import com.example.MyService
-
-# Discover what's available
-bin/dispatcher --help
-bin/dispatcher --version
-```
-
-Default to this workflow: implement a transport-neutral `@Action`, run it immediately via `bin/dispatcher <action>` to confirm it behaves correctly in CLI mode, and only start the HTTP server (also via `bin/dispatcher start ...`) once you need to verify the web-facing path (e.g. `mode = Mode.HTTP_POST`, sessions, file uploads). For HTTP-only actions skip the CLI step and test them over HTTP; for `Mode.CLI` actions no server is needed. Never hardcode a `main(String[] args)` as an app's entry point — `bin/dispatcher` (or `bin/dispatcher.cmd` on Windows) is the one entry point for every module.
-
-### Generating `bin/dispatcher` and `bin/dispatcher.cmd`
-
-Every tinystruct project needs its launcher in `bin/`. **The framework generates it — never write it by hand, and never copy it from another project or substitute a `main()`.** `ApplicationManager.init()` writes the launcher for the current operating system into `bin/` under the working directory whenever it is missing, from templates inside the tinystruct jar, with that jar's version filled in. Line endings and the executable bit are already right.
-
-**1. Find the tinystruct version** the project builds against: the `<tinystruct.version>` property or the `org.tinystruct:tinystruct` dependency in `pom.xml`. The jar must be reachable, in `~/.m2/repository/org/tinystruct/tinystruct/<version>/` (run `mvn dependency:resolve` if it is not) or in the project's `lib/`.
-
-**2. From the project root, run the framework once:**
-
-```bash
-java -cp ~/.m2/repository/org/tinystruct/tinystruct/<version>/tinystruct-<version>.jar \
-     org.tinystruct.system.Dispatcher --version
-```
-
-Replace `<version>` with the version found in step 1. On Windows use `%USERPROFILE%\.m2\repository\org\tinystruct\tinystruct\<version>\tinystruct-<version>.jar` and the same class. This creates **only the script for the OS you ran it on**, and only if it is not already there:
-
-| Run on | Creates |
-|---|---|
-| Linux, macOS | `bin/dispatcher` (executable, LF) |
-| Windows | `bin\dispatcher.cmd` (CRLF) |
-
-**3. Verify.** From the project root run `bin/dispatcher --version` (Windows: `bin\dispatcher.cmd --version`). It prints `Dispatcher (cli) (built on tinystruct-<version>)`, and the `VERSION` inside the script equals the jar's version. Then `bin/dispatcher --help` lists the commands and every imported action. Show the user the file you created.
-
-**4. Get both scripts by running step 2 on each OS**, or let a teammate or CI on the other OS run it and commit the result. Commit both, so a checkout on either OS works. Do not try to fake the other OS with `-Dos.name=…`: on Windows it fails (`UnsupportedOperationException` from `setPosixFilePermissions`) and leaves an empty `bin/dispatcher`. Recommended `.gitattributes`, so a checkout does not corrupt the line endings:
-
-```
-bin/dispatcher     text eol=lf
-bin/dispatcher.cmd text eol=crlf
-```
-
-**Upgrading tinystruct:** change the version in `pom.xml`, delete the old script, and repeat step 2 with the new jar. Alternatively `bin/dispatcher update` checks Maven Central for the latest release, upgrades the project's dependency and regenerates the script with force; it needs the network, edits the `pom.xml`, and goes to the *latest* version, not a chosen one.
-
-**It also happens implicitly.** Any code that reaches `ApplicationManager.init()` (the dispatcher itself, or `ApplicationManager.install(app, config)` in a unit test) creates the script in the *current directory* if it is missing. If unit tests scatter `bin/dispatcher.cmd` into module directories, run them from the build directory: in the surefire configuration set `<workingDirectory>${project.build.directory}</workingDirectory>`.
-
-**What the scripts do**, which explains most problems:
-
-- Run them **from the project root**: the shell script takes the current directory as the root, the `.cmd` takes the parent of `bin/`.
-- The classpath is `target/classes`, `lib/*.jar`, `WEB-INF/lib/*`, `WEB-INF/classes` and the tinystruct jar (from `lib/`, else `~/.m2`), then they run `org.tinystruct.system.Dispatcher` with your arguments.
-- On the first run, if `mvnw` / `mvnw.cmd` is missing, they extract the Maven Wrapper into the project root (`unzip` on Unix, PowerShell on Windows). Tell the user this happens; the files can be committed or ignored.
-- Only the shell script treats `-D…` and `-X…` arguments as JVM options.
-
-**Gotchas:**
-
-- **On Windows use `bin\dispatcher.cmd`.** The shell script joins the classpath with `:`, so under Git Bash/MSYS it fails with `ClassNotFoundException: org.tinystruct.system.Dispatcher`. Use WSL, or the `.cmd`.
-- **Only the tinystruct jar is on the classpath.** The framework no longer ships a fat jar by default, so your other modules, JDBC drivers and libraries (jjwt, lettuce, …) must be in `lib/`: `mvn dependency:copy-dependencies -DoutputDirectory=lib` (and git-ignore `lib/`). In a multi-module build, keep the launcher in the directory that holds `target/classes` and `lib/`, and copy the sibling modules' jars into that `lib/`; running it from a module whose siblings are not on its classpath fails with `NoClassDefFoundError`.
-- **Load applications with `--import` or configuration.** One `--import` per class (`--import a.A,b.B` fails; write `--import a.A --import b.B`), or list them once in `application.properties`: `default.import.applications=a.A;b.B` (`;`-separated).
-- **`JAVA_HOME` must be set** for the `.cmd`; it stops with an error otherwise.
-- **`bin/` sits directly under the directory that holds `target/classes` and `lib/`.** The `.cmd` treats the parent of `bin/` as the root, so a `bin/` nested in the wrong directory puts the wrong classpath in front of `Dispatcher`.
+Moved to [references/dispatcher.md](references/dispatcher.md).
 
 ## When to Activate
 
@@ -112,280 +44,23 @@ Routing is handled by the `ActionRegistry`, which automatically maps path segmen
 
 ## Examples
 
-### Basic Application (MyService)
-```java
-public class MyService extends AbstractApplication {
-    @Override
-    public void init() {
-        this.setTemplateRequired(false); // Disable .view lookup for data/API apps
-    }
-
-    @Override public String version() { return "1.0.0"; }
-
-    @Action("greet")
-    public String greet() {
-        return "Hello from tinystruct!";
-    }
-
-    // Path parameter: GET /?q=greet/James  OR  bin/dispatcher greet/James
-    @Action("greet")
-    public String greet(String name) {
-        return "Hello, " + name + "!";
-    }
-}
-```
-
-### HTTP Mode Disambiguation (login)
-
-The limits below are example application policy measured in UTF-16 code units, not tinystruct defaults. Align them with your authentication service. Reject blank credentials without trimming or otherwise changing the values passed to authentication.
-
-```java
-@Action(value = "login", mode = Mode.HTTP_POST)
-public String doLogin(Request<?, ?> request) throws ApplicationException {
-    String username = request.getParameter("username");
-    String password = request.getParameter("password");
-
-    final int maxUsernameLength = 256;
-    final int maxPasswordLength = 1024;
-    if (username == null || password == null
-            || username.length() > maxUsernameLength || password.length() > maxPasswordLength
-            || username.isBlank() || password.isBlank()) {
-        throw new ApplicationException("Invalid credentials");
-    }
-
-    // AuthService is your application's own class, not part of tinystruct
-    String userId = AuthService.getInstance().authenticate(username, password); // null on failure
-    if (userId == null) {
-        throw new ApplicationException("Invalid credentials");
-    }
-
-    // Only touch the session after a successful authentication
-    request.getSession().setAttribute("userId", userId);
-    return "Logged in";
-}
-```
-
-### Native JSON Data Handling (Builder + Builders)
-```java
-import org.tinystruct.data.component.Builder;
-import org.tinystruct.data.component.Builders;
-
-@Action("api/data")
-public String getData() throws ApplicationException {
-    Builders dataList = new Builders();
-    Builder item = new Builder();
-    item.put("id", 1);
-    item.put("name", "James");
-    dataList.add(item);
-
-    Builder response = new Builder();
-    response.put("status", "success");
-    response.put("data", dataList);
-    return response.toString(); // {"status":"success","data":[{"id":1,"name":"James"}]} (key order not guaranteed: Builder is a HashMap)
-}
-```
-
-### SSE (Server-Sent Events)
-```java
-import org.tinystruct.http.SSEPushManager;
-
-@Action("sse/connect")
-public String connect() {
-    return "{\"type\":\"connect\",\"message\":\"Connected to SSE\"}";
-}
-
-// Push to a specific client
-String sessionId = getContext().getId();
-Builder msg = new Builder();
-msg.put("text", "Hello, user!");
-SSEPushManager.getInstance().push(sessionId, msg);
-
-// Broadcast to all
-// Broadcast to all
-SSEPushManager.getInstance().broadcast(msg);
-```
-
-### File Upload
-```java
-import org.tinystruct.data.FileEntity;
-
-@Action(value = "upload", mode = Mode.HTTP_POST)
-public String upload(Request<?, ?> request) throws ApplicationException {
-    List<FileEntity> files = request.getAttachments();
-    if (files != null) {
-        for (FileEntity file : files) {
-            System.out.println("Uploaded: " + file.getFilename());
-        }
-    }
-    return "Upload OK";
-}
-```
-
-### Database Metadata Operations
-`DatabaseOperator` provides direct access to connection-level catalog, schema, and metadata:
-```java
-import org.tinystruct.data.DatabaseOperator;
-
-DatabaseOperator operator = new DatabaseOperator();
-try {
-    String catalog = operator.getCatalog();
-    String schema = operator.getSchema();
-    java.sql.DatabaseMetaData metaData = operator.getMetaData();
-    System.out.println("Using catalog: " + catalog + ", schema: " + schema);
-} finally {
-    operator.close();
-}
-```
+Moved to [references/examples.md](references/examples.md).
 
 ## MCP Server and Tools Integration
 
-tinystruct provides native support for the Model Context Protocol (MCP) starting with SDK version **`1.7.0`**.
-The MCP APIs (e.g., `org.tinystruct.mcp.MCPTool`, `org.tinystruct.mcp.MCPServer`, `org.tinystruct.mcp.MCPException`) are included directly in the core dependency:
-```xml
-<dependency>
-    <groupId>org.tinystruct</groupId>
-    <artifactId>tinystruct</artifactId>
-    <version>1.7.37</version>
-</dependency>
-```
-
-> **SECURITY WARNING (Prompt Injection):**
-> Tool return values are fed directly back into the AI model's context window. You **MUST** validate and sanitize all caller-supplied arguments before including them in the tool's return string. Failure to sanitize inputs can allow an attacker to inject adversarial instructions (Prompt Injection) that override the model's behavior. Always validate length, character sets, and nullity.
-
-**To create an MCP Tool:**
-1. Extend `org.tinystruct.mcp.MCPTool`.
-2. Annotate operations with `@Action` and declare parameters using `@Argument` within the `arguments` array.
-3. Accept parameters as explicit method arguments matching the keys in `@Argument`. (Do **not** use `getContext().getAttribute(...)` for tool arguments).
-
-```java
-import org.tinystruct.mcp.MCPTool;
-import org.tinystruct.mcp.MCPException;
-import org.tinystruct.system.annotation.Action;
-import org.tinystruct.system.annotation.Argument;
-
-public class MyCustomTool extends MCPTool {
-    public MyCustomTool() {
-        super("custom", "A custom tool for demonstrating MCP");
-    }
-
-    @Action(
-        value = "custom/hello",
-        description = "Say hello to someone",
-        arguments = {
-            @Argument(key = "name", description = "The name to greet", type = "string", optional = false)
-        }
-    )
-    public String hello(String name) throws MCPException {
-        // SECURITY: Validate/sanitize tool inputs before returning to the model
-        // to prevent prompt injection vulnerabilities.
-        if (name == null || name.length() > 50 || !name.matches("^[a-zA-Z0-9 ]+$")) {
-            throw new MCPException("Invalid name provided");
-        }
-        return "Hello, " + name + "!";
-    }
-}
-```
-
-**To deploy an MCP Server:**
-1. Extend `org.tinystruct.mcp.MCPServer`.
-2. Override `init()` and register your tools using `this.registerTool()`. The framework automatically scans and maps the `@Action` methods.
-
-```java
-import org.tinystruct.mcp.MCPServer;
-
-public class MyMCPServer extends MCPServer {
-    @Override
-    public void init() {
-        super.init();
-        this.registerTool(new MyCustomTool());
-    }
-
-    @Override
-    public String version() {
-        return "1.0.0";
-    }
-}
-```
-
-Run the server via the dispatcher:
-```bash
-bin/dispatcher start --import org.tinystruct.system.HttpServer --import com.example.MyMCPServer
-```
-
-### Overloaded Tool Methods
-tinystruct supports overloaded methods for the same tool name in `MCPTool` (sharing the same tool name but accepting different parameter signatures).
-- **Schema Merging**: Input schemas of all overloads with the same name are dynamically merged into a unified JSON schema. Properties are unioned, and required properties are intersected (only fields required across *all* overloads remain marked mandatory).
-- **Execution Routing**: When executing a tool, the server iterates sequentially through the available overloaded methods, attempting execution. Each method's schema validation is performed first, and the first overload that validates against the provided arguments successfully executes. If no signature matches or succeeds, the framework throws an appropriate exception.
+Moved to [references/mcp.md](references/mcp.md).
 
 ## Configuration
 
-Settings are managed in `src/main/resources/application.properties`.
-
-```properties
-# Database
-driver=org.h2.Driver
-database.url=jdbc:h2:~/mydb
-database.user=sa
-database.password=
-# Optional: create missing tables from the class mapping on first use (off by default)
-# database.autocreate=true
-
-# Server
-default.home.page=hello
-server.port=8080
-default.server.open_browser=true
-# Static files are served only from these directories (comma- or semicolon-separated),
-# Use real public directories without symlinked root components.
-# Do not expose the working directory or its ancestors. Default: static
-# server.static.dirs=static,public
-
-# Locale
-default.language=en_US
-
-# Session (Redis for clustered environments)
-# default.session.repository=org.tinystruct.http.RedisSessionRepository
-# redis.host=127.0.0.1
-# redis.port=6379
-
-# Programmatic Logging Configuration
-logging.enabled=true
-logging.level=INFO
-org.tinystruct.level=FINE
-# Handlers to create (comma- or whitespace-separated). Default: ConsoleHandler only
-handlers=java.util.logging.ConsoleHandler
-# To also write rotating log files, append the FileHandler:
-# handlers=java.util.logging.ConsoleHandler, java.util.logging.FileHandler
-# java.util.logging.FileHandler.pattern=logs/tinystruct-%g.log
-# java.util.logging.FileHandler.limit=10485760
-# java.util.logging.FileHandler.count=5
-# java.util.logging.FileHandler.level=INFO
-# java.util.logging.FileHandler.formatter=org.tinystruct.system.logging.LogFormatter
-# java.util.logging.FileHandler.encoding=UTF-8
-```
-
-Access config values in your application:
-```java
-String port = this.getConfiguration("server.port");
-```
+Moved to [references/configuration.md](references/configuration.md).
 
 ## Logging and Diagnostics
 
-The framework includes a programmatic wrapper around `java.util.logging` (JUL) that provides beautiful console output and advanced caller tracing out of the box.
-
-- **ANSI Console Colors**: Console output is color-coded based on the log level (red for SEVERE, yellow for WARNING, green for INFO, cyan for CONFIG, and grey for FINE/debug logs).
-- **Precise Caller Tracing**: Uses Java's `StackWalker` API to trace the call stack at runtime. It identifies and logs the exact class, method, filename, and line number of the caller that initiated the log (bypassing internal utility and logging layers).
-- **Package/Logger Level Overrides**: Set package-specific overrides directly in `application.properties` (e.g., `org.tinystruct.level=FINE`).
-- **Switch and Level**: `logging.enabled=false` turns all logging off. `logging.level` sets the root logger level and accepts `OFF`, `SEVERE`/`ERROR`, `WARNING`/`WARN`, `INFO`, `CONFIG`, `FINE`/`DEBUG`, `FINER`, `FINEST`/`TRACE` and `ALL` (default `INFO`).
-- **Configurable Handlers**: The `handlers` property lists the handlers to create (comma- or whitespace-separated); it defaults to `java.util.logging.ConsoleHandler`. Each handler reads its own `<handler>.level` (default `ALL`), `<handler>.formatter` and `<handler>.encoding`. Any `java.util.logging.Handler` or `Formatter` class with a public no-argument constructor can be named; an unknown formatter falls back to the built-in `LogFormatter`, and a handler that cannot be created is reported on stderr while the others still start.
-- **FileHandler**: Opt-in. `java.util.logging.FileHandler.pattern` is optional (default `%h/java%u.log`, in the user's home directory) and its parent directory is created if missing. A relative pattern such as `logs/tinystruct-%g.log` resolves against the directory the application is launched from (the project root when you run `bin/dispatcher` there). `limit` (default `0`, unlimited; otherwise the maximum bytes per file), `count` (default `1`, the number of files to keep) and `append` (default `true`) control rotation. `%g` in the pattern is the rotation number, so `count=5` produces `tinystruct-0.log` through `tinystruct-4.log`. To enable it: add `java.util.logging.FileHandler` to `handlers`, set the properties above, and restart. ANSI colors are applied to console output only, never to log files.
-- **Two Level Gates**: A record must pass both the logger level and the handler level. Raising a handler to `FINE` shows nothing until the logger allows it too, for example `logging.level=FINE` or a package override such as `org.tinystruct.level=FINE`.
-- **When It Applies**: The logging configuration is read once from `application.properties` when `ApplicationManager` initializes; restart the application after changing it.
+Moved to [references/configuration.md](references/configuration.md).
 
 ## Static Files
 
-The built-in `HttpServer` serves static files from the roots named by `server.static.dirs` (comma- or semicolon-separated) or, failing that, `server.static.dir`; the default is `static`. In 1.7.37, the working-directory/ancestor check compares normalized path names before resolving symlinks. It rejects ordinary roots such as `.` or `..`, but a configured root that symlinks to the project directory or an ancestor can pass that check. Sibling directories outside the working directory are also allowed; a descendants-only policy is not enforced.
-
-Use a real, dedicated public-assets directory such as `static/`, containing only files intended for public access. Check that the configured root and its parent path components do not symlink to a broader or private directory. Requests containing `.` or `..` segments, hidden names such as `.git` or `.env`, or names ending in `.` or a space are rejected. Candidate files must remain within the configured root's resolved path. That containment does not prevent project-root exposure when the configured root itself resolves there: the handler serves a matching static file before the later `isProjectRootFile` check. Do not rely on a blanket project-root-file denial with symlinked configured roots. See the [pinned v1.7.37 implementation](https://github.com/tinystruct/tinystruct/blob/089ec19022f3bb5d87f1e83e30b2034b24f7e77f/src/main/java/org/tinystruct/system/HttpServer.java#L569-L720).
+Moved to [references/configuration.md](references/configuration.md).
 
 ## Red Flags & Anti-patterns
 
@@ -428,6 +103,10 @@ Detailed guides are available in the `references/` directory:
 - [Database Persistence](references/database.md) — AbstractData POJOs, CRUD, annotation and XML mapping, POJO generation, table auto-creation
 - [System & Usage](references/system-usage.md) — Context, Sessions, SSE, File Uploads, Events, Networking
 - [Testing Patterns](references/testing.md) — JUnit 5 unit and HTTP integration testing
+- [dispatcher.md](references/dispatcher.md) — bin/dispatcher launcher generation, CLI usage, and verifying actions from the command line
+- [examples.md](references/examples.md) — Application class, @Action route, and test code examples
+- [mcp.md](references/mcp.md) — exposing tinystruct actions as MCP server tools
+- [configuration.md](references/configuration.md) — application properties, logging and diagnostics setup, and static file serving
 
 ## Reference Source Files (Internal)
 

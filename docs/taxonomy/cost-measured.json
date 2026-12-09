@@ -22,82 +22,82 @@
     "review",
     "docs"
   ],
-  "allinoneSum": 22740,
-  "cliVersion": "2.1.332",
-  "commit": "4c58c4ceff3efc6bef5c251d3fdc8009a1ae912b",
+  "allinoneSum": 20023,
+  "cliVersion": "2.1.340",
+  "commit": "106a5cb5406a04bec1a48700e992f8e79a6770c9",
   "plugins": {
     "agentic": {
-      "alwaysOn": 3605,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 3249,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "allinone": {
       "alwaysOn": 0
     },
     "arch": {
-      "alwaysOn": 401,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 360,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "build": {
-      "alwaysOn": 964,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 893,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "core": {
-      "alwaysOn": 574,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 555,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "data-db": {
-      "alwaysOn": 1017,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 891,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "design-eng": {
-      "alwaysOn": 647,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 647)."
+      "alwaysOn": 487,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "dev-toolkit": {
       "alwaysOn": 0
     },
     "docs": {
-      "alwaysOn": 750,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 547,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "infra-devops": {
-      "alwaysOn": 1606,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 1438,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "lang-toolkit": {
-      "alwaysOn": 4849,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 4498,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "media-docs": {
-      "alwaysOn": 694,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 694)."
+      "alwaysOn": 644,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "ml": {
-      "alwaysOn": 457,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 457)."
+      "alwaysOn": 416,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "mobile": {
-      "alwaysOn": 535,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 535)."
+      "alwaysOn": 506,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "obsidian": {
       "alwaysOn": 0
     },
     "overkill": {
-      "alwaysOn": 240,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 240)."
+      "alwaysOn": 78,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "qa": {
-      "alwaysOn": 1038,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 829,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "recursive-research": {
       "alwaysOn": 81,
       "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 81)."
     },
     "research": {
-      "alwaysOn": 877,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 695,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "review": {
       "alwaysOn": 267,
@@ -108,21 +108,28 @@
       "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
     },
     "sdlc": {
-      "alwaysOn": 1041,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 779,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "security": {
-      "alwaysOn": 652,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 558,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "web-frontend": {
-      "alwaysOn": 2026,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; unchanged plugins show the same ratio (mobile 535 vs 775)."
+      "alwaysOn": 1880,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     },
     "web3": {
-      "alwaysOn": 419,
-      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin, so the gap is the estimate factor; this plugin is unchanged since the baseline (cost-baseline.json 419)."
+      "alwaysOn": 372,
+      "deviationReason": "The analysis 3.2 estimate (description characters x 0.37) runs about 1.4x above the CLI Always-on count for every plugin; ADR-046 then cut every description to 300 characters or less, which lowers the count further."
     }
+  },
+  "rebase": {
+    "adr": "ADR-T12",
+    "cliVersion": "2.1.340",
+    "from": 23060,
+    "reason": "ADR-046 context footprint reduction: 109 descriptions cut to 300 characters and 25 large SKILL.md bodies split into references/; allinone measured with the same CLI on the working tree over 106a5cb before (23060) and after (20023).",
+    "sum": 20023
   },
   "shellMembers": [
     "dev-toolkit",
@@ -140,5 +147,5 @@
     "security",
     "web-frontend"
   ],
-  "shellUpdate": 18626
+  "shellUpdate": 16660
 }

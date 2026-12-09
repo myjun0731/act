@@ -1,6 +1,6 @@
 ---
 name: data-throughput-accelerator
-description: Diagnose and accelerate large data movement — ingestion, backfill, export, ETL, warehouse loading, manifest catch-up, and table synchronization — by isolating the true bottleneck, benchmarking variants, and codifying the fastest path with a hard accounting block proving rows and timestamps cohere. Use when a pipeline or backfill is too slow and must get faster without losing data correctness.
+description: Diagnose and accelerate large data movement (ingestion, backfill, export, ETL, warehouse loading, table sync) by isolating the bottleneck, benchmarking variants, and proving row counts cohere. Use when a pipeline or backfill is too slow and must get faster without losing correctness.
 license: MIT
 metadata:
   origin: ECC

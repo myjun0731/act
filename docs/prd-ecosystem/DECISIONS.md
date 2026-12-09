@@ -795,6 +795,49 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Alternatives rejected: deleting the tripwire with no replacement (AC-052-4 would have no check), editing
   `hooktest_v2.registry_tripwire` to flip its meaning (a Phase 3 module would change under a taxonomy task).
 
+### ADR-045 Agent design technique skills added to agentic
+
+- Taxonomy-ID: ADR-T11
+- Status: accepted (plugin taxonomy, after 3.1.0-dev.2).
+- Context: seven agent design techniques were reviewed for act: CodeAct, LLMCompiler, speculative tool execution,
+  blackboard coordination, progressive disclosure, LATS and observation masking. Five of them extend guidance that
+  agentic skills already hold. Blackboard coordination and LATS have no host skill. The oracle and addendum list no
+  element added after the reclassification other than `retro` and `route`.
+- Decision: two new skills, `blackboard-coordination` and `lats-tree-search`, go into `agentic` under R2 (agent and
+  LLM harness methods; skill-intake decision 2), with tags `research` and `arch` for their secondary use. CodeAct,
+  progressive disclosure and observation masking become sections of `agent-harness-construction`; LLMCompiler and
+  speculative execution become sections of `parallel-execution-optimizer`. No roster slot is added: the slots bind
+  SDLC stage elements, and these are method skills that no stage workflow calls.
+- Consequences: two addendum rows with this ADR; agentic always-on cost grows by the two descriptions (allinone stays
+  inside the 0.95..1.05 band). An executable LATS or blackboard workflow, if wanted later, needs its own design and
+  may then take a design or analyze slot.
+- Alternatives rejected: seven new skills (more always-on cost for guidance that fits existing skills), placing the
+  blackboard workflow into `research:codebase-map` (that workflow has an open audit finding on its integrator agent).
+
+### ADR-046 Context footprint reduction and allinone cost rebase
+
+- Taxonomy-ID: ADR-T12
+- Status: accepted (plugin taxonomy, after 3.1.0-dev.2; design `.sdlc/context-footprint/02-design.md`, local).
+- Context: every installed act plugin puts its skill, agent and command descriptions into each session (Always-on),
+  and an invoked skill loads its whole SKILL.md. Measured with CLI 2.1.340 on the working tree, all plugins carry
+  23,226 tokens and the allinone members 23,060; 109 descriptions run over 300 characters and 25 SKILL.md files over
+  20 KB. The allinone check (AC-007-4) keeps allinone within 0.95..1.05 of the baseline sum. That band was meant to
+  show that the reclassification kept the cost unchanged; it also rejects an intentional reduction of more than 5 %.
+- Decision: cut the Always-on cost by at least 10 % across all plugins (allinone members and opt-in plugins): every
+  description at most 300 characters, written as what it does plus a `Use when` trigger, keeping the trigger terms;
+  SKILL.md bodies over 20 KB move long examples and variants into `references/` and keep at most 12 KB. Trigger
+  quality is reviewed statically (description diff per element), not by model runs. The allinone reference is
+  re-measured: `cost-measured.json` gets a `rebase` entry `{adr, cliVersion, sum, from, reason}`, and the allinone
+  part compares `allinoneSum` with `rebase.sum` under the same band. `from` must be above `sum`, so a rebase can only
+  record a reduction. `cost-baseline.json` stays the reclassification baseline (its commit is `spikes.baseCommit`).
+- Consequences: harness cases `tax.cost.allinone.rebase.*`; the fixed ADR count of `docs.decisions.adr.total` moves
+  to 46 under ADR-037 (ADR-045 and this record); with a rebase present the check does not re-measure the
+  baseline for a CLI version change. Changed plugins get a version bump and an ATTRIBUTION note; descriptions of
+  externally sourced skills are shortened, not reworded in meaning.
+- Alternatives rejected: dropping the band's lower bound (growth and reduction would no longer be held to the same
+  reference), moving `spikes.baseCommit` (other taxonomy checks measure that commit), cutting skills (separate
+  decision, overlaps the 3.2.0 removal of dev-toolkit).
+
 ## Configuration keys
 
 Priority: environment variable, then `<act>/config.json`, then `rg_core.DEFAULTS`. Missing, broken or out-of-range

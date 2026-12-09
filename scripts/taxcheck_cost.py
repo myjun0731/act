@@ -27,6 +27,9 @@ cost check parts (in this order; --only / --skip take these names)
              cost-deviation (INFO cost-deviation-explained)
   allinone   allinoneSum = sum of its members, allinoneSum / baseline sum in 0.95..1.05 (AC-007-4)
              cost-sum cost-allinone cost-cli-mismatch (CLI versions differ and the baseline could not be re-measured)
+  rebase     (ADR-046) optional cost-measured.json "rebase": {"adr", "cliVersion", "sum", "from", "reason"} replaces the
+             baseline sum as the allinone reference after an intentional reduction (from > sum, reason >= 10 chars);
+             with it the allinone part compares against rebase.sum and the baseline is not re-measured   cost-rebase
   shell      shellUpdate = sum of its members; > 30,800 needs shellCostAccepted: true (2.10, AC-105-1)
              cost-sum cost-shell-missing shell-cost-trigger
 When the CLI version of cost-measured.json differs from the baseline's, `cost check` re-measures the baseline at its
@@ -216,17 +219,51 @@ def _member_sum(measured, members_key, sum_key, code_missing):
     return total, []
 
 
+def _int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def check_rebase(rebase):
+    """ADR-046: a rebase entry moves the allinone reference after an intentional reduction. It must name its ADR,
+    the CLI version and the new reference sum, and record a larger previous sum (`from`): a rebase never hides growth."""
+    if not isinstance(rebase, dict):
+        return [ct.error("cost-rebase", "rebase must be an object")]
+    errs = []
+    if not (isinstance(rebase.get("adr"), str) and re.match(r"^ADR-T[0-9]+$", rebase["adr"])):
+        errs.append("adr is not ADR-T<n>")
+    if not (isinstance(rebase.get("cliVersion"), str) and rebase["cliVersion"]):
+        errs.append("cliVersion missing")
+    if not (_int(rebase.get("sum")) and rebase["sum"] > 0):
+        errs.append("sum must be a positive integer")
+    if not _int(rebase.get("from")):
+        errs.append("from must be an integer")
+    elif _int(rebase.get("sum")) and rebase["from"] <= rebase["sum"]:
+        errs.append(f"from {rebase['from']} must be above sum {rebase['sum']} (a rebase only records a reduction)")
+    reason = rebase.get("reason")
+    if not (isinstance(reason, str) and len(reason.strip()) >= MIN_REASON):
+        errs.append(f"reason under {MIN_REASON} characters")
+    return [ct.error("cost-rebase", e) for e in errs]
+
+
 def check_allinone(baseline, measured, low=ALLINONE_LOW, high=ALLINONE_HIGH):
-    """AC-007-4: allinone members' sum within low..high of the baseline sum (same CLI version)."""
+    """AC-007-4: allinone members' sum within low..high of the reference sum (same CLI version). The reference is
+    the baseline sum, or the `rebase` entry of cost-measured.json once an ADR has moved it (ADR-046)."""
     total, out = _member_sum(measured, "allinoneMembers", "allinoneSum", "cost-sum")
     if total is None:
         return out
-    if measured.get("cliVersion") != baseline.get("cliVersion"):
+    rebase = measured.get("rebase")
+    if rebase is not None:
+        errs = check_rebase(rebase)
+        if errs:
+            return out + errs
+        ref_cli, base, what = rebase["cliVersion"], rebase["sum"], f"rebase {rebase['adr']}"
+    else:
+        ref_cli, base, what = baseline.get("cliVersion"), baseline.get("sum") or 0, "baseline"
+    if measured.get("cliVersion") != ref_cli:
         return out + [ct.error("cost-cli-mismatch",
-                               f"measured {measured.get('cliVersion')} vs baseline {baseline.get('cliVersion')}")]
-    base = baseline.get("sum") or 0
+                               f"measured {measured.get('cliVersion')} vs {what} {ref_cli}")]
     ratio = total / float(base) if base else float("inf")
-    detail = f"{total} / {base} = {ratio:.3f}"
+    detail = f"{total} / {base} = {ratio:.3f}" + (f" ({what})" if rebase is not None else "")
     if not (low <= ratio <= high):
         out.append(ct.error("cost-allinone", detail + f" outside {low}..{high}"))
     else:
@@ -551,7 +588,7 @@ def _run_check(a):
     members = None if a.no_members or "baseline" not in only else base_members(sp["baseCommit"], root)
     out = []
     if (measured is not None and "allinone" in only and not a.no_remeasure and isinstance(measured, dict)
-            and measured.get("cliVersion") != baseline.get("cliVersion")):
+            and measured.get("rebase") is None and measured.get("cliVersion") != baseline.get("cliVersion")):
         out += check_baseline(baseline, sp["baseCommit"], members) if "baseline" in only else []
         only = tuple(p for p in only if p != "baseline")
         fresh = measure_rev(sp["baseCommit"], root, runs=runs_from_spikes(sp), plugins=sorted(baseline["perPlugin"]))

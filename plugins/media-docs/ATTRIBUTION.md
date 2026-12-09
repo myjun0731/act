@@ -26,3 +26,6 @@
 - 2.1.0 개발 중 본문(예시 코드·API·명령)을 현재 버전에 맞게 고친 스킬: fal-ai-media(모델 ID·파라미터, Chatterbox·MMAudio, 커뮤니티 패키지 안내), frontend-slides(SKILL.md·STYLE_PRESETS.md·animation-patterns.md·html-template.md·viewport-base.css·scripts 2개), nutrient-document-processing(createRedactions·applyRedactions, `/sign` 엔드포인트, applyInstantJson), ui-demo(`process.exitCode`), video-editing(`@remotion/media`, `-nostdin`, `-fps_mode`, Claude 전용 표현 + `assets/fusion/*/README.md`의 GlowSize 주의), videodb(SKILL.md와 `reference/` 10개: Editor API, `search_type`, `force` 설명 등 + 위 `ws_listener.py`).
 - video-editing의 macOS 전용 Lua 설치기 2개(`install_ito_production_v1.lua`·`install_ito_v28.lua`, `~/Library/...` 경로 고정)는 사용자 결정으로 이 저장소에서 지웠다. 그래서 두 `provenance.json`도 바뀌었다: 설치기 해시를 `files`에서 새 `removed_files` 블록(해시·사유)으로 옮겼다. `assets/fusion/*/README.md`와 SKILL.md는 설치기 대신 Windows·Linux·macOS 사용자 Macros 폴더에 손으로 복사하는 안내로 바꿨다.
 - 위 목록에 없는 파일(manim-video `assets/`, Fusion `.setting`, blender·google-workspace-ops·manim-video SKILL.md 등)은 위에 적은 변경 말고는 원본 그대로.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): frontend-slides, video-editing, videodb.

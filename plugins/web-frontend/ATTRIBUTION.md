@@ -46,3 +46,7 @@ dev-toolkit에서 그대로 옮긴 요소다. 파일 내용은 옮기기 전과 
 - 변경(Apache-2.0 §4(b)에 따른 고지 — 아래 파일은 원본에서 수정됐다): `SKILL.md`, `scripts/init-artifact.sh`,
   `scripts/bundle-artifact.sh`. 나머지 파일(`LICENSE.txt`, `scripts/shadcn-components.tar.gz`)은 원본 그대로다.
 - 재배포 시 `LICENSE.txt`와 이 변경 고지를 유지할 것.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): accessibility, angular-developer, design-system, frontend-a11y, motion-advanced, motion-foundations, motion-patterns, nextjs-turbopack, react-build-resolver, react-native-patterns, vue-patterns, vue-reviewer.
+16KB가 넘는 references를 주제별로 나눴다(문장 수정 없음): angular-developer `signal-forms.md` → 핵심·고급 규칙·전체 예제 3개.

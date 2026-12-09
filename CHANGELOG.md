@@ -4,6 +4,19 @@
 
 ## [3.1.0] - 2026-12-05
 
+**컨텍스트 사용량 축소 (ADR-046).** 세션마다 상시 로드되는 비용(Always-on)을 플러그인 전체 23,226 → 20,189토큰(−13.1%), allinone 23,060 → 20,023토큰(−13.2%)으로 줄였다.
+- 스킬·에이전트 설명 109개를 300자 이하로 줄였다. "무엇을 한다. Use when …" 두 문장으로 맞추고, 예시 나열과 세부 옵션은 본문에 남겼다.
+- 20KB가 넘는 SKILL.md 25개를 본문 12KB 이하와 `references/`로 나눴다. 문장은 고치지 않고 옮겼으며, 원문 줄이 모두 남았는지 스크립트로 대조했다. 16KB가 넘던 references 3개(agent-payment-x402, data-scraper-agent, angular-developer)도 주제별 파일로 나눴다.
+- 비용 검사: `cost-measured.json`의 `rebase`(ADR·CLI 버전·새 합계·이전 합계·사유)가 있으면 allinone 밴드를 새 기준에 맞춘다. 줄어든 경우에만 받아들인다. 회귀 케이스 `tax.cost.allinone.rebase.*` 6건.
+- 개발 도구: `hooktest_static.py`의 neutral 스캔이 파일을 저장소 기준 상대 경로로 넘긴다(Windows 명령줄 길이 한계). `docs.decisions.adr.total`, `p2.rel.d.version.01`, `p3.int.rel.bump.02`의 고정값을 바꿨다(ADR-037).
+
+**에이전트 설계 기법 (ADR-045).** agentic에 설계 기법 7가지를 반영했다.
+- 새 스킬: `blackboard-coordination`(공유 보드로 전문 에이전트를 조율), `lats-tree-search`(언어 에이전트 트리 탐색).
+- `agent-harness-construction`: 점진적 공개, 관찰 마스킹, CodeAct 절. `parallel-execution-optimizer`: LLMCompiler 도구 DAG와 투기적 실행 절. `continuous-agent-loop`: 관찰 마스킹 참조.
+- 출처는 agentic `ATTRIBUTION.md`에 적었다(논문 개념만 참고, 원문 미반입).
+
+- 버전: agentic 0.5.0, arch 0.1.3, build 0.1.2, core 0.5.17, data-db 0.1.8, design-eng 0.2.4, docs 0.1.2, infra-devops 0.1.7, lang-toolkit 0.2.9, media-docs 0.1.8, ml 0.2.6, mobile 0.3.3, overkill 0.1.5, qa 0.2.2, research 0.1.4, sdlc 0.7.13, security 0.1.5, web-frontend 0.2.8, web3 0.1.4.
+
 **라우터·파이프라인 정합.** 라우터를 켠 sdlc pipeline 실행(RT-17 ②)에서 드러난 라우터·워크플로·pipeline 스킬의 어긋남을 고쳤다.
 - core `route`: `route.py plan --to <단계>`로 진입 단계부터 그 단계까지 로스터 `stages` 순서대로 한 번에 계획한다. 계획에 덮은 단계 목록 `stages`가 붙고 `stage`는 진입 단계로 남는다. `--to`가 없으면 출력이 이전과 같고, 진입 단계보다 앞선 `--to`는 입력 오류(종료 코드 2)다. `route.v1` 스키마에 선택 속성 `stages`를 더했다.
 - sdlc `pipeline` 준비 단계: 라우터가 켜져 있으면 분석 전에 `route.py list`를 한 번 돌리고, 역할이 `missing`·`partial`이면 설치 명령과 "설치 후 새 세션이 필요하다"를 보여 준 뒤 계속할지 묻는다. 자동으로 설치하지 않는다. 계획은 요청마다 한 번 `--to report`로 만들고 그 `roster`를 단계 워크플로에 넘긴다.

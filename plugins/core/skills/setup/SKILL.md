@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Initial setup for the core plugin. Merges into ~/.claude the things a plugin cannot ship — the permission allowlist, status line, env, rules files, and settings fragments contributed by other plugins — and turns on auto-update. Use for requests like "set up core", "apply the initial setup", or "/core:setup".
+description: Initial setup for the core plugin — merge into ~/.claude the permission allowlist, status line, env, rules files, and other plugins' settings fragments, and turn on auto-update. Use for requests like "set up core", "apply the initial setup", or "/core:setup".
 disable-model-invocation: true
 ---
 

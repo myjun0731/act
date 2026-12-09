@@ -1,6 +1,6 @@
 ---
 name: intent-driven-development
-description: Turn ambiguous or high-impact product and engineering changes into scoped, verifiable acceptance criteria before or alongside implementation. Use when a user asks to clarify a feature, define acceptance criteria, de-risk a security/data/migration/integration change, prepare implementation requirements for another agent, or make a complex request testable. Do not trigger for trivial edits, straightforward fixes, active debugging, code review, or implementation requests whose acceptance conditions are already clear unless the user explicitly invokes this skill.
+description: Turn ambiguous or high-impact product and engineering changes into verifiable acceptance criteria. Use when clarifying a feature, defining acceptance criteria, de-risking a security/data/migration/integration change, or handing requirements to another agent; not for trivial edits or debugging.
 ---
 
 # Intent-Driven Development
@@ -28,95 +28,6 @@ code review requests, or implementation requests whose acceptance conditions are
 4. **Write observable criteria** — each AC-NNN describes a starting condition, trigger, expected outcome, prohibited side effect, verification method, and priority; no vague words like "correctly" or "securely" without evidence
 5. **Proceed or hand off** — for clear requests with no blocking risks, records criteria and continues; for risky changes, presents blockers and waits for confirmation
 6. **Handle revision** — if an AC fails mid-implementation due to architectural constraints, marks it `[revised]`, updates scope or verification method, increments the revision number, and re-presents only the changed criteria
-
-## Examples
-
-**Quick Capture — "Add CSV export to the dashboard"**
-
-```
-Goal: Authenticated users can download dashboard data as a CSV file.
-In scope: Export of currently filtered rows; filename includes date.
-Out of scope: Scheduled exports, email delivery, Excel format.
-Assumptions: Max row count is under 10k; no PII in exported fields.
-
-AC-001: Export generates file with correct headers
-- Scenario: authenticated user, at least one data row visible
-- Action: click "Export CSV"
-- Expected: browser downloads file with columns [id, name, created_at]
-- Must not: expose internal fields or rows belonging to other users
-- Verification: automated integration test + manual schema spot-check
-- Priority: Required
-```
-
-**Full Acceptance Brief trigger — "Migrate user auth to OAuth"**
-
-Auth change + external dependency + existing session data → Full Brief with Risk Review table,
-blocking decisions on session invalidation strategy, and explicit rollback AC.
-
-**Existing spec review — user pastes a PRD**
-
-Skill reviews it for missing scope boundaries, unverifiable requirements ("the system shall be fast"),
-and silent assumptions, then returns corrected or supplemental criteria without restarting discovery.
-
-### Existing-Issue Handoff Example
-
-When continuing an existing issue, reconcile its original
-description with later comments and verified evidence before
-preparing a handoff. Do not assume the issue body is current.
-
-**Synthetic issue:**
-
-- Phase A: Blocked, awaiting database approval.
-- Phase B: Not started, awaiting the API contract.
-
-A later comment reports that Phase A passed its approval check,
-with a review record and a successful test result. The agent
-checks that both pieces of evidence apply to Phase A.
-Phase B still requires API contract approval.
-
-Verified progress must be supported by checked evidence,
-not merely by a completion claim.
-
-**Reconciled issue state (draft; not published without authorization):**
-
-- Phase A: Completed, supported by the verified approval
-  review record and successful test result.
-- Phase B: Pending, awaiting API contract approval.
-- Next action: Review and approve the API contract.
-- Prerequisite: Obtain the contract and its designated reviewer.
-- Acceptance check: Confirm approval is recorded in a
-  traceable review record.
-
-This is a proposed issue update, not an authorized edit.
-Publish it only with authorization, then read back the
-published description to verify its contents.
-
-**Unverified claim variant:**
-
-If the later comment only says "Phase A is done" without
-verifiable evidence, keep Phase A's completion uncertain.
-Record the missing evidence rather than treating the claim
-as an accepted result. Do not silently erase the original
-blocker or assert that Phase A remains blocked without
-checking its current status.
-
-**Captured versus accepted variant:**
-
-For a task involving three fictional data categories,
-preserve all requested categories in the handoff:
-
-| Category | Verified state | Missing prerequisite/evidence | Next action | Acceptance check |
-| --- | --- | --- | --- | --- |
-| A | Records captured but not accepted | Acceptance review and validation results missing | Validate records against agreed criteria | Required checks pass and acceptance is recorded |
-| B | Source not established; unknown total | Authoritative source and coverage evidence missing | Identify an authoritative source and establish coverage | Source and record scope are verified |
-| C | Limited subset returned zero records | Subset coverage and broader scope are unknown | Determine subset coverage and whether broader data exists | Coverage is verified; global absence is not inferred from the subset |
-
-Do not equate successful data capture with accepted work.
-Keep unsupported counts and unverified completion claims
-explicitly unknown.
-
-For each incomplete category, identify its next action,
-missing prerequisite or evidence, and acceptance check.
 
 ## Operating Rules
 
@@ -252,17 +163,7 @@ defining observable evidence or recording them as a human-review judgment.
 
 Consider these categories, but include only categories that apply:
 
-| Category | Include when | Typical evidence |
-| --- | --- | --- |
-| Happy path | New or changed user-visible behavior | Successful workflow or state transition |
-| Validation | The change accepts input | Rejected malformed or boundary value without mutation |
-| Authorization/privacy | Data or actions have access boundaries | Denied access and no sensitive disclosure |
-| Persistence/migration | Stored data or schemas change | Backward read, migration, rollback or backup behavior |
-| Compatibility | Public APIs, files, events, or clients may break | Existing contract or fixture remains valid |
-| Failure recovery | Network, service, or asynchronous failure exists | No partial state or clear retry/degraded behavior |
-| Idempotency/concurrency | Repeats or simultaneous writes are plausible | No duplicate side effect or invalid final state |
-| Performance | A user or service threshold matters | Defined measurement conditions and threshold |
-| UX/accessibility | A person interacts with the result | Keyboard, feedback, error recovery, visual/manual review |
+Categories and typical evidence: [references/boundary-categories.md](references/boundary-categories.md).
 
 ### 6. Present And Continue
 
@@ -275,120 +176,9 @@ Consider these categories, but include only categories that apply:
 - Save the brief to a file only when requested. Use a repository-approved path when one exists;
   otherwise ask for or state the chosen destination before writing.
 
-## Output Template
-
-Use this template for a Full Acceptance Brief. Omit irrelevant sections for Quick Capture.
-
-```markdown
-# Acceptance Brief: <Change Name>
-
-**Status:** Draft | Approved | Implemented | Verified
-**Revision:** <number>
-**Prepared for:** <user/team/agent, when known>
-**Approval required before risky work:** Yes | No - <reason>
-
-## Revision Log
-
-| Rev | Date | Changed criteria | Reason |
-| --- | --- | --- | --- |
-| 1 | <date> | — | Initial draft |
-
-## Goal
-
-<One observable outcome sentence.>
-
-## Scope
-
-**In scope**
-- <behavior included>
-
-**Out of scope**
-- <adjacent work excluded>
-
-## Context
-
-**Discovered facts** (technical, verified from repository or artifact)
-- <how the system behaves today, conventions, contracts>
-
-**Product/business constraints** (supplied by user or product artifact, never inferred from code)
-- <business rule, compliance/SLA obligation, retention policy, priority, target user — or "none supplied yet">
-
-**Assumptions**
-- <unverified claim to confirm or validate>
-
-**Dependencies and constraints**
-- <external service, local convention, compatibility obligation, environment limit>
-
-## Risk Review
-
-| Risk area | Applies? | Required handling |
-| --- | --- | --- |
-| Security/privacy | Yes/No | <redaction, authorization, review, etc.> |
-| Persistent data/migration | Yes/No | <compatibility, backup, rollback, etc.> |
-| External effects/cost | Yes/No | <sandbox/test environment/authorization> |
-| Compatibility/API | Yes/No | <contract to preserve or version> |
-| UX/accessibility | Yes/No | <manual or automated evidence> |
-
-## Acceptance Criteria
-
-### AC-001: <observable behavior>
-- **Scenario:** <starting condition>
-- **Action:** <single trigger>
-- **Expected:** <observable result>
-- **Must not:** <prohibited side effect, if applicable>
-- **Verification:** <method and intended evidence>
-- **Environment/safety:** <constraints, if applicable>
-- **Priority:** Required | Important | Optional
-
-## Blocking Decisions
-
-- [ ] <only decisions that prevent safe or correct progress>
-
-## Verification Plan
-
-| Criterion | Verification evidence | Status |
-| --- | --- | --- |
-| AC-001 | <test/check/review command or evidence type> | Pending |
-```
-
 ## Pass/Fail Examples
 
-Use these to judge whether the skill actually produced a verifiable brief, not planning prose.
-
-**A failing acceptance criterion**
-
-```
-AC-001: The export works correctly and is secure.
-```
-
-Fails — "works correctly" and "secure" are not observable, there is no scenario, trigger,
-expected result, or verification method, and nothing states what must not happen. A reader
-cannot tell whether the implementation satisfied it.
-
-**A passing acceptance criterion**
-
-```
-AC-001: Export generates file with correct headers
-- Scenario: authenticated user, at least one data row visible
-- Action: click "Export CSV"
-- Expected: browser downloads file with columns [id, name, created_at]
-- Must not: expose internal fields or rows belonging to other users
-- Verification: automated integration test + manual schema spot-check
-- Priority: Required
-```
-
-Passes — a concrete observable outcome, a prohibited side effect, and a named verification
-method. Two people would agree on whether it was met.
-
-**A failing context entry**
-
-```
-Discovered facts: Users on the free tier are limited to 100 exports per month.
-```
-
-Fails — a per-tier limit is a business rule. It must not appear under discovered facts inferred
-from code; it belongs under Product/business constraints, supplied by the user, or be listed as
-an assumption to confirm.
+See [references/pass-fail-examples.md](references/pass-fail-examples.md).
 
 ### Pass/Fail Rubric
 
@@ -419,20 +209,12 @@ When another planning or implementation workflow is available, pass the acceptan
 criterion IDs to it. When no dedicated workflow exists, provide the brief directly as the
 implementation reference. Do not assume any named skill or tool is installed.
 
-For an existing issue, read the issue body and relevant later
-comments before preparing the handoff. Reconcile reported
-progress against verifiable evidence, distinguishing completed
-work, unverified claims, captured-but-unaccepted data, and
-remaining blockers. Mark inaccessible or insufficient evidence
-as unknown rather than assuming completion.
+For an existing issue, reconcile claims against evidence and edit it only when authorized: [references/existing-issue-handoff.md](references/existing-issue-handoff.md).
 
-State the next action, prerequisite or missing evidence, and
-acceptance check for each remaining phase. Preserve the original
-scope unless an authorized change explicitly revises it.
+## References
 
-Only modify the issue description when authorized. After an
-authorized edit, perform a read-back of the published description
-and verify that the completed work, outstanding blockers, and
-acceptance criteria are represented accurately. If verification
-fails, report the mismatch rather than claiming a successful
-handoff.
+- [references/output-template.md](references/output-template.md): brief template; read when writing.
+- [references/examples.md](references/examples.md): worked examples; read to calibrate depth.
+- [references/boundary-categories.md](references/boundary-categories.md): read in step 5.
+- [references/pass-fail-examples.md](references/pass-fail-examples.md): read before returning a brief.
+- [references/existing-issue-handoff.md](references/existing-issue-handoff.md): read for an existing issue.

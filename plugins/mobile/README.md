@@ -20,8 +20,8 @@ claude plugin install mobile@act
 |---|---|
 | `android-clean-architecture` | Clean Architecture patterns for Android and Kotlin Multiplatform projects — module structure, dependency rules, UseCases, Repositories, and data laye… |
 | `compose-multiplatform-patterns` | Compose Multiplatform and Jetpack Compose patterns for KMP projects — state management, navigation, theming, performance, and platform-specific UI. |
-| `dart-flutter-patterns` | Production-ready Dart and Flutter patterns covering null safety, immutable state with Freezed, async composition, widget architecture, state manageme… |
-| `flutter-dart-code-review` | Library-agnostic Flutter/Dart code review checklist covering widget best practices, state management patterns (BLoC, Riverpod, Provider, GetX, MobX, … |
+| `dart-flutter-patterns` | Production-ready Dart and Flutter patterns covering null safety, Freezed immutable state, async composition, widget architecture, state management (B… |
+| `flutter-dart-code-review` | Library-agnostic Flutter/Dart code review checklist covering widget best practices, state management (BLoC, Riverpod, Provider, GetX, MobX, Signals),… |
 | `kotlin-coroutines-flows` | Kotlin Coroutines and Flow patterns for Android and KMP — structured concurrency, Flow operators, StateFlow, error handling, and testing. |
 
 ### 에이전트 (2)

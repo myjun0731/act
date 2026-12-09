@@ -1,6 +1,6 @@
 ---
 name: django-verification
-description: Run the full Django verification loop — environment check, mypy/ruff/black linting, migration safety, pytest with coverage targets, pip-audit and bandit security scans, settings and logging review, and diff review — producing a phased pass/fail report before release or PR. Use when preparing a Django pull request, validating migrations or coverage, or running pre-deploy readiness checks.
+description: Run the full Django verification loop — environment check, mypy/ruff/black linting, migration safety, pytest coverage, pip-audit and bandit scans, settings review — producing a phased pass/fail report. Use when preparing a Django PR, validating migrations or coverage, or running pre-deploy checks.
 metadata:
   origin: ECC
 ---

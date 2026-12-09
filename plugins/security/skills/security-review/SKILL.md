@@ -53,63 +53,7 @@ and crash dumps. See `cloud-infrastructure-security.md` §2.
 
 ### 2. Input Validation
 
-#### Always Validate User Input
-```typescript
-import { z } from 'zod'
-
-// Define validation schema
-const CreateUserSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(1).max(100),
-  age: z.number().int().min(0).max(150)
-})
-
-// Validate before processing
-export async function createUser(input: unknown) {
-  try {
-    const validated = CreateUserSchema.parse(input)
-    return await db.users.create(validated)
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return { success: false, errors: error.issues }
-    }
-    throw error
-  }
-}
-```
-
-#### File Upload Validation
-
-`file.type` (the Content-Type) and the file name come from the client and are trivially spoofed. Check the
-actual bytes on the server, then store under a generated name outside the webroot.
-
-```typescript
-import { fileTypeFromBuffer } from 'file-type' // ESM-only package
-
-async function validateFileUpload(file: File) {
-  // Size check (5MB max)
-  const maxSize = 5 * 1024 * 1024
-  if (file.size > maxSize) {
-    throw new Error('File too large (max 5MB)')
-  }
-
-  // Extension check (client-supplied: a first filter only)
-  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif']
-  const extension = file.name.toLowerCase().match(/\.[^.]+$/)?.[0]
-  if (!extension || !allowedExtensions.includes(extension)) {
-    throw new Error('Invalid file extension')
-  }
-
-  // Content check: detect the type from the file's magic bytes, not file.type
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif']
-  const detected = await fileTypeFromBuffer(new Uint8Array(await file.arrayBuffer()))
-  if (!detected || !allowedTypes.includes(detected.mime)) {
-    throw new Error('Invalid file type')
-  }
-
-  return detected // store as `${crypto.randomUUID()}.${detected.ext}`
-}
-```
+Schema validation and file upload validation code: [references/input-validation.md](references/input-validation.md).
 
 #### Verification Steps
 - [ ] All user inputs validated with schemas
@@ -121,34 +65,7 @@ async function validateFileUpload(file: File) {
 
 ### 3. SQL Injection Prevention
 
-#### FAIL: NEVER Concatenate SQL
-```typescript
-// DANGEROUS - SQL Injection vulnerability
-const query = `SELECT * FROM users WHERE email = '${userEmail}'`
-await db.query(query)
-```
-
-#### PASS: ALWAYS Use Parameterized Queries
-```typescript
-// Safe - parameterized query
-const { data } = await supabase
-  .from('users')
-  .select('*')
-  .eq('email', userEmail)
-
-// Or with raw SQL -- the value goes in the params array, never in the
-// string. Use your driver's placeholder syntax (Postgres numbers its
-// placeholders, MySQL uses "?").
-await db.query(
-  'SELECT * FROM users WHERE email = ?',
-  [userEmail]
-)
-```
-
-<!-- Do not write a literal dollar-sign-N placeholder anywhere in this file.
-     Invoking this skill with arguments substitutes it away, and the example
-     above then renders as concatenated SQL -- the exact anti-pattern this
-     section warns against. Use "?" and name the Postgres form in prose. -->
+FAIL/PASS code for parameterized queries: [references/injection.md](references/injection.md).
 
 #### Verification Steps
 - [ ] All database queries use parameterized queries
@@ -160,31 +77,7 @@ await db.query(
 
 `eval`, `new Function`, string-form `setTimeout`/`setInterval`, and `vm` (which is not a sandbox) run strings as code. With user input that is remote code execution. `child_process.exec` passes its command to a shell, so interpolated input can run arbitrary commands.
 
-#### FAIL: NEVER Execute User Input
-```typescript
-const result = eval(req.body.expr)                 // RCE
-const fn = new Function('x', req.body.code)        // RCE
-exec(`convert ${req.query.file} out.png`)          // shell command injection
-```
-
-#### PASS: Parse Data, Pass Arguments as an Array
-```typescript
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-
-const run = promisify(execFile)
-
-// No shell: the file name is a single argv entry, validated against an allowlist pattern
-if (!/^[\w.-]+\.png$/.test(fileName) || fileName.startsWith('-')) {
-  throw new Error('Invalid file name')
-}
-await run('convert', [fileName, 'out.png'])
-// ImageMagick picks the decoder from the file's content, not its name: also force the input
-// format ('png:' + fileName) and restrict coders in policy.xml (MVG, MSL, URL, EPHEMERAL).
-
-// For "calculator" style input, use a parser that accepts only the grammar you
-// need (numbers and + - * /), never eval or vm.
-```
+FAIL/PASS code for parsing data and passing arguments as an array: [references/injection.md](references/injection.md).
 
 #### Verification Steps
 - [ ] No `eval`, `new Function`, string `setTimeout`/`setInterval`, or `vm` on user-influenced data
@@ -195,35 +88,7 @@ await run('convert', [fileName, 'out.png'])
 
 Any server-side fetch of a user-supplied URL (webhooks, link previews, image import, "proxy" endpoints) can reach internal services and cloud metadata (`169.254.169.254`). Deny-lists are easy to bypass; prefer an allowlist and build the request from fixed parts.
 
-#### FAIL: Fetch Whatever the Client Sends
-```typescript
-const upstream = await fetch(req.query.url as string)  // internal hosts, metadata, redirects
-res.send(await upstream.text())  // reflects attacker HTML from your origin (text/html)
-```
-
-#### PASS: Allowlist Host, Fixed Scheme, No Redirects
-```typescript
-const ALLOWED_HOSTS = new Set(['api.partner.example', 'images.cdn.example'])
-
-export async function fetchExternal(rawUrl: string) {
-  let url: URL
-  try {
-    url = new URL(rawUrl)
-  } catch {
-    throw new Error('Invalid URL')
-  }
-  if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname)) {
-    throw new Error('Destination not allowed')
-  }
-  // Rebuild from validated parts (drops userinfo and custom ports) and
-  // do not follow redirects to unvalidated destinations.
-  return fetch(`https://${url.hostname}${url.pathname}${url.search}`, {
-    redirect: 'manual',
-  })
-}
-```
-
-If an allowlist is impossible: resolve DNS, reject private, loopback, link-local and metadata ranges (normalize IPv4-mapped IPv6 first), then connect to the validated IP so a second lookup cannot rebind. On AWS, require IMDSv2.
+FAIL/PASS code for host allowlisting, fixed scheme, and no redirects: [references/injection.md](references/injection.md).
 
 #### Verification Steps
 - [ ] Every server-side fetch of user-influenced URLs checks an allowlist of hosts and schemes
@@ -233,84 +98,7 @@ If an allowlist is impossible: resolve DNS, reject private, loopback, link-local
 
 ### 4. Authentication & Authorization
 
-#### JWT Token Handling
-```typescript
-// FAIL: WRONG: localStorage (vulnerable to XSS)
-localStorage.setItem('token', token)
-
-// PASS: CORRECT: httpOnly cookies
-res.setHeader('Set-Cookie',
-  `token=${token}; HttpOnly; Secure; SameSite=Strict; Max-Age=3600`)
-```
-
-#### JWT Signing and Verification
-HMAC secrets must be random and long (at least 256 bits for HS256), never a human-chosen string like
-`"dev-secret-123"`. Pin the accepted algorithm so `alg: none` or algorithm confusion cannot be used, and
-check issuer, audience and expiry. `jwt.verify` only checks `exp` when the token has one, so a token
-signed without `exp` never expires: pass `maxAge`, which bounds the token's age from its `iat` claim and
-rejects tokens that have no `iat` (or reject tokens whose `exp` is missing).
-
-```typescript
-import jwt from 'jsonwebtoken'
-// Generate once: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-const secret = process.env.JWT_SECRET
-if (!secret || Buffer.byteLength(secret) < 32) {
-  throw new Error('JWT_SECRET missing or too short')
-}
-
-const claims = jwt.verify(token, secret, {
-  algorithms: ['HS256'],          // never accept 'none' or unexpected algorithms
-  issuer: 'https://auth.example.com',
-  audience: 'my-api',
-  maxAge: '15m',                  // rejects tokens with no iat or an iat older than 15m, so a token without exp still expires
-})                                 // throws on bad signature, wrong iss/aud, or expired token
-```
-
-#### Authorization Checks
-```typescript
-export async function deleteUser(userId: string, requesterId: string) {
-  // ALWAYS verify authorization first
-  const requester = await db.users.findUnique({
-    where: { id: requesterId }
-  })
-
-  // Unknown requester must be denied, not crash with a TypeError
-  if (!requester || requester.role !== 'admin') {
-    return NextResponse.json(
-      { error: 'Forbidden' },
-      { status: 403 }
-    )
-  }
-
-  // Proceed with deletion
-  await db.users.delete({ where: { id: userId } })
-}
-```
-
-#### Row Level Security (Supabase)
-```sql
--- Enable RLS on all tables
-ALTER TABLE users ENABLE ROW LEVEL SECURITY;
-
--- Users can only view their own data
-CREATE POLICY "Users view own data"
-  ON users FOR SELECT
-  USING (auth.uid() = id);
-
--- Users can only update their own data
-CREATE POLICY "Users update own data"
-  ON users FOR UPDATE
-  USING (auth.uid() = id)
-  WITH CHECK (auth.uid() = id);
-
--- RLS limits rows, not columns: keep privilege columns (role, id) out of user reach
-REVOKE UPDATE ON users FROM anon, authenticated;
-GRANT UPDATE (name, avatar_url) ON users TO authenticated;  -- only self-editable columns
-```
-
-Without the column grant, any signed-in user can run `update({ role: 'admin' })` on their own row and pass
-the admin check above. Store roles in a table users cannot write (or in `app_metadata`), never in a
-self-updatable row.
+JWT handling, signing and verification, authorization checks, and Supabase Row Level Security code: [references/auth.md](references/auth.md).
 
 #### Verification Steps
 - [ ] Tokens stored in httpOnly cookies (not localStorage)
@@ -322,62 +110,7 @@ self-updatable row.
 
 ### 5. XSS Prevention
 
-#### Sanitize HTML
-```typescript
-import DOMPurify from 'isomorphic-dompurify'
-
-// ALWAYS sanitize user-provided HTML
-function renderUserContent(html: string) {
-  const clean = DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'p'],
-    ALLOWED_ATTR: []
-  })
-  return <div dangerouslySetInnerHTML={{ __html: clean }} />
-}
-```
-
-#### Server-Rendered Output (Express and other non-React responses)
-
-Encode untrusted data for the context it lands in. Express `res.send(string)` defaults to `text/html`, so
-reflected input becomes markup on your origin.
-
-```typescript
-import escapeHtml from 'escape-html'
-
-// FAIL: WRONG: reflected as HTML
-res.send(`<p>Hello ${req.query.name}</p>`)
-
-// PASS: CORRECT: HTML-encode for HTML context, or don't serve it as HTML at all
-res.send(`<p>Hello ${escapeHtml(String(req.query.name ?? ''))}</p>`)
-res.type('text/plain').send(untrustedText)
-res.json(data) // application/json
-```
-
-#### Content Security Policy
-
-Start strict and loosen only with a documented removal plan. Do not default to
-`'unsafe-inline'` or `'unsafe-eval'`; they neutralize much of CSP's protection
-and should be treated as temporary compatibility debt.
-
-```typescript
-// next.config.js
-const securityHeaders = [
-  {
-    key: 'Content-Security-Policy',
-    value: `
-      default-src 'self';
-      base-uri 'self';
-      object-src 'none';
-      frame-ancestors 'none';
-      script-src 'self';
-      style-src 'self';
-      img-src 'self' data: https:;
-      font-src 'self';
-      connect-src 'self' https://api.example.com;
-    `.replace(/\s{2,}/g, ' ').trim()
-  }
-]
-```
+HTML sanitizing, server-rendered output encoding, and Content Security Policy code: [references/xss-csrf.md](references/xss-csrf.md).
 
 #### Verification Steps
 - [ ] User-provided HTML sanitized
@@ -388,34 +121,7 @@ const securityHeaders = [
 
 ### 6. CSRF Protection
 
-#### CSRF Tokens
-```typescript
-import { csrf } from '@/lib/csrf'
-
-export async function POST(request: Request) {
-  const token = request.headers.get('X-CSRF-Token')
-
-  if (!csrf.verify(token)) {
-    return NextResponse.json(
-      { error: 'Invalid CSRF token' },
-      { status: 403 }
-    )
-  }
-
-  // Process request
-}
-```
-
-#### SameSite Cookies
-SameSite is defense in depth, not a replacement for CSRF tokens. `Strict` also drops the cookie on
-top-level navigation from other sites (e.g. links into your app); `Lax` is the usual choice for session
-cookies, but still sends them on cross-site top-level navigations (a link or redirect using GET), so GET must
-never change state.
-
-```typescript
-res.setHeader('Set-Cookie',
-  `session=${sessionId}; HttpOnly; Secure; SameSite=Strict`)
-```
+CSRF token and SameSite cookie code: [references/xss-csrf.md](references/xss-csrf.md).
 
 #### Verification Steps
 - [ ] CSRF tokens on state-changing operations
@@ -425,31 +131,7 @@ res.setHeader('Set-Cookie',
 
 ### 7. Rate Limiting
 
-#### API Rate Limiting
-```typescript
-import rateLimit from 'express-rate-limit'
-
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  limit: 100, // 100 requests per window (`max` before v7)
-  message: 'Too many requests'
-})
-
-// Apply to routes
-app.use('/api/', limiter)
-```
-
-#### Expensive Operations
-```typescript
-// Aggressive rate limiting for searches
-const searchLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  limit: 10, // 10 requests per minute
-  message: 'Too many search requests'
-})
-
-app.use('/api/search', searchLimiter)
-```
+API and expensive-operation rate limiting code: [references/rate-limiting-and-data-exposure.md](references/rate-limiting-and-data-exposure.md).
 
 #### Verification Steps
 - [ ] Rate limiting on all API endpoints
@@ -459,36 +141,7 @@ app.use('/api/search', searchLimiter)
 
 ### 8. Sensitive Data Exposure
 
-#### Logging
-```typescript
-// FAIL: WRONG: Logging sensitive data
-console.log('User login:', { email, password })
-console.log('Payment:', { cardNumber, cvv })
-
-// PASS: CORRECT: Redact sensitive data
-console.log('User login:', { email, userId })
-console.log('Payment:', { last4: card.last4, userId })
-```
-
-#### Error Messages
-```typescript
-// FAIL: WRONG: Exposing internal details
-catch (error) {
-  return NextResponse.json(
-    { error: error.message, stack: error.stack },
-    { status: 500 }
-  )
-}
-
-// PASS: CORRECT: Generic error messages
-catch (error) {
-  console.error('Internal error:', error)
-  return NextResponse.json(
-    { error: 'An error occurred. Please try again.' },
-    { status: 500 }
-  )
-}
-```
+Logging and error message code: [references/rate-limiting-and-data-exposure.md](references/rate-limiting-and-data-exposure.md).
 
 #### Verification Steps
 - [ ] No passwords, tokens, or secrets in logs
@@ -498,54 +151,7 @@ catch (error) {
 
 ### 9. Blockchain Security (Solana)
 
-#### Wallet Verification
-```typescript
-// @solana/web3.js has no `verify` export -- use tweetnacl (ed25519) + bs58.
-// Solana public keys and signatures are base58, not base64.
-import nacl from 'tweetnacl'
-import bs58 from 'bs58'
-import { PublicKey } from '@solana/web3.js'
-
-async function verifyWalletOwnership(
-  publicKey: string,
-  signature: string,
-  message: string
-) {
-  try {
-    const isValid = nacl.sign.detached.verify(
-      new TextEncoder().encode(message),
-      bs58.decode(signature),
-      new PublicKey(publicKey).toBytes()
-    )
-    return isValid
-  } catch (error) {
-    return false
-  }
-}
-```
-
-#### Transaction Verification
-```typescript
-async function verifyTransaction(transaction: Transaction) {
-  // Verify recipient
-  if (transaction.to !== expectedRecipient) {
-    throw new Error('Invalid recipient')
-  }
-
-  // Verify amount
-  if (transaction.amount > maxAmount) {
-    throw new Error('Amount exceeds limit')
-  }
-
-  // Verify user has sufficient balance
-  const balance = await getBalance(transaction.from)
-  if (balance < transaction.amount) {
-    throw new Error('Insufficient balance')
-  }
-
-  return true
-}
-```
+Wallet and transaction verification code: [references/solana.md](references/solana.md).
 
 #### Verification Steps
 - [ ] Wallet signatures verified
@@ -588,43 +194,7 @@ npm ci  # Instead of npm install
 
 ## Security Testing
 
-### Automated Security Tests
-```typescript
-// Test authentication
-test('requires authentication', async () => {
-  const response = await fetch('/api/protected')
-  expect(response.status).toBe(401)
-})
-
-// Test authorization
-test('requires admin role', async () => {
-  const response = await fetch('/api/admin', {
-    headers: { Authorization: `Bearer ${userToken}` }
-  })
-  expect(response.status).toBe(403)
-})
-
-// Test input validation
-test('rejects invalid input', async () => {
-  const response = await fetch('/api/users', {
-    method: 'POST',
-    body: JSON.stringify({ email: 'not-an-email' })
-  })
-  expect(response.status).toBe(400)
-})
-
-// Test rate limiting
-test('enforces rate limits', async () => {
-  const requests = Array(101).fill(null).map(() =>
-    fetch('/api/endpoint')
-  )
-
-  const responses = await Promise.all(requests)
-  const tooManyRequests = responses.filter(r => r.status === 429)
-
-  expect(tooManyRequests.length).toBeGreaterThan(0)
-})
-```
+Example tests for authentication, authorization, input validation, and rate limiting: [references/security-tests.md](references/security-tests.md).
 
 ## Pre-Deployment Security Checklist
 
@@ -649,6 +219,18 @@ Before ANY production deployment:
 - [ ] **CORS**: Properly configured
 - [ ] **File Uploads**: Validated (size, extension, magic bytes), renamed, stored outside webroot
 - [ ] **Wallet Signatures**: Verified (if blockchain)
+
+## References
+
+Code examples for each checklist section. Read the file for the area you are reviewing or implementing.
+
+- [references/input-validation.md](references/input-validation.md) — schema validation, file upload validation (section 2).
+- [references/injection.md](references/injection.md) — SQL injection, code/command injection, SSRF (sections 3, 3a, 3b).
+- [references/auth.md](references/auth.md) — JWT handling, signing/verification, authorization checks, Supabase RLS (section 4).
+- [references/xss-csrf.md](references/xss-csrf.md) — HTML sanitizing, server-rendered output, CSP, CSRF tokens, SameSite cookies (sections 5, 6).
+- [references/rate-limiting-and-data-exposure.md](references/rate-limiting-and-data-exposure.md) — rate limiting, logging, error messages (sections 7, 8).
+- [references/solana.md](references/solana.md) — wallet and transaction verification (section 9).
+- [references/security-tests.md](references/security-tests.md) — automated security test examples.
 
 ## Resources
 

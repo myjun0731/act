@@ -1,6 +1,6 @@
 ---
 name: parallel-execution-optimizer
-description: Speed up a task by turning it into a dependency graph of parallel lanes with a lane matrix, batched reads and checks, write surfaces isolated by file, worktree, branch, or service, and a final verification table. Use when the user wants a task done much faster through parallel work, concurrent agents, batched tool calls, isolated worktrees, many independent verification lanes, or bounded homogeneous work that reuses shared preparation while record operations remain sequential, without losing correctness.
+description: Speed up a task by turning it into a dependency graph of parallel lanes or LLMCompiler tool DAGs with speculative reads, batched checks, isolated write surfaces, and final verification. Use when a task must finish faster via parallel work, concurrent agents, batched tool calls, or worktrees.
 license: MIT
 metadata:
   origin: ECC
@@ -149,6 +149,52 @@ selection spelling variant and an excluded record against the accepted criteria;
 retain omitted eligible work and overflow before any unprepared write. Check
 that a version conflict or unavailable conflict protection produces no write.
 These remain proposed synthetic checks, not executed live-system results.
+
+## Compiled Tool Plans (LLMCompiler)
+
+A sequential ReAct loop pays one model round trip per tool call even when most calls do not
+depend on each other. Compile the calls first, then execute the graph.
+
+1. **Planner.** One model call turns the request into a task list. Each task names its tool,
+   its arguments, and its dependencies written as placeholders for earlier results
+   (`t3 = compare($1, $2)`).
+2. **Task fetcher.** Dispatch every task whose placeholders are all resolved; substitute the
+   values and start it at once. Do not wait for a whole "wave" to finish.
+3. **Executor.** Runs the dispatched tasks concurrently with per-task timeouts and records
+   each result or error against its id.
+4. **Joiner.** When the graph is done (or blocked), one model call either answers from the
+   results or asks the planner to replan with what it learned. Cap replans (2 is a sane default).
+
+```text
+t1 = search_logs("timeout", service="api")      # no deps
+t2 = get_deploys(service="api", since="24h")     # no deps
+t3 = get_config_diff($2.latest)                  # waits for t2
+t4 = correlate($1, $3)                           # waits for t1, t3
+join -> answer or replan
+```
+
+Rules:
+- Dependencies are data dependencies only. If a call needs a value, it waits; if it merely
+  "comes later in the story", it does not.
+- A failed task fails only its dependents. Report the rest instead of discarding them.
+- Keep writes out of the compiled graph unless each one is idempotent and isolated; route
+  side effects through the Lane Matrix and its gates.
+- In Claude Code the cheap form is issuing independent tool calls in one message; a workflow
+  or subagents can carry a larger graph.
+
+### Speculative Execution
+
+Start likely next calls before the model has decided on them, and keep the result only if the
+decision matches.
+
+- **Reads:** prefetch freely when they are cheap, idempotent and side-effect free (the file the
+  failing test imports, the deploy log for the failing commit). Discard unused results.
+- **Writes:** run only in a shadow environment (a git worktree, a copy-on-write directory, a
+  scratch database or a transaction that is rolled back). Promote to the real target only after
+  the actual decision matches the speculated action and the shadow result passes its check.
+- Never speculate on actions with external effects that cannot be shadowed: sending messages,
+  payments, production deploys, third-party API writes.
+- Measure the hit rate. Below roughly half, speculation is costing more than it saves.
 
 ## Output Shape
 

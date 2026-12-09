@@ -1,6 +1,6 @@
 {
   "name": "data-db",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "데이터·DB 스킬: ClickHouse·Redis 패턴. 관계형 DB(PostgreSQL·MySQL·MyBatis·JPA)는 dev-toolkit에 있다.",
   "author": {
     "name": "Kim Myoung-jun"

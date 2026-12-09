@@ -1,6 +1,6 @@
 ---
 name: prisma-patterns
-description: Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, and critical traps like updateMany returning count not records, $transaction timeouts, migrate dev resetting the DB, @updatedAt skipped on raw SQL writes, and serverless connection exhaustion. Use when writing a Prisma schema or query, or debugging transactions, migrations, or serverless connection limits.
+description: Prisma ORM patterns for TypeScript backends — schema design, query optimization, transactions, pagination, traps like updateMany counts, $transaction timeouts, migrate dev resets, and serverless connection limits. Use when writing Prisma schemas or queries, or debugging transactions or migrations.
 metadata:
   origin: ECC
 ---

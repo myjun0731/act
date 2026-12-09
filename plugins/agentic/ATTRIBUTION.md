@@ -82,3 +82,20 @@ ECC@`4adeee6` 원본과 diff로 대조한 결과다. 원본과 SKILL.md가 같�
 - santa-method — 6차 기록 외에, `.format()` 중괄호 이스케이프·반환값 형태·최대 반복 상한 등 예시 코드 버그 수정.
 - skill-comply — 6차 기록 외에, `tests/test_run.py`·`tests/test_setup_command_split.py` 추가(act 작성).
 - token-budget-advisor — 정확도 문구를 출처 측정치로 한정, 스페인어 예시·오타·원 저장소 링크 정정.
+
+## 8차 추가 (에이전트 설계 기법, 0.5.0)
+blackboard-coordination, lats-tree-search — act 작성, MIT. agent-harness-construction(CodeAct·점진적 공개·관찰 마스킹 절),
+parallel-execution-optimizer(LLMCompiler·투기적 실행 절), continuous-agent-loop(관찰 마스킹 참조 1줄)에 act 작성 본문을 더했다(원본 ECC, MIT).
+아래 논문의 개념을 참고해 본문을 새로 썼다. 원문 문장·그림·코드는 옮기지 않았다.
+- CodeAct — Wang et al., "Executable Code Actions Elicit Better LLM Agents", ICML 2024, arXiv:2402.01030
+- LLMCompiler — Kim et al., "An LLM Compiler for Parallel Function Calling", ICML 2024, arXiv:2312.04511
+- 블랙보드 — Han, "Exploring Advanced LLM Multi-Agent Systems Based on Blackboard Architecture", arXiv:2507.01701;
+  "LLM-based Multi-Agent Blackboard System for Information Discovery in Data Science", arXiv:2510.01285
+- LATS — Zhou et al., "Language Agent Tree Search Unifies Reasoning, Acting, and Planning in Language Models", ICML 2024, arXiv:2310.04406
+- 관찰 마스킹 — Lindenbauer et al., "The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management", arXiv:2508.21433
+- 투기적 도구 실행·점진적 공개 — 특정 출처의 내용을 옮기지 않은 일반 설계 원칙으로 작성했다.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): agent-architecture-audit, agent-harness-construction, agent-payment-x402, agentic-os, blueprint, context-budget, council-multi-model, data-scraper-agent, dev-team, enterprise-agent-ops, eval-harness, hookify-rules, loop-design-check, parallel-execution-optimizer, ralphinho-rfc-pipeline, recursive-decision-ledger, regex-vs-llm-structured-text, santa-method, skill-comply, team-agent-orchestration, team-builder, token-budget-advisor.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: agent-payment-x402, autonomous-loops, data-scraper-agent.
+16KB가 넘는 references를 주제별로 나눴다(문장 수정 없음): agent-payment-x402 `upstream-x402.md` → 구매자·판매자 2개, data-scraper-agent `implementation.md` → 단계별 3개.

@@ -1,6 +1,6 @@
 ---
 name: route
-description: Deterministic router that maps a development request (review, impact analysis, design, tests, build failure) to the installed skills, agents and workflows for each sdlc stage slot, and reports which role plugins are installed, partial or missing. Use when the sdlc pipeline asks for a roster, or when the user asks "which reviewer will run", "route this request", "/core:route", "core:route --list", or which act role plugins are missing.
+description: Deterministic router that maps a development request to the installed skills, agents and workflows for each sdlc stage slot, and reports missing role plugins. Use when the sdlc pipeline asks for a roster, or for "which reviewer will run", "route this request", "/core:route", or "core:route --list".
 ---
 
 # core:route

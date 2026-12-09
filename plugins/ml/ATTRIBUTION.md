@@ -26,3 +26,7 @@
 pytorch-build-resolver — 출처 ECC@`4adeee6`(`agents/`), MIT
 - 각 파일의 "Prompt Defense Baseline"(간접 프롬프트 주입 방어) 섹션은 그대로 둔다.
 - 본문 세 곳을 현재 PyTorch에 맞게 고쳤다: 오류 문구(`Trying to backward through the graph a second time`), 그래디언트 체크포인트(`torch.utils.checkpoint.checkpoint(..., use_reentrant=False)`, Hugging Face 모델은 `model.gradient_checkpointing_enable()`), 혼합 정밀도(`torch.autocast("cuda", ...)`). 나머지는 원본 그대로.
+
+## 컨텍스트 축소 (ADR-046, 2026-12)
+설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): ml-adoption-playbook, recsys-pipeline-architect.
+본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: mle-workflow.
