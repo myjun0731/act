@@ -118,11 +118,16 @@ Use `ws_listener.py` to dump all WebSocket events to a JSONL file for later anal
 ### Start Listener and Get WebSocket ID
 
 ```bash
+STATE_DIR="${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}"
+# Remove a dead ID first, or the wait loop below can read the previous run's ID before the
+# listener deletes it (a hard kill, the usual way a listener ends on Windows, leaves it behind)
+rm -f "$STATE_DIR/videodb_ws_id"
+
 # Start with --clear to clear old events (recommended for new sessions)
-python scripts/ws_listener.py --clear &
+python scripts/ws_listener.py --clear "$STATE_DIR" &
 
 # Append to existing events (for reconnects)
-python scripts/ws_listener.py &
+python scripts/ws_listener.py "$STATE_DIR" &
 ```
 
 Or specify a custom output directory:
@@ -139,14 +144,14 @@ after each reconnect.
 
 **Get the ws_id** (the file appears once the connection is up; wait up to 30 s for it to be non-empty):
 ```bash
-STATE_DIR="${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}"
 for i in $(seq 60); do [ -s "$STATE_DIR/videodb_ws_id" ] && break; sleep 0.5; done; cat "$STATE_DIR/videodb_ws_id"
 ```
 
-**Stop the listener:**
+**Stop the listener** (any OS, including Windows):
 ```bash
-kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"
+python scripts/ws_listener.py --stop "$STATE_DIR"
 ```
+On macOS and Linux, `kill "$(cat "$STATE_DIR/videodb_ws_pid")"` also stops it cleanly.
 
 **Functions that accept `ws_connection_id`:**
 
@@ -156,10 +161,11 @@ kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb
 | RTStream methods | See [rtstream-reference.md](rtstream-reference.md) |
 
 **Output files** (in the output directory: the positional argument, else `$VIDEODB_EVENTS_DIR`, else
-`${XDG_STATE_HOME:-$HOME/.local/state}/videodb`):
+`${XDG_STATE_HOME:-$HOME/.local/state}/videodb`; both variables come from the shell environment only, a `.env` value is ignored):
 - `videodb_ws_id` - WebSocket connection ID
 - `videodb_events.jsonl` - All events
 - `videodb_ws_pid` - Process ID for easy termination
+- `videodb_ws.lock` - Held while a listener runs (one listener per directory)
 
 **Features:**
 - `--clear` flag to clear events file on start (use for new sessions)
@@ -167,7 +173,12 @@ kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb
   (gives up after 10 consecutive failed attempts). Each reconnect gets a new connection ID, which is
   logged and rewritten to `videodb_ws_id`; sessions and pipelines created earlier keep the old ID.
 - Graceful shutdown on SIGINT/SIGTERM (Ctrl+C or Ctrl+Break on Windows); a hard kill (SIGKILL, or
-  `kill`/`taskkill /F` on a native Windows process) skips cleanup and leaves the files behind
+  `taskkill /F` on a native Windows process) skips cleanup and leaves the ID and PID files behind.
+  `--stop` works on every OS and removes those files once the listener is gone. On Windows, Git Bash's
+  `kill` cannot reach the native PID in `videodb_ws_pid` ("No such process"), so use `--stop` there.
+- One listener per output directory: a second one exits with status 1 instead of overwriting the first
+  one's PID and ID files. The listener also exits with status 1 when it gives up reconnecting; a
+  connection that stayed up for a minute or more does not count toward the 10 attempts.
 - Connection status logging
 
 ### JSONL Format
@@ -191,7 +202,8 @@ from pathlib import Path
 state_dir = Path(
     os.environ.get("VIDEODB_EVENTS_DIR")
     or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "videodb"
-)  # same resolution as ws_listener.py
+)  # same rule as ws_listener.py, which reads both names from the shell only, never from .env:
+# compute this before load_dotenv() (or keep them out of .env), or the two may point at different folders
 events_path = state_dir / "videodb_events.jsonl"
 transcripts = []
 recent = []
@@ -251,7 +263,8 @@ from pathlib import Path
 state_dir = Path(
     os.environ.get("VIDEODB_EVENTS_DIR")
     or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "videodb"
-)  # same resolution as ws_listener.py
+)  # same rule as ws_listener.py, which reads both names from the shell only, never from .env:
+# compute this before load_dotenv() (or keep them out of .env), or the two may point at different folders
 ws_id_file = state_dir / "videodb_ws_id"
 ws_id = ""
 for _ in range(60):  # the listener writes the file only once it is connected

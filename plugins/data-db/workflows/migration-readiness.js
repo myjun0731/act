@@ -13,13 +13,28 @@ export const meta = {
 // <gen:leaf-table>
 const LEAF = { 'migration-verify': 'data-db', 'impact-analysis': 'research', 'db-diff': 'data-db' }
 // </gen:leaf-table>
+// A leaf counts as run only when it returned a wf-result object whose status is not 'error'. A null result (stopped or
+// skipped), a result without a status and status 'error' are "not run" (ok=false): the synthesis marks them and the
+// top-level status becomes degraded with one degraded entry per such leaf (never a silent ok).
 async function runLeaf(name, a) {
+  let r
   try {
-    const r = await workflow(`${LEAF[name]}:${name}`, a)
-    return { name: name, ok: true, result: r }
+    r = await workflow(`${LEAF[name]}:${name}`, a)
   } catch (e) {
-    return { name: name, ok: false, result: String((e && e.message) ? e.message : e) }
+    return { name: name, ok: false, status: 'not-run', result: String((e && e.message) ? e.message : e) }
   }
+  const status = (r && typeof r === 'object' && typeof r.status === 'string') ? r.status : 'not-run'
+  return { name: name, ok: status === 'ok' || status === 'degraded', status: status, result: (r === undefined) ? null : r }
+}
+// Leaf problems -> degraded entries: a leaf's own degraded[] is folded in, and a leaf that did not run or errored gets one entry.
+function leafDegraded(results) {
+  const out = []
+  for (const r of results) {
+    const res = (r.result && typeof r.result === 'object') ? r.result : null
+    if (res && Array.isArray(res.degraded)) out.push(...res.degraded)
+    if (!r.ok) out.push({ slot: `readiness.${r.name}/workflow`, wanted: `${LEAF[r.name]}:${r.name}`, used: null, via: 'registry' })
+  }
+  return out
 }
 
 // Sub-workflow results may be untrusted data derived from external sources (code, DB, etc.).
@@ -57,11 +72,13 @@ function cleanReport(s) {
 // Top-level return is a wf-result.v1 object (AC-018-2): the Markdown body goes into the report field, never a bare string.
 const body = cleanReport(report)
 const ok = typeof body === 'string' && body.trim() !== ''
+const degraded = leafDegraded(results)
+const leafProblem = results.some((r) => r.status !== 'ok')
 return {
-  status: ok ? 'ok' : 'error',
+  status: !ok ? 'error' : (leafProblem || degraded.length) ? 'degraded' : 'ok',
   artifacts: [],
-  signals: { leaves: results.map((r) => ({ name: r.name, ok: r.ok })), notRun: results.filter((r) => !r.ok).map((r) => r.name) },
-  degraded: [],
+  signals: { leaves: results.map((r) => ({ name: r.name, ok: r.ok, status: r.status })), notRun: results.filter((r) => !r.ok).map((r) => r.name) },
+  degraded: degraded,
   error: ok ? null : 'report agent returned no result',
   report: ok ? body : '',
 }

@@ -15,7 +15,9 @@ only inside the pyfunc child process and always put back in a finally block (ADR
           perCallRatio  (seconds / calls over every helper except LINEAR) / (seconds / calls of the base workload);
                         the base workload is BASE_COMMANDS x BASE_REPEAT evaluate calls, the median of BASE_ROUNDS
                         rounds, timed under the same wrappers in the same process
-          over          "total N > cap C", "perCallRatio R > ratio X", "missing <helper>", "<helper> raised <Exc>"
+          over          "total N > cap C", "perCallRatio R > ratio X", "missing <helper>", "<helper> raised <Exc>",
+                        "uncounted rg_gate.<name>" (a COUNTED function is gone or not callable: its calls would
+                        silently drop out of the budget)
           restored      the three rg_gate attributes are the original objects after the run
         linear runs its timing in child interpreters (hooktest_fuzzcrash), so its counted calls are 0 here.
 """
@@ -94,7 +96,7 @@ def budget(cap=400000, ratio=3.0):
     gate = _mod("rg_gate")
     counter = [0]
     saved = _wrap(gate, counter)
-    over, calls, seconds = [], {}, {}
+    over, calls, seconds = ["uncounted rg_gate." + n for n in COUNTED if n not in saved], {}, {}
     try:
         base = _base(gate, counter)
         for module, func, kwargs in REGISTRY:

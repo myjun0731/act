@@ -176,7 +176,7 @@ spec:
 
 ## Related Skills
 
-- (if the dev-toolkit plugin is installed) `infra-devops:docker-patterns` — Multi-stage Dockerfiles and image security
-- (if the dev-toolkit plugin is installed) `infra-devops:deployment-patterns` — CI/CD pipelines, rollback strategy, health check endpoints
+- `infra-devops:docker-patterns` — Multi-stage Dockerfiles and image security
+- `infra-devops:deployment-patterns` — CI/CD pipelines, rollback strategy, health check endpoints
 - (if the security plugin is installed) `security:security-review` — Broader security hardening context
-- (if the dev-toolkit plugin is installed) `build:git-workflow` — Branching, commit and PR workflow for the manifests repo
+- (if the build plugin is installed) `build:git-workflow` — Branching, commit and PR workflow for the manifests repo

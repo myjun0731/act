@@ -255,6 +255,10 @@ def run_git(
             ["git", "-c", "core.fsmonitor=false", "--no-pager", *arguments],
             cwd=root,
             text=True,
+            # -- git emits UTF-8; the locale codec (cp949 etc.) would fail in the reader thread
+            #    and leave stdout None --
+            encoding="utf-8",
+            errors="replace",
             capture_output=True,
             check=False,
             timeout=GIT_TIMEOUT_SECONDS,
@@ -423,7 +427,7 @@ def previous_history_events(root: Path, roles: dict[str, str]) -> Counter[str] |
         if command is None:
             return None
         if command.returncode == 0:
-            previous_events.update(event_contents(command.stdout))
+            previous_events.update(event_contents(command.stdout or ""))
     return previous_events
 
 

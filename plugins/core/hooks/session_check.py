@@ -6,12 +6,15 @@
 - data/deprecated-plugins.json (optional): warn about an enabled deprecated plugin, about a plugin whose elements
   moved to a destination plugin that is not enabled, and about an act skill name seen under two enabled act plugins
   (partial upgrade). Every check is fail-open: a missing or broken file prints nothing and never blocks the session.
-stdout goes into the session context, so keep it short."""
+stdout goes into the session context, so keep it short.
+Runs on every SessionStart source (startup, resume, clear, compact): a resumed session also gets the version notice
+and the status line refresh, and the notices come back after /clear or compaction.
+stdin is read as UTF-8 bytes whatever the console code page is (non-ASCII cwd on cp949 consoles)."""
 import json, os, re, shutil, sys, filecmp
 from pathlib import Path
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
@@ -124,8 +127,42 @@ def partial_move_notice(enabled, data):
     return lines
 
 
-def installed_dirs(keys):
-    """{'<name>@<marketplace>': [installPath, ...]} for keys, from <config>/plugins/installed_plugins.json."""
+SCOPE_RANK = {"local": 0, "project": 1, "user": 2, "managed": 3}
+
+
+def _covers(project, cwd):
+    """True when cwd is the project folder or inside it."""
+    try:
+        a = os.path.normcase(os.path.abspath(project))
+        b = os.path.normcase(os.path.abspath(cwd))
+        return os.path.commonpath([a, b]) == a
+    except Exception:
+        return False
+
+
+def _effective_record(recs, cwd):
+    """The one install record that applies to this session: a local or project record whose projectPath covers cwd
+    (closest scope first), else the user (or managed) record. Records of other projects never count (V112)."""
+    best = None
+    for r in recs:
+        if not isinstance(r, dict) or not isinstance(r.get("installPath"), str):
+            continue
+        scope = r.get("scope") if isinstance(r.get("scope"), str) else "user"
+        rank = SCOPE_RANK.get(scope)
+        if rank is None:
+            continue
+        if scope in ("local", "project"):
+            pp = r.get("projectPath")
+            if not (isinstance(pp, str) and pp and cwd and _covers(pp, cwd)):
+                continue
+        if best is None or rank < best[0]:
+            best = (rank, r)
+    return best[1] if best else None
+
+
+def installed_dirs(keys, cwd=None):
+    """{'<name>@<marketplace>': [installPath]} for keys, from <config>/plugins/installed_plugins.json: only the record
+    that applies to cwd (see _effective_record)."""
     try:
         reg = json.loads((config_dir() / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
         reg = reg.get("plugins") or {}
@@ -134,10 +171,9 @@ def installed_dirs(keys):
     out = {}
     for k in keys:
         recs = reg.get(k)
-        recs = recs if isinstance(recs, list) else [recs]
-        paths = [r["installPath"] for r in recs if isinstance(r, dict) and isinstance(r.get("installPath"), str)]
-        if paths:
-            out[k] = paths
+        rec = _effective_record(recs if isinstance(recs, list) else [recs], cwd)
+        if rec:
+            out[k] = [rec["installPath"]]
     return out
 
 
@@ -157,10 +193,10 @@ def duplicate_skills(plugin_dirs):
     return [(n, sorted(ks)) for n, ks in sorted(owners.items()) if len(ks) > 1]
 
 
-def skill_dup_notice(enabled, data):
+def skill_dup_notice(enabled, data, cwd=None):
     """Warn when an act skill name shows under two enabled act plugins (partial upgrade, REQ-039)."""
     keys = [k for k, v in enabled.items() if v and k.endswith("@" + ACT)]
-    dups = duplicate_skills(installed_dirs(keys))
+    dups = duplicate_skills(installed_dirs(keys, cwd))
     if not dups:
         return []
     deprecated = {f"{p['name']}@{p.get('marketplace') or ACT}" for p in (data or {}).get("plugins") or []
@@ -179,7 +215,7 @@ def skill_dup_notice(enabled, data):
 
 def main():
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
     except Exception:
         payload = {}
     if not isinstance(payload, dict):
@@ -199,7 +235,9 @@ def main():
         data = load_deprecated(root)
     except Exception:
         enabled, data = {}, None
-    for check in (deprecated_notice, partial_move_notice, skill_dup_notice):
+    here = cwd if isinstance(cwd, str) and cwd else None
+    checks = (deprecated_notice, partial_move_notice, lambda e, d: skill_dup_notice(e, d, here))
+    for check in checks:
         try:
             lines = check(enabled, data)
         except Exception:

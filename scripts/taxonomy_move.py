@@ -20,11 +20,16 @@ Modes
              Rows still pending are skipped with a WARN. May be combined with --apply (moves run first).
   --plan-out FILE  also write the plan (moves, token candidates) as JSON (design 2.4 serialization)
 Token match is exact: the character before the token and the one after it may not be a word character or `-`.
-Never rewritten (design 2.3): any CHANGELOG.md, docs/taxonomy/**, .sdlc/**, scripts/hook_tests/p3_*.jsonl, and the
+Never rewritten (design 2.3): any CHANGELOG.md, docs/taxonomy/**, .sdlc/**, scripts/hook_tests/p3_*.jsonl, the
 wfmock golden traces and renames tables (scripts/hook_tests/data/wfmock/{golden,renames}/**), which record the
-pre-move names on purpose (`wfmock.cjs --compare GOLDEN --renames FILE`). Inside other files, the generated
+pre-move names on purpose (`wfmock.cjs --compare GOLDEN --renames FILE`), the rename data
+(plugins/core/data/deprecated-plugins.json) with the harness inputs of its readers (tax_deprecation.jsonl,
+tax_migrate.jsonl), and the README of each deprecated shell plugin (taxonomy.json `deprecated`): the same files the
+residue check allows. Inside other files, the generated
 `<!-- gen:moved-in -->` / `<!-- gen:moved-out -->` regions (old -> new tables written by gen_taxonomy) are skipped.
 Files scanned: `git ls-files --cached --others --exclude-standard` (walk of the tree when the root is not a git repo).
+A file that is not UTF-8 is still scanned (bytes kept as they are, tokens are ASCII) and rewritten byte for byte
+except the tokens; it is listed as `WARN encoding <path>`.
 
 Bundles: the destinations of each bundle come from taxonomy.json `bundles` when that key exists (fixtures), else
 from BUNDLES below (design 2.9).
@@ -35,7 +40,11 @@ Usage
 Output: `MOVE <status> <kind> <name> <from> -> <to>` lines, `TOKEN <path>:<line> <old> -> <new>` lines,
 `git mv ...` / `REWRITE <path> <n>` lines when applying, `WARN|ERROR <code> <detail>` lines, then the last line
 `[taxmove] <bundle> dest=<P|*>: <m> moves, <r> remaining, <t> token hits`.
-Statuses: pending (source only), done (destination only), conflict (both), missing (neither), with <dir>.
+Statuses: pending (source only), done (destination only), conflict (both), missing (neither), with <dir>. Existence
+is checked with the exact letter case of every path part (a case-insensitive file system does not turn `Foo` into
+`foo`). Two rows that move to the same destination path are a usage error before anything moves.
+--apply / --undo: a failing `git mv` is an `ERROR git ...` line; the other moves still run, the failed one's empty
+destination directories are removed, and the final MOVE list shows what is left.
 Exit: 0 ok, 1 a move or rewrite failed (conflict, missing source, git error), 2 usage or input error.
 Standard library only; every open() uses encoding="utf-8". Output paths are POSIX and relative to the root.
 """
@@ -64,10 +73,16 @@ ELEMENT_PATH = {"S": "skills/{}", "A": "agents/{}.md", "W": "workflows/{}.js", "
 KIND_ORDER = ("S", "A", "W", "C", "docs", "hooks", "notice", "rules-payload", "settings-payload")
 _KIND_RANK = {k: i for i, k in enumerate(KIND_ORDER)}
 
+# Files that keep the old names on purpose (the rename data and the harness inputs of its two readers). The residue
+# check allows the same files (taxcheck_docs.residue_allow imports these names), so the two lists cannot drift.
+DEPRECATED_DATA = "plugins/core/data/deprecated-plugins.json"
+RESIDUE_DATA_ALLOW = ("scripts/hook_tests/tax_deprecation.jsonl", "scripts/hook_tests/tax_migrate.jsonl")
+
 # design 2.3: never rewritten
 EXCLUDE_GLOBS = ("docs/taxonomy/*", ".sdlc/*", "scripts/hook_tests/p3_*.jsonl",
                  # pre-move recordings: wfmock compares a golden with the old names through a renames table
-                 "scripts/hook_tests/data/wfmock/golden/*", "scripts/hook_tests/data/wfmock/renames/*")
+                 "scripts/hook_tests/data/wfmock/golden/*", "scripts/hook_tests/data/wfmock/renames/*",
+                 DEPRECATED_DATA) + RESIDUE_DATA_ALLOW
 EXCLUDE_NAMES = ("CHANGELOG.md",)
 SKIP_DIRS = (".git", "node_modules", "__pycache__")
 
@@ -141,6 +156,15 @@ def plan_moves(root, rows, dests):
                     and m["rel"].startswith(d["rel"] + "/"):
                 m["with"] = d["rel"]
                 break
+    targets = {}
+    for m in moves:
+        if not m["with"]:
+            targets.setdefault(m["to"].casefold(), []).append(m)
+    clash = sorted((k, v) for k, v in targets.items() if len(v) > 1)
+    if clash:
+        k, v = clash[0]
+        raise UsageError(f"{len(clash)} destination collision(s): {v[0]['to']} <- "
+                         f"{', '.join(sorted(x['from'] for x in v))} (one row per destination path)")
     for m in moves:
         m["status"] = status_of(root, m)
     for m in moves:
@@ -152,8 +176,22 @@ def plan_moves(root, rows, dests):
     return moves
 
 
+def exists_exact(root, rel):
+    """True when root/rel exists with the exact letter case of every part (NTFS and APFS ignore case in exists())."""
+    cur = Path(root)
+    for part in Path(rel).parts:
+        try:
+            names = os.listdir(cur)
+        except OSError:
+            return False
+        if part not in names:
+            return False
+        cur = cur / part
+    return True
+
+
 def status_of(root, m):
-    src, dst = (root / m["from"]).exists(), (root / m["to"]).exists()
+    src, dst = exists_exact(root, m["from"]), exists_exact(root, m["to"])
     if src and dst:
         return "conflict"
     if src:
@@ -189,9 +227,17 @@ def is_git_repo(root):
         return False
 
 
-def git_mv(root, src, dst):
+def git_mv(root, src, dst, stop):
+    """`git mv src dst`. dst must not exist (else git would nest src inside it). Parent directories created for the
+    move are removed again when git fails. Raises MoveError."""
+    if (root / dst).exists():
+        raise MoveError(f"destination exists: {dst}")
     (root / dst).parent.mkdir(parents=True, exist_ok=True)
-    git(root, ["mv", "--", src, dst])
+    try:
+        git(root, ["mv", "--", src, dst])
+    except MoveError:
+        prune_empty(root, str(Path(dst).parent), stop)
+        raise
     print(f"git mv {src} {dst}")
 
 
@@ -218,7 +264,11 @@ def apply_moves(root, moves):
             print(f"ERROR move-{m['status']} {m['from']} -> {m['to']}")
             failed += 1
             continue
-        git_mv(root, m["from"], m["to"])
+        try:
+            git_mv(root, m["from"], m["to"], "plugins")
+        except MoveError as e:
+            print(f"ERROR git {e}")
+            failed += 1
     return failed
 
 
@@ -231,17 +281,32 @@ def undo_moves(root, moves):
             print(f"ERROR undo-{m['status']} {m['to']} -> {m['from']}")
             failed += 1
             continue
-        git_mv(root, m["to"], m["from"])
+        try:
+            git_mv(root, m["to"], m["from"], "plugins")
+        except MoveError as e:
+            print(f"ERROR git {e}")
+            failed += 1
+            continue
         prune_empty(root, str(Path(m["to"]).parent), f"plugins/{m['proposed']}")
     return failed
 
 
 # ---------------------------------------------------------------- tokens
 
-def excluded(rel):
+def shell_readmes(root):
+    """README.md of every deprecated shell plugin (taxonomy.json `deprecated`): the old -> new conversion table."""
+    tax_path = Path(root) / TAXONOMY_REL
+    if not tax_path.is_file():
+        return ()
+    tax = _load_json(tax_path)
+    dep = tax.get("deprecated") if isinstance(tax, dict) else None
+    return tuple(f"plugins/{p}/README.md" for p in sorted(dep)) if isinstance(dep, dict) else ()
+
+
+def excluded(rel, extra=()):
     if rel.rsplit("/", 1)[-1] in EXCLUDE_NAMES:
         return True
-    return any(fnmatch.fnmatchcase(rel, g) for g in EXCLUDE_GLOBS)
+    return rel in extra or any(fnmatch.fnmatchcase(rel, g) for g in EXCLUDE_GLOBS)
 
 
 def list_files(root):
@@ -289,12 +354,22 @@ def mask_regions(text):
     return "".join(re.sub(r"[^\r\n]", "", c) if gen else c for gen, c in split_regions(text))
 
 
+NOT_UTF8 = set()      # paths read with surrogateescape (not valid UTF-8); listed as WARN encoding
+
+
 def _read(path):
+    """File text, or None when unreadable. Bytes that are not UTF-8 are kept as surrogates (errors='surrogateescape'),
+    so the ASCII tokens are still found and a rewrite writes every other byte back unchanged."""
     try:
-        with open(path, encoding="utf-8", newline="") as f:
-            return f.read()
-    except (OSError, UnicodeDecodeError):
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
         return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        NOT_UTF8.add(Path(path))
+        return data.decode("utf-8", "surrogateescape")
 
 
 def scan_tokens(root, rules, files):
@@ -303,8 +378,9 @@ def scan_tokens(root, rules, files):
     if not rules:
         return hits
     quick = [r[0] for r in rules]
+    shells = shell_readmes(root)
     for rel in files:
-        if excluded(rel):
+        if excluded(rel, shells):
             continue
         text = _read(root / rel)
         if text is None or not any(q in text for q in quick):
@@ -337,7 +413,7 @@ def rewrite(root, rules, hits):
             chunks.append(chunk)
         new_text = "".join(chunks)
         if n and new_text != text:
-            with open(path, "w", encoding="utf-8", newline="") as f:
+            with open(path, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
                 f.write(new_text)
             written += 1
             print(f"REWRITE {rel} {n}")
@@ -409,12 +485,17 @@ def main(argv=None):
             rewrite(root, rules, hits)
             hits = scan_tokens(root, rules, list_files(root))
         report(moves, hits)
+        for p in sorted(NOT_UTF8):
+            try:
+                print(f"WARN encoding {p.relative_to(root).as_posix()} (not UTF-8; scanned byte for byte)")
+            except ValueError:
+                pass
         if args.plan_out:
             write_plan(args.plan_out, args.bundle, args.dest, moves, hits)
     except UsageError as e:
         print(f"ERROR usage {e}")
         return 2
-    except MoveError as e:
+    except MoveError as e:                    # git outside a move (ls-files): nothing left to report
         print(f"ERROR git {e}")
         print(f"[taxmove] {args.bundle} dest={label}: failed")
         return 1

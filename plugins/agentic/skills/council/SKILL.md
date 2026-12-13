@@ -184,7 +184,7 @@ If the user wants another round:
 - `santa-method` — adversarial verification
 - `council-multi-model` — optional external Codex critique of the synthesis
 - (if the research plugin is installed) `research:search-first` — gather external reference material before the council if needed
-- (if the dev-toolkit plugin is installed) `arch:architecture-decision-records` — formalize the outcome when the decision becomes long-lived system policy
+- (if the arch plugin is installed) `arch:architecture-decision-records` — formalize the outcome when the decision becomes long-lived system policy
 
 ## Example
 

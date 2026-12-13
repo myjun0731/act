@@ -50,7 +50,9 @@ _TOKEN = re.compile(r"^[A-Za-z0-9_.:/-]+$")              # slot ids and bindings
 _OPEN = re.compile(r"^\s*//\s*<gen:%s>\s*$" % re.escape(LEAF_MARKER))
 _CLOSE = re.compile(r"^\s*//\s*</gen:%s>\s*$" % re.escape(LEAF_MARKER))
 _LEAF_DECL = re.compile(r"\bconst\s+LEAF\s*=\s*\{(.*?)\}", re.S)
-_LEAF_PAIR = re.compile(r"""(['"])([^'"]+)\1\s*:\s*(['"])([^'"]*)\3""")
+# key: quoted ('leaf': / "leaf":) or a bare JS key (leaf:), the same grammar check_refs reads (_LEAF_ENTRY)
+_LEAF_PAIR = re.compile(r"""(?:(['"])([^'"]+)\1|(?<![\w$'"-])([A-Za-z0-9_$][\w$-]*))\s*:\s*(['"])([^'"]*)\4""")
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 
 def marker_files(root, marker):
@@ -83,11 +85,17 @@ def region_body(text):
 
 
 def parse_leaf(body):
-    """[(leaf, plugin)] from `const LEAF = {...}` in the region body, in source order; None when absent."""
+    """[(leaf, plugin)] from `const LEAF = {...}` in the region body, in source order; None when absent.
+    Raises ValueError when an entry of the table cannot be read (so --write never drops it silently)."""
     m = _LEAF_DECL.search(body or "")
     if not m:
         return None
-    return [(pm.group(2), pm.group(4)) for pm in _LEAF_PAIR.finditer(m.group(1))]
+    inner = m.group(1)
+    pairs = [(pm.group(2) or pm.group(3), pm.group(5)) for pm in _LEAF_PAIR.finditer(inner)]
+    entries = [e for e in _QUOTED.sub("''", inner).split(",") if e.strip()]
+    if len(entries) != len(pairs):
+        raise ValueError("LEAF table has %d entries but %d read as {leaf: 'plugin'}" % (len(entries), len(pairs)))
+    return pairs
 
 
 def render_leaf(pairs):
@@ -125,7 +133,11 @@ def leaf_tables(ctx):
     by_name = workflow_rows(ctx.load_json(MAPPING))
     outs, problems = [], []
     for rel in leaf_files(ctx.root):
-        pairs = parse_leaf(region_body(ctx.read_text(rel)))
+        try:
+            pairs = parse_leaf(region_body(ctx.read_text(rel)))
+        except ValueError as e:
+            problems.append("leaf-table %s %s" % (rel, e))
+            continue
         if pairs is None:
             problems.append("leaf-unresolved %s no LEAF table" % rel)
             continue

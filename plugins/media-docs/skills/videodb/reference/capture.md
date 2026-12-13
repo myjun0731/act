@@ -54,7 +54,7 @@ No webhooks or polling required. WebSocket delivers all events including session
 
 12. **Wait for export** by reading events until you see `capture_session.exported`. This event contains `exported_video_id`, `stream_url`, and `player_url`. This may take several seconds after stopping capture.
 
-13. **Stop WebSocket listener** after receiving the export event. Use `kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"` to cleanly terminate it.
+13. **Stop WebSocket listener** after receiving the export event. Use `python scripts/ws_listener.py --stop "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}"` to cleanly terminate it (any OS; on Windows, Git Bash's `kill` cannot reach the listener's native PID).
 
 ---
 
@@ -64,7 +64,7 @@ Proper shutdown order is important to ensure all events are captured:
 
 1. **Stop the capture session** — `client.stop_session()` then `client.shutdown()`
 2. **Wait for export event** — poll `${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_events.jsonl` for `capture_session.exported`
-3. **Stop the WebSocket listener** — `kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"`
+3. **Stop the WebSocket listener** — `python scripts/ws_listener.py --stop "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}"`
 
 Do NOT kill the WebSocket listener before receiving the export event, or you will miss the final video URLs.
 
@@ -88,23 +88,30 @@ python scripts/ws_listener.py --clear &
 # Custom output directory
 python scripts/ws_listener.py --clear /path/to/events &
 
-# Stop the listener
-kill "$(cat "${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}/videodb_ws_pid")"
+# Stop the listener (any OS; on macOS/Linux `kill "$(cat <dir>/videodb_ws_pid)"` also works)
+python scripts/ws_listener.py --stop
 ```
 
 **Options:**
 - `--clear`: Clear the events file before starting. Use when starting a new capture session.
+- `--stop`: Stop the listener that owns the output directory and remove its ID and PID files.
 
 **Output files:**
 - `videodb_events.jsonl` - All WebSocket events
 - `videodb_ws_id` - WebSocket connection ID (for `ws_connection_id` parameter)
 - `videodb_ws_pid` - Process ID (for stopping the listener)
+- `videodb_ws.lock` - Held while a listener runs (one listener per directory)
 
 **Features:**
 - Auto-reconnect with exponential backoff after clean closes, abnormal disconnects and network errors
   (gives up after 10 consecutive failed attempts). Each reconnect gets a new connection ID, which is
   logged and rewritten to `videodb_ws_id`; sessions and pipelines created earlier keep the old ID.
 - Graceful shutdown on SIGINT/SIGTERM (Ctrl+C or Ctrl+Break on Windows); a hard kill (SIGKILL, or
-  `kill`/`taskkill /F` on a native Windows process) skips cleanup and leaves the files behind
+  `taskkill /F` on a native Windows process) skips cleanup and leaves the ID and PID files behind.
+  `--stop` works on every OS and removes those files once the listener is gone. On Windows, Git Bash's
+  `kill` cannot reach the native PID in `videodb_ws_pid` ("No such process"), so use `--stop` there.
+- One listener per output directory: a second one exits with status 1 instead of overwriting the first
+  one's PID and ID files. The listener also exits with status 1 when it gives up reconnecting; a
+  connection that stayed up for a minute or more does not count toward the 10 attempts.
 - PID file for easy process management
 - Connection status logging

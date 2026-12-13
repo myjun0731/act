@@ -36,6 +36,12 @@ def _read_text(path: str) -> str:
     """Read as UTF-8 (BOM allowed); otherwise retry with the system encoding (e.g. pict.exe output written in cp949)."""
     with open(path, 'rb') as f:
         raw = f.read()
+    # Windows PowerShell 5.1 redirection (pict model.txt > output.txt) writes UTF-16 with a BOM
+    if raw.startswith((b'\xff\xfe', b'\xfe\xff')):
+        try:
+            return raw.decode('utf-16')
+        except UnicodeDecodeError:
+            raise HelperError(f"{path}: UTF-16 BOM 이 있지만 UTF-16 으로 읽을 수 없는 파일입니다")
     for enc in ('utf-8-sig', locale.getpreferredencoding(False) or 'utf-8'):
         try:
             return raw.decode(enc)
@@ -89,7 +95,17 @@ def generate_model(config_file: str) -> str:
         
         # Add parameters
         for param_name, values in parameters.items():
-            values_str = ", ".join(values)
+            # PICT has no escape for its value separator: "1,024" would silently become the two
+            # values "1" and "024". A leading "~" stays as is (PICT's negative-value marker).
+            for value in values:
+                if ',' in str(value):
+                    raise HelperError(
+                        f"parameter {param_name!r}: value {value!r} contains ',', which PICT reads as a "
+                        "value separator; rename the value or write the model by hand with another "
+                        "separator (pict /d:)")
+            if ':' in str(param_name):
+                raise HelperError(f"parameter name {param_name!r} must not contain ':'")
+            values_str = ", ".join(str(value) for value in values)
             model_lines.append(f"{param_name}: {values_str}")
         
         # Add constraints

@@ -9,7 +9,7 @@ metadata:
 
 The `orch-*` skills are thin wrappers. They do not re-implement any work — they
 classify the request, choose which phases of *this* pipeline run, and delegate
-each phase to an existing act sdlc workflow, dev-toolkit agent, or skill. This file
+each phase to an existing act sdlc workflow, role-plugin agent, or skill. This file
 is that pipeline.
 
 > Invoke an operation skill (`orch-add-feature`, `orch-fix-defect`, …) rather
@@ -33,7 +33,7 @@ is that pipeline.
 
 > These wrappers **compose** act's sdlc pipeline rather than replace it: the
 > `sdlc:analyze`, `sdlc:design`, `sdlc:implement`, `sdlc:test`, `sdlc:review`, and
-> `sdlc:report` workflows (the stages behind `/sdlc:pipeline`), the dev-toolkit
+> `sdlc:report` workflows (the stages behind `/sdlc:pipeline`), the role-plugin
 > agents they dispatch, and the `test-driven-development` skill. The orch-* family
 > adds the per-scenario first-move rules, the shared size classifier, and the two
 > gates on top of them, so one umbrella covers all five operations consistently.
@@ -78,8 +78,8 @@ automatic segment).
   MVP, the extracted spec). Apply the `search-first` skill first so existing
   libraries, packages, and repos are checked before net-new code; prefer adopting
   a proven implementation.
-- **2. Plan** — run `sdlc:design` (its approach step uses the dev-toolkit
-  `architect` agent when installed). The resulting `02-tasks.json` is the
+- **2. Plan** — run `sdlc:design` (its approach step uses the
+  `arch:architect` agent when installed). The resulting `02-tasks.json` is the
   `task_list`, ordered as thin vertical slices. `sdlc:design` reads
   `01-analysis.md`, so when an operation skips or lightens Research, still run
   `sdlc:analyze` at quality `standard` before it. → **GATE 1.**
@@ -89,7 +89,7 @@ automatic segment).
   the `test-driven-development` skill as the method: red → green → refactor.
   Honor the operation's first-move rule — put it in the design's task list so the
   test-first step is an explicit task.
-- **5. Review** — `sdlc:review`. It always runs the dev-toolkit `security-reviewer`
+- **5. Review** — `sdlc:review`. It always runs the `security:security-reviewer`
   lane and adds type-specific reviewers for the changed files. Re-cycle
   test(`mode:"verify"`) ↔ review per the `/sdlc:pipeline` gate table.
 - **6. Commit** — `sdlc:report` writes `REPORT.md`. act never commits
@@ -99,7 +99,7 @@ automatic segment).
 **trivial / small tiers** skip the analyze/design workflows (there is no
 `02-tasks.json` to drive `sdlc:implement`): implement inline with the
 `test-driven-development` skill, run the tests, then dispatch the matching
-dev-toolkit reviewer agent (plus `security-reviewer` on a security trigger)
+language reviewer agent of the role plugins (plus `security:security-reviewer` on a security trigger)
 instead of `sdlc:review`, and summarize in place of `REPORT.md`. The gates still
 apply.
 
@@ -124,7 +124,7 @@ only when a failure points to a design defect.
 Agents and workflows are named by role slot id (`<stage>.<role>/<kind>`), not by
 plugin-prefixed name. A slot resolves to an installed element through the core
 `route` skill when routing is on, otherwise to the stage workflow's built-in
-default binding (see `plugins/core/data/roster.json`).
+default binding (see the core plugin's `data/roster.json`, as installed).
 
 | Phase | Primary | Fallback / escalation |
 |-------|---------|----------------------|

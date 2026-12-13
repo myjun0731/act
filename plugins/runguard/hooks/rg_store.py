@@ -2,12 +2,34 @@
 
 Contract: design 2.16 (rg_store), files 2.4.2, run lifecycle and retention 2.4.3, ADR-002, ADR-011.
 - Imports: rg_runs, rg_log only (never the gate). msvcrt/fcntl only inside the os.name branch.
-- Lock: byte 0 of the persistent file sessions/<sk>/.lock, non-blocking attempts with 5 ms -> x2 -> 50 ms backoff
-  up to store.lockTimeoutMs. os.lseek(fd, 0, 0) before every lock and unlock (msvcrt locks from the file position).
+- Lock: byte 0 of the persistent file sessions/<sk>/.lock, non-blocking attempts with 5 ms -> x2 -> 20 ms backoff
+  (each sleep jittered to 50-150 %, so waiters do not poll in step) up to store.lockTimeoutMs. os.lseek(fd, 0, 0)
+  before every lock and unlock (msvcrt locks from the file position). A lock taken on a .lock file that session
+  retention has just removed is dropped and taken again once.
+- Fair wait (commit and read_state): a waiter that does not get the lock at once takes a ticket in
+  sessions/<sk>/.lock.q/ (file name = system-wide monotonic ns, pid, random; the owner holds a byte lock on it) and
+  tries the session lock only when no live ticket older than its own is ahead, so waiters get the lock in arrival
+  order and a process that commits in a tight loop cannot starve the others into LockTimeout. A newcomer goes
+  straight to the lock only while the queue is empty. A ticket whose owner is gone (lockable and older than
+  QUEUE_STALE_SEC) is deleted; a ticket older than the waiter's own timeout is not waited for. Tickets are removed
+  once the lock is held or the wait ends. A ticket left by an owner killed while waiting is deleted by the next
+  waiter, the empty-queue check or retention (_live_queue). Session retention never removes a session with live
+  tickets. A .lock.q that is a link or junction is no queue: it is never listed or followed (retention removes
+  the link itself, not its target).
+- read_state reads under the same session lock (READ_LOCK_TIMEOUT_MS, then unlocked): on Windows a reader holding
+  state.json open makes the writer's os.replace fail.
 - Inside the session lock: read state -> migrate -> ensure_run -> seq = lastSeq + 1 -> mutate -> meta.writer ->
   state.json.tmp + os.replace -> one os.write append of the event line (plus the derived lines that mutate queued in
   `extra`, act-prd-phase2b D-2b-12). A failed replace keeps the previous state and spills the
   event with seq null; a failed append spills it with the assigned seq; a lock timeout spills to sessions/<sk>/_spill/.
+  In every spill case the state change of that commit is not applied (spill keeps the event line only).
+- Crash recovery: before the state replace each commit overwrites sessions/<sk>/pending.json with its runId and
+  lines. A commit that finds the previous run's events ending below meta.lastSeq (a process ended between the state
+  replace and the append; a run without any events file counts as no lines) writes one SeqGap line to
+  hook-errors.log and appends the missing lines from pending.json (seq above the last event line, at most
+  meta.lastSeq) before its own, so the events file has every seq again.
+- Session retention deletes another session's directory only while holding that session's lock (non-blocking) and
+  only when its run.updatedAt read under that lock is still the one the plan was made from.
 - Never creates the act directory or its marker. Paths that are symbolic links are never written (SymlinkRefused).
 - Unexpected errors outside these branches propagate to the caller (the entry point is fail-open).
 - update_doc (act-prd-phase2c D-2c-11): documents beside the sessions (DOC_NAMES) under their own <name>.lock,
@@ -25,10 +47,15 @@ SPILL_DIR = "_spill"
 SPILL_MAX_BYTES = 1048576
 LINE_MAX_BYTES = 4096
 EXTRA_MAX_LINES = 4      # derived event lines per commit (D-2b-12); the rest is dropped with one EmitOverflow line
-REPLACE_RETRIES = 3
+REPLACE_RETRIES = 6
 REPLACE_RETRY_SEC = 0.05
 BACKOFF_START_SEC = 0.005
-BACKOFF_MAX_SEC = 0.05
+BACKOFF_MAX_SEC = 0.02
+READ_LOCK_TIMEOUT_MS = 1000
+QUEUE_SUFFIX = ".q"          # fair-wait ticket directory beside the lock file (<lock>.q)
+QUEUE_POLL_SEC = 0.002       # how often a waiter re-reads the queue / the head re-tries the lock
+QUEUE_STALE_SEC = 0.5        # a lockable ticket at least this old has lost its owner
+PENDING_NAME = "pending.json"
 
 # Same values as rg_core.DEFAULTS (design 2.5); used only when cfg lacks a key. rg_core is not imported here.
 _FALLBACK = {
@@ -151,6 +178,11 @@ def _sort_key(epoch):
     return "%020.6f" % max(0.0, epoch)
 
 
+def _jitter(delay):
+    """delay scaled to 50-150 % (os.urandom: the random module is not on the import allow list)."""
+    return delay * (0.5 + os.urandom(1)[0] / 255.0)
+
+
 def _read_json(path):
     with open(path, "rb") as f:
         return json.loads(f.read().decode("utf-8"))
@@ -188,13 +220,111 @@ def session_dir(act_path, session_id):
     return os.path.join(act_path, "sessions", sk)
 
 
+def _ticket_ns(name):
+    """Creation time (time.perf_counter_ns, system-wide) encoded at the start of a ticket name, or None."""
+    head = name.split("-", 1)[0]
+    return int(head) if head.isdigit() and name.endswith(".t") else None
+
+
+def _ticket_alive(path, age_ns):
+    """A young ticket counts as alive (its owner locks it right after creating it). An older one is alive while its
+    owner holds its byte lock; otherwise it is deleted and reported as gone."""
+    if age_ns < QUEUE_STALE_SEC * 1e9:
+        return True
+    try:
+        fd = os.open(path, os.O_RDWR | _O_BINARY | _O_NOFOLLOW)
+    except OSError:
+        return False                     # already removed (or unreadable): not waited for
+    got = False
+    try:
+        try:
+            _try_lock(fd)
+            got = True
+        except OSError:
+            return True
+        _unlock(fd)
+    finally:
+        os.close(fd)
+    if got:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return False
+
+
+class _Ticket(object):
+    """A fair-wait ticket: <qdir>/<ns>-<pid>-<rand>.t held under its own byte lock until close()."""
+
+    def __init__(self, qdir):
+        self.name = "%020d-%d-%s.t" % (time.perf_counter_ns(), os.getpid(), os.urandom(4).hex())
+        self.path = os.path.join(qdir, self.name)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_EXCL | _O_BINARY | _O_NOFOLLOW, 0o644)
+        try:
+            _try_lock(self.fd)
+        except OSError:
+            pass                          # unlocked ticket: still honoured while young
+
+    def close(self):
+        if self.fd is None:
+            return
+        try:
+            _unlock(self.fd)
+        except OSError:
+            pass
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+        self.fd = None
+        for _ in range(3):                # Windows: a peer checking the ticket keeps it open for a moment
+            try:
+                os.remove(self.path)
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                time.sleep(0.001)
+
+
+def _queue_names(qdir):
+    """Ticket names in qdir, sorted. A qdir that is a link or junction (or not a directory) is no queue: it is never
+    listed, so _live_queue never follows it to delete files outside the session directory."""
+    if not _real_dir(qdir):
+        return []
+    try:
+        with os.scandir(qdir) as it:
+            return sorted(e.name for e in it if _ticket_ns(e.name) is not None)
+    except OSError:
+        return []
+
+
+def _ticket_age(name, now):
+    """Age in ns for the staleness check. A name far in the future (more than QUEUE_STALE_SEC ahead: written
+    before a reboot reset the counter) counts by its distance, so it is checked like an old ticket."""
+    age = now - _ticket_ns(name)
+    return -age if age < -QUEUE_STALE_SEC * 1e9 else age
+
+
+def _live_queue(qdir):
+    """Ticket names after deleting the ones whose owner is gone (_ticket_alive), sorted. An owner killed while it
+    waited (no close()) leaves its ticket behind; this sweep keeps such a ticket from blocking session retention
+    and the empty-queue fast path forever."""
+    names = _queue_names(qdir)
+    if not names:
+        return names
+    now = time.perf_counter_ns()
+    return [n for n in names if _ticket_alive(os.path.join(qdir, n), _ticket_age(n, now))]
+
+
 class _Lock(object):
     """Context manager for the 2.4.2 byte lock. __enter__ returns True (held) or False (non-blocking miss)."""
 
-    def __init__(self, lock_path, timeout_ms, blocking):
+    def __init__(self, lock_path, timeout_ms, blocking, fair=False):
         self.path = lock_path
         self.timeout = max(0, timeout_ms if _is_int(timeout_ms) else _FALLBACK[("store", "lockTimeoutMs")]) / 1000.0
         self.blocking = blocking
+        self.fair = fair
         self.fd = None
         self.held = False
 
@@ -212,26 +342,71 @@ class _Lock(object):
             raise OSError("lock path is not a regular file: " + self.path)
         self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT | _O_BINARY | _O_NOFOLLOW, 0o644)
         try:
-            if self._attempt():
+            deadline = time.monotonic() + self.timeout
+            if self.blocking and self.fair:
+                self.held = self._fair_wait(deadline)
+            elif self._attempt():
                 self.held = True
             elif self.blocking:
-                deadline = time.monotonic() + self.timeout
-                delay = BACKOFF_START_SEC
-                while True:
-                    left = deadline - time.monotonic()
-                    if left <= 0:
-                        raise LockTimeout(self.path)
-                    time.sleep(min(delay, left))
-                    delay = min(delay * 2, BACKOFF_MAX_SEC)
-                    if self._attempt():
-                        self.held = True
-                        break
+                self.held = self._spin(deadline)
         except BaseException:
             self._close()
             raise
         if not self.held:
             self._close()
         return self.held
+
+    def _my_turn(self, qdir, mine):
+        """No live ticket older than mine that is younger than my own timeout (those owners have given up). Older
+        tickets are not waited for, but one whose owner is gone is still deleted on the way (_ticket_alive)."""
+        now = time.perf_counter_ns()
+        limit = self.timeout * 1e9
+        for name in _queue_names(qdir):
+            if name >= mine:
+                return True
+            age = now - _ticket_ns(name)
+            if _ticket_alive(os.path.join(qdir, name), age) and age < limit:
+                return False
+        return True
+
+    def _spin(self, deadline):
+        """Unordered wait: attempts with jittered exponential backoff. True when held; raises LockTimeout."""
+        delay = BACKOFF_START_SEC
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise LockTimeout(self.path)
+            time.sleep(min(_jitter(delay), left))
+            delay = min(delay * 2, BACKOFF_MAX_SEC)
+            if self._attempt():
+                return True
+
+    def _fair_wait(self, deadline):
+        """Arrival-order wait (module docstring). True when held; raises LockTimeout. Without a usable ticket
+        directory (a link, or no room for a ticket) it falls back to the unordered wait."""
+        qdir = self.path + QUEUE_SUFFIX
+        try:
+            _mkdir(qdir)
+        except FileNotFoundError:
+            raise                         # the session directory was removed: the caller locks again
+        except OSError:
+            return self._attempt() or self._spin(deadline)
+        if not _live_queue(qdir) and self._attempt():
+            return True
+        try:
+            ticket = _Ticket(qdir)
+        except OSError:
+            return self._attempt() or self._spin(deadline)
+        try:
+            while True:
+                if self._my_turn(qdir, ticket.name) and self._attempt():
+                    return True
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise LockTimeout(self.path)
+                time.sleep(min(_jitter(QUEUE_POLL_SEC), left))
+        finally:
+            ticket.close()
 
     def _close(self):
         if self.fd is None:
@@ -260,18 +435,41 @@ def lock(lock_path, timeout_ms, blocking=True):
     return _Lock(lock_path, timeout_ms, blocking)
 
 
+def _fair_lock(lock_path, timeout_ms):
+    """Blocking lock() that waits in arrival order through the <lock_path>.q ticket directory (module docstring)."""
+    return _Lock(lock_path, timeout_ms, True, fair=True)
+
+
 # ---------------------------------------------------------------- public: read
 
 def read_state(act_path, session_id):
-    """The session's state.json without the lock; None when missing, unreadable or not a JSON object."""
+    """The session's state.json; None when missing, unreadable or not a JSON object.
+
+    The read holds the session lock (at most READ_LOCK_TIMEOUT_MS) so it never overlaps a commit's state replace:
+    on Windows an open reader makes os.replace fail and that commit's state change would be lost. Without a lock file,
+    or when the lock is not acquired in time, the file is read without the lock."""
     try:
-        path = os.path.join(session_dir(act_path, session_id), STATE_NAME)
+        sdir = session_dir(act_path, session_id)
+        path = os.path.join(sdir, STATE_NAME)
         if _refuse_link(path):
             return None
-        data = _read_json(path)
+        data = _read_locked(sdir, path)
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def _read_locked(sdir, path):
+    lock_path = os.path.join(sdir, LOCK_NAME)
+    if _lstat(path) is None or _lstat(lock_path) is None:
+        return _read_json(path)
+    try:
+        with _fair_lock(lock_path, READ_LOCK_TIMEOUT_MS) as held:
+            if held:
+                return _read_json(path)
+    except LockTimeout:
+        pass
+    return _read_json(path)
 
 
 # ---------------------------------------------------------------- event lines and spill
@@ -483,14 +681,66 @@ def _retain_sessions(act_path, own_sk, keep, timeout_ms, now):
                 continue  # activity unknown: never deleted
             if isinstance(upd, str):
                 items.append((entry.name, upd))
+        seen = dict(items)
         for sk in rg_runs.plan_session_retention(items, keep, own_sk, now):
             if sk == own_sk or not _SK_RE.match(sk):
                 continue
             try:
-                _rmtree(os.path.join(base, sk))
+                _remove_session(os.path.join(base, sk), seen.get(sk))
             except OSError:
                 pass
         return True
+
+
+def _updated_at(sdir):
+    p = os.path.join(sdir, STATE_NAME)
+    if _refuse_link(p):
+        return None
+    try:
+        st = _read_json(p)
+        upd = st.get("run", {}).get("updatedAt") if isinstance(st, dict) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+    return upd if isinstance(upd, str) else None
+
+
+def _remove_session(sdir, planned_upd):
+    """Delete one idle session directory under its own session lock (one non-blocking attempt).
+
+    Busy lock, or a run.updatedAt that changed since the retention plan was made: the directory stays. Everything
+    but the .lock file is removed while the lock is held; the .lock file and the directory go last (POSIX: still under
+    the lock; Windows: after closing it, since an open file cannot be deleted there). A commit that took the lock of
+    the removed file notices it (_lock_current) and locks again."""
+    lock_path = os.path.join(sdir, LOCK_NAME)
+    if _lstat(lock_path) is None:
+        if _updated_at(sdir) != planned_upd:
+            return False
+        _rmtree(sdir)
+        return True
+    with lock(lock_path, 0, blocking=False) as got:
+        if not got or _updated_at(sdir) != planned_upd or _live_queue(lock_path + QUEUE_SUFFIX):
+            return False                  # busy, resumed, or a commit is waiting in the fair queue
+        with os.scandir(sdir) as it:
+            names = [e.name for e in it if e.name != LOCK_NAME]
+        for name in names:
+            full = os.path.join(sdir, name)
+            st = _lstat(full)
+            if st is None:
+                continue
+            if not _is_link(st) and stat.S_ISDIR(st.st_mode):
+                _rmtree(full)
+            else:
+                try:
+                    os.unlink(full)
+                except OSError:
+                    os.rmdir(full)
+        if os.name != "nt":
+            os.remove(lock_path)
+            os.rmdir(sdir)
+            return True
+    os.remove(lock_path)
+    os.rmdir(sdir)
+    return True
 
 
 # ---------------------------------------------------------------- commit
@@ -519,20 +769,123 @@ def commit(act_path, cfg, ctx, event, mutate, now, extra=None):
     ev.setdefault("ts", now)
     timeout_ms = _cfg_int(cfg, "store", "lockTimeoutMs")
 
-    _mkdir(os.path.join(act_path, "sessions"))
-    _mkdir(sdir)
-    held = lock(os.path.join(sdir, LOCK_NAME), timeout_ms)
-    try:
-        held.__enter__()
-    except (LockTimeout, OSError) as e:
-        # Timeout, or a lock error that is not contention: same spill path (ADR-002 (3)).
-        _spill(os.path.join(sdir, SPILL_DIR), ev, None, True)
-        rg_log.error(act_path, hook, "LockTimeout" if isinstance(e, LockTimeout) else type(e).__name__, now)
-        return {"runId": None, "seq": None, "spilled": True, "reason": "LockTimeout", "migratedFrom": None}
+    lock_path = os.path.join(sdir, LOCK_NAME)
+    for attempt in (0, 1):
+        _mkdir(os.path.join(act_path, "sessions"))
+        _mkdir(sdir)
+        held = _fair_lock(lock_path, timeout_ms)
+        try:
+            held.__enter__()
+        except (LockTimeout, OSError) as e:
+            if attempt == 0 and isinstance(e, FileNotFoundError):
+                continue                    # the directory was removed by retention between mkdir and open
+            # Timeout, or a lock error that is not contention: same spill path (ADR-002 (3)).
+            _spill(os.path.join(sdir, SPILL_DIR), ev, None, True)
+            rg_log.error(act_path, hook, "LockTimeout" if isinstance(e, LockTimeout) else type(e).__name__, now)
+            return {"runId": None, "seq": None, "spilled": True, "reason": "LockTimeout", "migratedFrom": None}
+        if attempt == 1 or _lock_current(held.fd, lock_path):
+            break
+        held.__exit__(None, None, None)     # the lock file was removed by session retention: lock again
     try:
         return _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, extra)
     finally:
         held.__exit__(None, None, None)
+
+
+def _lock_current(fd, lock_path):
+    """The locked descriptor is still the file at lock_path (session retention did not remove it meanwhile)."""
+    try:
+        a, b = os.fstat(fd), _lstat(lock_path)
+    except OSError:
+        return False
+    return b is not None and (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
+NO_EVENTS = -1   # _last_event_seq: the run has no event line at all (no events file, or an empty one)
+
+
+def _last_event_seq(run_dir):
+    """seq of the last complete line of the run's events (events.1.jsonl when events.jsonl is missing), NO_EVENTS when
+    the run has no events file (or only empty ones), or None when it cannot be read."""
+    for name in (EVENTS_NAME, ROTATED_NAME):
+        p = os.path.join(run_dir, name)
+        st = _lstat(p)
+        if st is None:
+            continue
+        if _refuse_link(p):
+            return None
+        if st.st_size == 0:
+            continue
+        try:
+            with open(p, "rb") as f:
+                f.seek(max(0, st.st_size - 2 * LINE_MAX_BYTES))
+                tail = f.read()
+        except OSError:
+            return None
+        for line in reversed(tail.split(b"\n")):
+            if not line.strip():
+                continue
+            try:
+                seq = json.loads(line.decode("utf-8")).get("seq")
+            except (ValueError, AttributeError):
+                return None
+            return seq if _is_int(seq) else None
+        return None
+    return NO_EVENTS
+
+
+def _write_pending(sdir, run_id, lines, spilled=False):
+    """sessions/<sk>/pending.json = {"runId", "lines", "spilled"}: the lines this commit is about to append
+    (spilled True once a failed append has put them in spill files instead). Best effort."""
+    path = os.path.join(sdir, PENDING_NAME)
+    if _refuse_link(path):
+        return
+    try:
+        data = json.dumps({"runId": run_id, "lines": lines, "spilled": spilled}, ensure_ascii=False,
+                          separators=(",", ":"))
+        with open(path, "wb") as f:
+            f.write((data + "\n").encode("utf-8", "replace"))
+    except (OSError, TypeError, ValueError):
+        pass
+
+
+def _recover(act_path, cfg, sdir, state, hook, now):
+    """Re-append the event lines a previous commit lost between its state replace and its append (module docstring).
+    Returns the number of lines put back."""
+    run = state.get("run") if isinstance(state, dict) else None
+    meta = state.get("meta") if isinstance(state, dict) else None
+    run_id = run.get("id") if isinstance(run, dict) else None
+    last_seq = meta.get("lastSeq") if isinstance(meta, dict) else None
+    if not isinstance(run_id, str) or not _RUN_RE.match(run_id) or not _is_int(last_seq) or last_seq < 1:
+        return 0
+    run_dir = os.path.join(sdir, "runs", run_id)
+    if _lstat(run_dir) is not None and not _real_dir(run_dir):
+        return 0
+    last = _last_event_seq(run_dir) if _lstat(run_dir) is not None else NO_EVENTS
+    if last is None or last >= last_seq:
+        return 0
+    path = os.path.join(sdir, PENDING_NAME)
+    pending = None
+    try:
+        if not _refuse_link(path) and _lstat(path) is not None:
+            pending = _read_json(path)
+    except (OSError, ValueError):
+        pending = None
+    lines = pending.get("lines") if isinstance(pending, dict) and pending.get("runId") == run_id else None
+    lines = [d for d in lines if isinstance(d, dict) and _is_int(d.get("seq"))] if isinstance(lines, list) else []
+    if last == NO_EVENTS and not lines:
+        return 0     # no event line and no record of this store's own commit: an imported or older-version state
+    seqs = [d["seq"] for d in lines]
+    if seqs and pending.get("spilled") is True and max(seqs) == last_seq and (last == NO_EVENTS
+                                                                              or min(seqs) <= last + 1):
+        return 0     # a failed append put these lines in spill files (AppendFailed is already logged)
+    rg_log.error(act_path, hook, "SeqGap", now)
+    missing = sorted((d for d in lines if last < d["seq"] <= last_seq), key=lambda d: d["seq"])
+    if not missing:
+        return 0
+    if _append(sdir, run_id, missing, _cfg_int(cfg, "record", "eventsMaxBytes")) is not None:
+        return 0
+    return len(missing)
 
 
 def _derived(ev, extra, act_path, hook, now):
@@ -578,6 +931,8 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, 
             if before != rg_runs.SCHEMA_VERSION:
                 migrated_from = before
 
+    if existed and isinstance(state, dict):
+        _recover(act_path, cfg, sdir, state, hook, now)
     old_id = state["run"].get("id") if isinstance(state, dict) and isinstance(state.get("run"), dict) else None
     new_state, closed = rg_runs.ensure_run(state, ctx, now, _cfg_int(cfg, "record", "maxUnits"))
     run_id = new_state["run"]["id"]
@@ -596,6 +951,7 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, 
     meta["eventsFile"] = "runs/%s/%s" % (run_id, EVENTS_NAME)
     meta["writer"] = rg_runs.WRITER
 
+    _write_pending(sdir, run_id, lines)
     if not _write_state(state_path, new_state):
         rg_log.error(act_path, hook, "SymlinkRefused" if _refuse_link(state_path) else "ReplaceFailed", now)
         for d in lines:
@@ -608,6 +964,7 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, 
         rg_log.error(act_path, hook, failure, now)
         for d in lines:
             _spill_in_run(sdir, run_id, d, d["seq"])
+        _write_pending(sdir, run_id, lines, spilled=True)
         result = {"runId": run_id, "seq": seq, "spilled": True, "reason": "AppendFailed",
                   "migratedFrom": migrated_from}
 
@@ -627,7 +984,7 @@ def _commit_locked(act_path, cfg, ctx, ev, mutate, now, sdir, hook, timeout_ms, 
 
 # ---------------------------------------------------------------- documents beside the state (act-prd-phase2c D-2c-11)
 
-DOC_NAMES = ("claims.json",)
+DOC_NAMES = ("claims.json", "meta.json")   # meta.json: act-wide SessionStart bookkeeping (record.py)
 DOC_LOCK_SUFFIX = ".lock"
 
 

@@ -5,7 +5,7 @@ argument-hint: "<what to remember>"
 Save the following to **long-term memory**: $ARGUMENTS
 
 Rules:
-- Location: this session's memory directory (the path given in the system instructions). If none is given, use `~/.claude/projects/<encoded name of the current working folder>/memory/`. **One file = one fact**.
+- Location: this session's memory directory (the path given in the system instructions). If none is given, use the fallback folder `<config folder>/projects/<project key>/memory/`, where `<config folder>` is `$CLAUDE_CONFIG_DIR` when it is set, otherwise `~/.claude`, and `<project key>` is the absolute path of the current working folder with every character other than an ASCII letter or digit (`A`–`Z`, `a`–`z`, `0`–`9`) replaced by `-`, non-ASCII letters such as Korean included (for example `C:\work\app` becomes `C--work-app`, and `C:\작업\app` becomes `C-----app`). **One file = one fact**.
 - Frontmatter: `name` (kebab-case), `description` (one line), `metadata.type` (user | feedback | project | reference).
 - For the feedback/project types, add a `**Why:**` line and a `**How to apply:**` line after the fact. Link related memories with `[[name]]`.
 - Add one line to the `MEMORY.md` index: `- [Title](file.md) — short description`.

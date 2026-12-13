@@ -962,6 +962,15 @@
     {
       "current": "core",
       "kind": "hooks",
+      "name": "hooks/run-py.sh",
+      "proposed": "core",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to core",
+      "tags": []
+    },
+    {
+      "current": "core",
+      "kind": "hooks",
       "name": "hooks/session_check.py",
       "proposed": "core",
       "ruleId": "R9",
@@ -4559,6 +4568,15 @@
       "current": "runguard",
       "kind": "hooks",
       "name": "hooks/rg_wt.py",
+      "proposed": "runguard",
+      "ruleId": "R9",
+      "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",
+      "tags": []
+    },
+    {
+      "current": "runguard",
+      "kind": "hooks",
+      "name": "hooks/run-py.sh",
       "proposed": "runguard",
       "ruleId": "R9",
       "reason": "R9: hooks asset follows R0; harness paths are fixed to runguard",

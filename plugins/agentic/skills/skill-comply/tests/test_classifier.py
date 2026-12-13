@@ -1,6 +1,7 @@
 """Tests for scripts.classifier._parse_classification."""
 
 import json
+import os
 import subprocess
 from unittest.mock import patch
 
@@ -73,3 +74,21 @@ def test_grader_propagates_classifier_parse_failure(response: str) -> None:
         with pytest.raises(classifier.ClassifierParseError):
             grade(spec, trace)
     execute.assert_called_once()
+
+
+def test_text_only_calls_get_no_tools_and_a_scratch_cwd() -> None:
+    """Classifier/generator prompts carry untrusted text: no tools, not the user's project."""
+    trace = [ObservationEvent("T0000", "tool_complete", "Read", "fixture", "", "")]
+    spec = ComplianceSpec(
+        id="fixture", name="Fixture", source_rule="fixture", version="1",
+        steps=(Step("a", "Read a file", True, Detector("Read a file")),),
+        threshold_promote_to_hook=0.6,
+    )
+    result = subprocess.CompletedProcess(["claude"], 0, stdout='{"a": [0]}', stderr="")
+    with patch("scripts.classifier.subprocess.run", return_value=result) as execute:
+        classifier.classify_events(spec, trace)
+    argv = execute.call_args.args[0]
+    assert argv[argv.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in argv
+    assert execute.call_args.kwargs["cwd"] != os.getcwd()
+

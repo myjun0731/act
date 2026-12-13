@@ -295,7 +295,7 @@ BAD_TRUST = {"mode-everything": '{"mode": "everything"}', "not-json": "{mode: in
 
 
 def check_F17():
-    """AC-104-5: an invalid user trust file is ignored as a whole (fail-closed); only trustWarnings differs from F3."""
+    """AC-104-5: an invalid user trust file is ignored as a whole (defaults apply, warning on stderr and in trustWarnings); only trustWarnings differs from F3."""
     with Sandbox() as sb:
         _, base_text, base = sb.plan("F3", *JAVA)
         for label, body in sorted(BAD_TRUST.items()):
@@ -315,7 +315,7 @@ def check_F17():
             b.pop("trustWarnings")
             fact(f"F17[{label}] everything else equals F3", a == b, "differs")
             fact(f"F17[{label}] no 'x-review' in output", "x-review" not in text, f"{text.count('x-review')} hits")
-        # control: a valid user file is read (so the cases above prove fail-closed, not an unread file)
+        # control: a valid user file is read (so the cases above prove the defaults apply, not an unread file)
         tf = sb.dir / "trust-valid.json"
         tf.write_text('{"mode": "allowlist", "allow": ["x-review"]}', encoding="utf-8")
         code, text, obj = sb.plan("F3", *JAVA, "--trust-file", tf)

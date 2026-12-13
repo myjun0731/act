@@ -33,9 +33,9 @@ Use only the lanes that fit the system in front of you. This skill is useful for
 
 - (if the lang-toolkit plugin is installed) `lang-toolkit:python-patterns` and `lang-toolkit:python-testing` for Python implementation and pytest coverage
 - `pytorch-patterns` for deep learning models, data loaders, device handling, and training loops
-- (if the agentic / dev-toolkit plugins are installed) `agentic:eval-harness` and `qa:ai-regression-testing` for promotion gates and agent-assisted regression checks
-- (if the dev-toolkit / data-db plugins are installed) `data-db:database-migrations`, `data-db:postgres-patterns`, and `data-db:clickhouse-io` for data storage and analytics surfaces
-- (if the dev-toolkit / security plugins are installed) `infra-devops:deployment-patterns`, `infra-devops:docker-patterns`, and `security:security-review` for serving, secrets, containers, and production hardening
+- (if the agentic / qa plugins are installed) `agentic:eval-harness` and `qa:ai-regression-testing` for promotion gates and agent-assisted regression checks
+- (if the data-db plugin is installed) `data-db:database-migrations`, `data-db:postgres-patterns`, and `data-db:clickhouse-io` for data storage and analytics surfaces
+- (if the infra-devops / security plugins are installed) `infra-devops:deployment-patterns`, `infra-devops:docker-patterns`, and `security:security-review` for serving, secrets, containers, and production hardening
 
 ## Core Workflow
 

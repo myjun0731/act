@@ -1,7 +1,7 @@
 ---
 name: context-and-decisions
 description: >-
-  Govern stable domain context with a narrowly scoped CONTEXT.md, and route hard-to-reverse decisions to the architecture-decision-records skill. Use when domain terms need repeated explanation, one term has multiple meanings, or unclear language causes module-boundary mistakes.
+  Govern stable domain context with a narrowly scoped CONTEXT.md, and route hard-to-reverse decisions to the arch plugin's architecture-decision-records skill. Use when domain terms need repeated explanation, one term has multiple meanings, or unclear language causes module-boundary mistakes.
 ---
 
 # Domain Context and Decision Handoff
@@ -37,8 +37,9 @@ Use the project's existing glossary format. For a new document, the [context tem
 
 This skill does not define a second ADR directory, numbering scheme, lifecycle, or template. When a decision is hard to reverse, would confuse a future reader without context, and involves a real tradeoff:
 
-1. Read and execute `architecture-decision-records`, preserving the repository's existing ADR location, format, and explicit approval gates for initialization and writing.
+1. Read and execute `arch:architecture-decision-records` (it lives in the arch plugin, not in docs), preserving the repository's existing ADR location, format, and explicit approval gates for initialization and writing.
 2. If no convention exists, let that skill choose the minimum viable location; do not create a separate system here.
+   If the arch plugin is not installed, do not improvise an ADR process: follow an existing ADR convention in the repository if there is one; otherwise record the decision as a short history event, and tell the user that installing the arch plugin adds the ADR workflow.
 3. Link to the ADR from `CONTEXT.md`, the project map, or the relevant Spec/Issue instead of copying the decision body.
 4. When a decision is accepted, superseded, or deprecated, append an event to project history according to the living-document rules.
 
@@ -48,7 +49,7 @@ Routine implementation details, easily reversible changes, and short-lived exper
 
 - Domain terms are repeatedly re-explained or ambiguous language causes implementation drift.
 - The project needs a stable domain-language entry point but has no equivalent document.
-- Context work uncovers a durable decision that should be handed to `architecture-decision-records`.
+- Context work uncovers a durable decision that should be handed to `arch:architecture-decision-records`.
 
 Merely consuming established vocabulary during an ordinary bug fix does not require a modeling session or new documentation.
 
@@ -60,7 +61,7 @@ Use this skill when stable domain language needs one evidence-backed home, or wh
 
 1. Reuse the mapped context or glossary artifact when one exists; create `CONTEXT.md` only when no equivalent source of truth is available and the user has explicitly approved creating that new artifact.
 2. Challenge conflicting language, probe concrete edge cases, and cross-check claims against code and contracts before recording confirmed definitions and relationships. Keep unresolved interpretations explicit without mixing in implementation or task state.
-3. Route durable tradeoffs to `architecture-decision-records` and link the resulting ADR instead of copying its rationale into context documents.
+3. Route durable tradeoffs to `arch:architecture-decision-records` and link the resulting ADR instead of copying its rationale into context documents.
 4. Keep schedules, blockers, and execution status in the existing issue tracker.
 
 ## Examples
@@ -79,7 +80,7 @@ Use this skill when stable domain language needs one evidence-backed home, or wh
 
 ## Related Skills
 
-- `architecture-decision-records`: the sole ADR methodology for hard-to-reverse decisions.
+- `arch:architecture-decision-records` (arch plugin): the sole ADR methodology for hard-to-reverse decisions.
 - `living-docs-governance`: lifecycle maintenance for the project map, status, and history.
 - `docs-governance`: cross-capability routing and closeout order.
 
@@ -89,4 +90,4 @@ Keep tasks, status, blockers, and schedules in the project's existing tracker, s
 
 ## Attribution
 
-The active terminology-refinement workflow adapts Matt Pocock's MIT-licensed `domain-modeling` skill. See [source and adaptation boundaries](references/source.md). The existing `architecture-decision-records` workflow remains the sole decision-record owner.
+The active terminology-refinement workflow adapts Matt Pocock's MIT-licensed `domain-modeling` skill. See [source and adaptation boundaries](references/source.md). The existing `arch:architecture-decision-records` workflow remains the sole decision-record owner.

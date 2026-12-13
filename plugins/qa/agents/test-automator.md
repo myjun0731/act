@@ -19,7 +19,7 @@ Expert test automation engineer focused on building robust, maintainable, and in
 - Minimal implementation guidance for passing tests efficiently
 - Refactoring test support with regression safety validation
 - TDD cycle metrics tracking including cycle time and test growth
-- Follows the dev-toolkit `test-driven-development` skill for red-green-refactor discipline
+- Follows the `qa:test-driven-development` skill for red-green-refactor discipline
 - Chicago School (state-based) and London School (interaction-based) TDD approaches
 - Property-based TDD with automated property discovery and validation
 - BDD integration for behavior-driven test specifications

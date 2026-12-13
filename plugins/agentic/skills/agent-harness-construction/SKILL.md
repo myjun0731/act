@@ -86,13 +86,17 @@ output of turns older than a recent window with a short placeholder, for example
 |---|---|---|
 | Extra model call | none | one per compaction |
 | Detail kept | recent outputs verbatim, older ones re-readable from disk | a lossy digest of everything |
-| Prompt cache | prefix stays stable until the masked turn | the whole history is rewritten |
+| Prompt cache | each masking pass invalidates the cache from the first changed turn on; a window that slides one turn at a time does that every turn | the history is rewritten, but only at each compaction |
 | Risk | the agent loses a fact it never restated | the summary drops or distorts a fact |
 
 Rules:
 - Mask observations, never the agent's own reasoning, decisions or the task statement.
 - Keep a window of the last N observations verbatim (start with 5 to 10 tool results and tune
   against completion rate, not token count alone).
+- Mask in batches, not one turn at a time: let the window grow to N + K, then replace the oldest
+  K outputs at once. Every pass that changes an older turn breaks the cached prefix from that
+  turn on, so masking one observation per turn pays a cache write on every turn. Batching is
+  why the Claude API's context editing clears a minimum amount at a time.
 - Write large outputs to a file and put the path in the placeholder, so the agent can re-read
   instead of re-running the command.
 - Make the agent restate a fact it will need later (an error code, a failing test name) in its
@@ -129,7 +133,8 @@ Avoid it when:
 
 Contract:
 1. Sandbox is mandatory: no host credentials, a scratch filesystem, network off or
-   allow-listed, CPU, memory and wall-clock limits. See `security:agent-security-hardening`.
+   allow-listed, CPU, memory and wall-clock limits. See `security:agent-security-hardening`
+   (if the security plugin is installed).
 2. Expose tools as a small typed library with docstrings; the program is the only way to call them.
 3. The observation is stdout plus a structured tail: exit status, exception type and message,
    and the paths of any files written. Truncate long stdout and point to the full file.
@@ -137,8 +142,11 @@ Contract:
    cap repair attempts like any other retry.
 5. Keep the JSON tool path for actions that need per-call approval; mixing both is normal.
 
-In Claude Code, the Bash or Python tool used to run a throwaway script over many files is
-already this pattern; the contract above is what makes it safe to automate.
+In Claude Code the closest form is the Bash tool (PowerShell on Windows) running a throwaway
+script over many files. That tool is not a sandbox by default: it runs on the host with your
+credentials, files and network, so it does not meet contract item 1. Running generated code
+there one approved command at a time is ordinary tool use; before automating it as CodeAct,
+put the execution in real isolation first (the `/sandbox` mode, a container or a VM).
 
 ## Benchmarking
 

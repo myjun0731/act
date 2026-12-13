@@ -1,6 +1,6 @@
 ---
 name: lats-tree-search
-description: Language Agent Tree Search (LATS): explore candidate actions as a tree, score them, and backtrack from dead ends with recorded lessons instead of repairing one linear attempt. Use for algorithm design, hard bugs or plans where an early wrong choice cannot be recovered and accuracy outweighs cost.
+description: "Language Agent Tree Search (LATS): explore candidate actions as a tree, score them, and backtrack from dead ends with recorded lessons instead of repairing one linear attempt. Use for algorithm design, hard bugs or plans where an early wrong choice cannot be recovered and accuracy outweighs cost."
 license: MIT
 metadata:
   origin: personal
@@ -26,8 +26,8 @@ Do not use when:
 - there is no way to score a partial attempt (the search degenerates into random sampling);
 - the steps have external side effects that cannot be undone in a branch.
 
-For a one-shot comparison of design options without deep search, `arch:design-approaches` is
-enough. For a go/no-go call between known options, use `council`.
+For a one-shot comparison of design options without deep search, `arch:design-approaches` (if
+the arch plugin is installed) is enough. For a go/no-go call between known options, use `council`.
 
 ## The cycle
 
@@ -63,21 +63,30 @@ Never report the best-scoring node as "solved" if it did not pass the goal check
 
 ## Claude Code recipe
 
-- **Nodes as worktrees.** Each code-changing branch runs in its own git worktree (or a worktree
-  subagent), so siblings cannot overwrite each other and a dead branch is deleted, not reverted.
-- **Expansion as parallel subagents.** One subagent per child, each given the parent state, the
-  reflections collected so far, and an instruction to take a strategy different from its siblings.
+- **Nodes as worktrees.** Each code-changing branch runs in its own git worktree, so siblings
+  cannot overwrite each other and a dead branch is deleted, not reverted.
+- **Children start from the parent's code, not the root.** A new worktree (including the one a
+  worktree-isolated subagent gets) starts from the repository HEAD, and a parent's uncommitted
+  edits do not follow it. So when a node is evaluated, commit its state to a branch
+  `lats/<node-id>`, and create each child with `git worktree add <path> -b lats/<child-id>
+  lats/<parent-id>`. Give a subagent that path to work in rather than relying on automatic
+  worktree isolation. Passing the parent state only as prompt text is not enough: the child's
+  tests would then run without the parent's code.
+- **Expansion as parallel subagents.** One subagent per child, each given its worktree path (on
+  the parent's branch), the reflections collected so far, and an instruction to take a strategy
+  different from its siblings.
 - **Evaluation as commands.** Run the test suite, a benchmark or a reproducer in each worktree
   and record the result in a tree file.
-- **Tree file.** Keep `.agent/lats-tree.md` with one line per node: id, parent, action summary,
-  score, evidence path, status (open, dead, passed) and reflection. The main session reads this,
-  not the subagents' transcripts.
+- **Tree file.** Keep `.agent/lats-tree.md` with one line per node: id, parent, branch, action
+  summary, score, evidence path, status (open, dead, passed) and reflection. The main session
+  reads this, not the subagents' transcripts.
 
 ```text
-n0 root                        -                       open
-n1 <- n0 hash map, O(n)        tests 9/12  logs/n1.txt open
-n2 <- n0 sort + two pointers   tests 12/12 logs/n2.txt passed?  -> verify
-n3 <- n0 brute force           timeout     logs/n3.txt dead  reflect: n=1e5 exceeds limit
+n0           lats/n0 root                        -                       open
+n1 <- n0     lats/n1 hash map, O(n)        tests 9/12  logs/n1.txt open
+n2 <- n0     lats/n2 sort + two pointers   tests 12/12 logs/n2.txt passed?  -> verify
+n3 <- n0     lats/n3 brute force           timeout     logs/n3.txt dead  reflect: n=1e5 exceeds limit
+n1a <- n1    lats/n1a hash map + dedup     tests 11/12 logs/n1a.txt open (worktree from lats/n1)
 ```
 
 For a fully scripted search, a dynamic workflow can run the select-expand-evaluate loop with

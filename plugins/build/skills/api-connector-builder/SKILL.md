@@ -119,4 +119,4 @@ src/integrations/
 ## Related Skills
 
 - `backend-patterns`
-- `mcp-builder` (dev-toolkit)
+- `agentic:mcp-builder`

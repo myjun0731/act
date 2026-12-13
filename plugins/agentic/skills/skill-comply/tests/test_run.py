@@ -134,6 +134,20 @@ def test_clean_run_exits_zero_without_incomplete_note(harness) -> None:
     assert "could not be run or classified" not in report
 
 
+def test_shell_builtin_setup_commands_are_reported(harness, monkeypatch) -> None:
+    """cd/pushd/popd are not run, so the report says setup ran in the sandbox root."""
+    tmp_path, _root, invoke = harness
+    scenarios = [Scenario("s1", 1, "level1", "d", "p", ("cd sub", "git init", "pushd x"))]
+    monkeypatch.setattr(run, "generate_scenarios", lambda *a, **k: list(scenarios))
+    out = tmp_path / "report.md"
+
+    assert invoke("--output", str(out)) == 0
+    report = out.read_text(encoding="utf-8")
+    assert "> Setup working directory: 2 shell builtin setup command(s)" in report
+    assert "level1: cd sub; level1: pushd x" in report
+    assert "Incomplete setup" not in report
+
+
 def test_output_flag_creates_nothing_in_skill_directory(harness) -> None:
     tmp_path, fake_root, invoke = harness
 

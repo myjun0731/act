@@ -10,6 +10,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 from scripts.parser import ComplianceSpec, ObservationEvent
+from scripts.utils import run_text_claude
 
 PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 
@@ -47,14 +48,8 @@ def classify_events(
         .replace("{tool_calls}", tool_calls)
     )
 
-    result = subprocess.run(
-        ["claude", "-p", "--model", model, "--output-format", "text"],
-        input=prompt,
-        capture_output=True,
-        encoding="utf-8",
-        # Longer traces (e.g. --max-turns 120) mean a longer prompt to classify.
-        timeout=max(60, 2 * len(trace)),
-    )
+    # Longer traces (e.g. --max-turns 120) mean a longer prompt to classify.
+    result = run_text_claude(prompt, model, timeout=max(60, 2 * len(trace)))
 
     if result.returncode != 0:
         raise RuntimeError(

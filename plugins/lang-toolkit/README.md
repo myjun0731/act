@@ -1,14 +1,14 @@
 # lang-toolkit
 
-여러 언어와 백엔드 프레임워크로 작업할 때 쓰는 스택(stack) 플러그인이다. 스킬 50개(Java·C++·C#/.NET·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun, Spring Boot·JPA·MyBatis·Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor·tinystruct, Godot)와 언어별 리뷰어·빌드 해결 에이전트 21개, Java 규칙 원본(`rules-payload/java/`)을 담는다. 설치해 두면 dev-toolkit의 `review-changes`가 이 언어들의 변경을 언어별 리뷰어에게 보낸다.
+여러 언어와 백엔드 프레임워크로 작업할 때 쓰는 스택(stack) 플러그인이다. 스킬 50개(Java·C++·C#/.NET·F#·Go·Kotlin·Perl·Python·Rust·TypeScript·Bun, Spring Boot·JPA·MyBatis·Django·FastAPI·Laravel·NestJS·Prisma·Quarkus·Rails·Ktor·tinystruct, Godot)와 언어별 리뷰어·빌드 해결 에이전트 21개, Java 규칙 원본(`rules-payload/java/`)을 담는다. 설치해 두면 review 플러그인의 `review:review-changes`가 이 언어들의 변경을 언어별 리뷰어에게 보낸다.
 
 ```
 claude plugin install lang-toolkit@act
 ```
 
-- 아직 allinone에 포함되지 않는다. 필요할 때 `claude plugin install lang-toolkit@act`로 설치한다.
+- allinone에 포함된다. allinone을 설치했다면 따로 설치하지 않아도 되고, 이 플러그인만 쓰려면 `claude plugin install lang-toolkit@act`로 설치한다.
 - Java·Spring Boot 요소(스킬 `java-coding-standards`, `jpa-patterns`, `mybatis-patterns`, `springboot-patterns`, `springboot-security`, `springboot-tdd`, `springboot-verification`, 에이전트 `java-reviewer`, `java-build-resolver`, `java-pro`)와 `typescript-reviewer`는 dev-toolkit에서 옮겨 왔다. 이전 이름 `dev-toolkit:<이름>`은 `lang-toolkit:<이름>`으로 바뀐다. 옮겨 온 요소 표는 아래 "옮겨 온 요소"에 있다.
-- dev-toolkit `review-changes`와 sdlc 리뷰 단계는 Java 변경을 `lang-toolkit:java-reviewer`에 보낸다. lang-toolkit이 없으면 그 변경은 범용 리뷰로 처리된다.
+- review 플러그인의 `review:review-changes`와 sdlc 리뷰 단계는 Java 변경을 `lang-toolkit:java-reviewer`에 보낸다. lang-toolkit이 없으면 그 변경은 범용 리뷰로 처리된다.
 - 규칙 원본 `rules-payload/java/`는 플러그인으로 배포되지 않는다. lang-toolkit을 user 범위로 설치한 뒤 `core:setup`을 실행하면 `<설정 폴더>/rules/lang-toolkit/`으로 복사된다. 자세한 내용은 [rules-payload/README.md](rules-payload/README.md).
 - 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin lang-toolkit` 결과가 ERROR 0이어야 한다.
 - 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다.

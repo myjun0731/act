@@ -354,7 +354,8 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Storage: `<act>/claims.json` = `{"v":1,"items":[{"k","o","at","r"}],"conflicts":n}`. `k` is the first 16 hex
   characters of the sha256 of the root-relative path (case-folded on Windows); the path text is never stored. TTL 120 s,
   at most 200 items (oldest evicted first), worktree prefixes are kept (the same file in two worktrees is two files).
-  Writes go through `rg_store.update_doc` with a 200 ms lock timeout; a lock timeout, a failed replace or a broken
+  Writes go through `rg_store.update_doc` with the `store.lockTimeoutMs` budget (the same as the session lock; 200 ms
+  until the ADR-047 defect sweep); a lock timeout, a failed replace or a broken
   document skip claims for that edit only (notices `ClaimsLockTimeout`, `ClaimsWriteFail`, `ClaimsReset`).
 - Conflicts: another owner inside the TTL gives one `claim_conflict` event per item and TTL window (the `conflicts`
   counter still counts every hit). `claims.mode` defaults to observe (event only); ask also asks with rule `CL`.
@@ -837,6 +838,96 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
 - Alternatives rejected: dropping the band's lower bound (growth and reduction would no longer be held to the same
   reference), moving `spikes.baseCommit` (other taxonomy checks measure that commit), cutting skills (separate
   decision, overlaps the 3.2.0 removal of dev-toolkit).
+
+### ADR-047 Defect sweep: python launcher, promotion flow, history hygiene
+
+- Taxonomy-ID: ADR-T13
+- Status: accepted (after 3.1.0-dev.3; backlog `.sdlc/fix-20261211/backlog.json`, local).
+- Context: the audits of 2026-12-08 and 2026-12-09 left 272 open defects. Three of them needed a decision beyond a
+  local fix. (1) Hooks ran `python` or `python3` directly: on Windows `python3` is often the Microsoft Store stub,
+  on Linux and macOS `python` may be missing, so a blocking hook (secret guard, gate) silently did nothing or a
+  notice hook failed loudly. (2) `promote.py` merged with `-X theirs`, so a hotfix that existed only on the target
+  branch (an RSR on main) was overwritten without a word, and it pushed before any release pre-check ran.
+  (3) A private term removed from the working tree stays in the public history and tags (V092).
+- Decision:
+  - Every plugin with hooks ships its own POSIX sh launcher `hooks/run-py.sh`, and `hooks.json` calls
+    `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.sh" [--fail-closed] <script> ...`. The launcher picks `python3`, `python`
+    and `py -3` in that order by PATH lookup alone, with no `--version` probe per call. On Windows a `python3` /
+    `python` under a WindowsApps folder (the Store stub) is passed over for a later PATH entry; only when nothing else
+    exists is such a candidate probed once with `--version` (a real Store install). Advisory hooks exec the
+    interpreter. A blocking hook (`--fail-closed`: core secret guard, runguard gate) runs it as a waited child
+    instead: exit 0 and 2 pass through, and any other code (an interpreter on PATH that cannot start, 126, 127,
+    `py -3` with no runtime, a crash) blocks with exit 2 and a reason. With no interpreter, a blocking hook blocks with
+    exit 2 and a reason; every other hook exits 0 quietly. Documents give the command as `python3` (Windows: `python`
+    or `py -3`).
+  - `promote.py` merges without `-X theirs`. The only conflict it settles is the marketplace `metadata.version`
+    line; any other conflict aborts the merge and exits 1. After the version commit it runs
+    `release.py --stage <stage> --preflight` and pushes only when that passes; on any failure the local target branch
+    is reset to the commit it had before the run.
+  - The public history is not rewritten and nothing already pushed is force-pushed (user decision; V092 stays
+    deferred). Recurrence is prevented instead: `check_neutral.py --history <range>` checks the lines each commit
+    adds, and `release.py` (also through `promote.py --preflight`) runs it on `origin/<branch>..HEAD` as pre-check
+    4.7b, where a private term blocks every stage.
+  - Read-only review lanes get read-only agents (V147): the roster defaults of `review.lang.sql_mapper`, `.migration`
+    and `.schema` move from `data-db:sql-pro` / `data-db:database-architect` (no `tools`, write-capable) to
+    `data-db:database-reviewer` (Read, Grep, Glob, Bash), and the audit stages of `sql-db-audit`, `migration-verify`
+    and `db-diff` use agents without Write, Edit and Agent. Bash remains, so the read-only rule stays in the prompts.
+- Consequences: `taxcheck_meta.hooks` reports only hook script references that disappear (AC-038-2), so adding the
+  launcher reference is allowed. Harness fixed values that pinned the old command strings, the delegation-pilot tools
+  line, the implement.js sha1, README counts and the ADR count (`docs.decisions.adr.total`, 47) move under ADR-037
+  with this record. The harness drops `PYTHONIOENCODING` and `PYTHONUTF8` from case environments so hooks see the
+  platform encoding. Changed plugins get a patch version bump. After the regression check of this sweep
+  (`.sdlc/fix-20261211/regress-backlog.json`) the launchers no longer start a `--version` probe on every call: they
+  pick the interpreter by PATH lookup with sh built-ins alone, skipping a `python3` / `python` under a
+  WindowsApps folder on Windows (the Store stub) before `py -3`; only when nothing else exists is such a WindowsApps
+  candidate probed once. Since the second regression check (`regress2-backlog.json`, S02/S03) the `--fail-closed`
+  hooks wait for the interpreter and turn any exit code other than 0 and 2 into a block (exit 2), so a candidate that
+  is on PATH but cannot run Python no longer lets a blocking hook fail open; the core status line command is chosen
+  by `setup` in the same order. In the same check (S00/S01) the gate's `parallel :::` inputs spend the runner budget
+  too. The evaluation caps added there and in the third check (`EVAL_CAP`, `EVAL_CHARS_CAP`, `EVAL_DIRECT_CAP`) cut
+  nested unwrapping once spent, which let a harmless prefix turn a `rm -rf ~` two substitutions deep into G8 ask and
+  a harmless command into G8 or G0 (fourth check, `regress4-backlog.json` U01/U02/U05/U07). The gate now holds two
+  invariants against HEAD 2f51b70: no command gets a weaker decision, and a command HEAD allowed stays allowed unless
+  it is pathologically large or a runner hides a command the gate cannot name (fifth check, `regress5-backlog.json`
+  W01): a `parallel`, `xargs` or `find -exec` command whose name comes from `$(...)` or `$var`, or a runner line whose
+  substitutions or `sh -c` bodies go past `maxUnwrapDepth`, gets the G8 ask HEAD itself gives the same text written
+  as a plain command (`$(echo rm) -rf ~`); HEAD missed the runner forms (`xargs $(echo rm) -rf` was allowed).
+  Substitutions in a runner's arguments are still judged once, where the outer command is. Within one `evaluate` call every nested result (`_rules`, runner commands) is memoized
+  by all inputs it depends on (text, shell, depth and runner budgets, working directories, freeze on or off), and
+  each distinct nested text is parsed once, so repeated substitutions and the copies a `parallel :::` line makes
+  cost their distinct text only; nothing is skipped for size. Only the depth budgets bound what is judged:
+  `maxUnwrapDepth` for substitutions, the runner budget for runner nesting (a `parallel :::` line spends the runner
+  budget, not the substitution depth). When the distinct nested work passes `EVAL_WORK_CAP` (about 2 MB of distinct
+  nested text, or a `parallel :::` body of more than a thousand segments copied per input; rare, pathological input)
+  the call ends as G0 deny, fail-closed. The top-level text costs time linear in its length: PowerShell groups
+  (`(...)`, `$(...)`, `@(...)`, also inside double quotes) are each matched once from their opener (W00; before, every
+  group re-matched the rest of the line, so 4000 `$(...)` groups took about 10 s and a 218 KB nested script about
+  140 s; now 0.01 s and 0.5 s, with the same group list). Registry deletes (U00/U03/U06): only a trailing PowerShell component that
+  matches every name (`*`, `**`, `?*`, `*?`) counts as its parent key; a partial pattern (`MyApp*`, `[A-Z]*`, `*.*`)
+  keeps its depth (ask G2o below `HKCU\Software`), and a `-LiteralPath` value or a `reg.exe` key name is never read
+  as a wildcard. Cases: `fix_reg4-rg-gate.jsonl`, `fix_reg5-rg-gate.jsonl`; `fix_reg3-rg-gate.jsonl` t03.hkcu.class/stardot and
+  `fix_reg2-rg-gate.jsonl` s01.par10.rm move under ADR-037.
+  `rg_notify` (third check T00, redesigned in the fourth check U04/U08/U09/U17) takes as the result body the text
+  from the top-level `<result>` (the first one after the header) to the last `</result>`, and uses it only when the
+  whole body parses as one JSON object, so JSON strings in it may hold `<result>` or `</result>` literals (V204). A
+  body that does not parse gives no result, and no other `<result>` inside it is tried as a fallback, so the forged
+  notifications of R05/S05/T00 stay rejected. The header holds known elements (task-id, tool-use-id, output-file,
+  status, summary, usage and its children) and other well-nested elements in any order; the summary is free text and
+  may hold tag literals such as `</summary>`, which no longer drop a normal result. Only when the summary or the body
+  leaves more than one reading of the top-level `<result>` (a `</summary>` followed later by `<result>`) is the result
+  None (fail-safe: the abandoned rule of ADR-018 closes the unit). Cases: `fix_reg4-rg-rest.jsonl`.
+  The docs-governance `markdown_links.py` reads each line through the block quotes and list items that hold it, so a
+  link that wraps inside a quote within a list item (`- > ...` then `  > ...`) is found and a line indented four
+  columns past its container outside a paragraph (an indented code block) is not; tabs count as markdown-it counts
+  them, and fences, HTML blocks and reference definitions are read within those containers (fifth check W02,
+  `fix_reg5-domain.jsonl`). The design-eng skills are the repository owner's own work, `UNLICENSED` like core and
+  obsidian; its NOTICE says so and V179 (unconfirmed upstream licence) is closed by the author's confirmation of
+  2026-12-13.
+  Regression cases live in `scripts/hook_tests/fix_reg-<unit>.jsonl`, `fix_reg2-<unit>.jsonl`,
+  `fix_reg3-<unit>.jsonl`, `fix_reg4-<unit>.jsonl` and `fix_reg5-<unit>.jsonl`.
+- Alternatives rejected: rewriting the public history (breaks every clone and pinned tag; user decision), keeping
+  `-X theirs` with a post-merge diff report (a silent overwrite would still be pushed), one shared launcher in core
+  (runguard must work without core installed).
 
 ## Configuration keys
 

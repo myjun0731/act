@@ -29,8 +29,10 @@ Usage
            --data FILE (deprecated-plugins.json to read; for tests)
 A project or local settings file is written only when its real path (links resolved) is inside the project, and no
 file is written when it changed after it was read (size, mtime or sha256 differ): that file is skipped with a SKIP line.
-Exit code: 0 on success (with or without suggestions), 1 when a file cannot be read or written (nothing changed), or
-when a file was skipped for one of those two reasons (the others are written).
+Exit code: 0 on success (with or without suggestions), 1 when a file cannot be read (nothing changed), or when a
+file was skipped (outside the project, changed after the read) or could not be backed up or written. A backup or write
+failure does not stop the run: the other files are still processed, and the last line counts written, skipped and
+failed files, so a partly applied run is never reported as "nothing changed".
 """
 import argparse, hashlib, json, os, re, shutil, sys, tempfile, time
 from pathlib import Path
@@ -53,10 +55,18 @@ def fail(msg):
     sys.exit(1)
 
 
+def read_settings_text(p):
+    """Decode a settings file: UTF-16 when it starts with a UTF-16 BOM, otherwise UTF-8 with an optional BOM."""
+    raw = Path(p).read_bytes()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16")
+    return raw.decode("utf-8-sig")
+
+
 def load_json(p, default):
     """Read a JSON file; default when missing. Explain and exit when it is broken or not an object."""
     try:
-        data = json.loads(Path(p).read_text(encoding="utf-8"))
+        data = json.loads(read_settings_text(p))
     except FileNotFoundError:
         return default
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
@@ -236,7 +246,7 @@ def write_atomic(p, text, expect=None):
 
 
 def backup(p):
-    """Copy p to <name>.bak-migrate-<timestamp>[-n] next to it. Return the backup path; exit when the copy fails."""
+    """Copy p to <name>.bak-migrate-<timestamp>[-n] next to it. Return the backup path; OSError when the copy fails."""
     src = write_target(p)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     bak = src.with_name(f"{src.name}.bak-migrate-{stamp}")
@@ -244,10 +254,7 @@ def backup(p):
     while bak.exists():
         bak = src.with_name(f"{src.name}.bak-migrate-{stamp}-{n}")
         n += 1
-    try:
-        shutil.copy2(src, bak)
-    except OSError as e:
-        fail(f"{src.as_posix()} 백업을 만들 수 없습니다 ({e})")
+    shutil.copy2(src, bak)
     return bak
 
 
@@ -293,7 +300,7 @@ def main(argv=None):
         print(f"{TAG} preview {summary}. 아무것도 쓰지 않았습니다.{tail}")
         return 0
 
-    written = skipped = 0
+    written = skipped = failed = 0
     changed_msg = "읽은 뒤 파일이 바뀌었습니다; 쓰지 않음. 다시 실행하세요"
     for scope, label, p, obj, sugg, fp in files:
         if not sugg:
@@ -309,7 +316,12 @@ def main(argv=None):
         perms = obj["permissions"]
         for lst, i, _old, new in sugg:
             perms[lst][i] = new
-        bak = backup(p)
+        try:
+            bak = backup(p)
+        except OSError as e:
+            print(f"FAIL {scope} {label} (백업을 만들 수 없어 쓰지 않음: {e})")
+            failed += 1
+            continue
         print(f"BACKUP {scope} {label} -> {bak.name}")
         try:
             write_atomic(p, json.dumps(obj, ensure_ascii=False, indent=2) + "\n", expect=fp)
@@ -318,10 +330,15 @@ def main(argv=None):
             skipped += 1
             continue
         except OSError as e:
-            fail(f"{label} 를 쓸 수 없습니다 ({e}). 백업: {bak.as_posix()}")
+            # Keep going: earlier files may already be written, so never claim that nothing changed.
+            print(f"FAIL {scope} {label} (쓸 수 없음: {e}; 이 파일은 그대로. 백업: {bak.as_posix()})")
+            failed += 1
+            continue
         written += 1
-    print(f"{TAG} applied {summary} files={written} skipped={skipped}. 변경은 다음 세션부터 적용됩니다. 고아 항목은 지우지 않았습니다.")
-    return 1 if skipped else 0
+    tail = " FAIL 줄의 원인(권한·잠금 등)을 고친 뒤 --apply 를 다시 실행하세요." if failed else ""
+    print(f"{TAG} applied {summary} files={written} skipped={skipped} failed={failed}. "
+          f"변경은 다음 세션부터 적용됩니다. 고아 항목은 지우지 않았습니다.{tail}")
+    return 1 if skipped or failed else 0
 
 
 if __name__ == "__main__":

@@ -9,8 +9,8 @@ The per-skill classification lives in [tier-map.json](tier-map.json): `tier`, `p
 | # | Item | Decision |
 |---|---|---|
 | 1 | Scope | Tier A and B only. Tier C is excluded; tier-map keeps only the list |
-| 2 | Plugin structure | Domain skills go into the domain plugins lang-toolkit · web-frontend · mobile · infra-devops · data-db · web3 · ml · security · media-docs. Agent and process skills extend the existing agentic · sdlc · dev-toolkit |
-| 3 | Distribution | Opt-in. The domain plugins are not in allinone `dependencies`. A new plugin is registered in the marketplace together with its first skill. Skills added to agentic, sdlc or dev-toolkit do arrive with an allinone install |
+| 2 | Plugin structure | Domain skills go into the domain and stack plugins lang-toolkit · web-frontend · mobile · infra-devops · data-db · web3 · ml · security · media-docs. Agent skills go into agentic, pipeline skills into sdlc, and process skills into the role plugin of their stage: research · arch · build · qa · review · docs. dev-toolkit is a deprecated shell since 3.0.0 (removed in 3.2.0) and takes no new skills |
+| 3 | Distribution | Since 3.0.0 every domain, stack and role plugin is in allinone `dependencies`, so a skill added to any of them arrives with an allinone install. Only runguard and obsidian stay opt-in. A new plugin is registered in the marketplace together with its first skill; whether it joins allinone is set by its `allinone` flag in `docs/taxonomy/taxonomy.json` |
 | 4 | Source tracking | Skills are pinned to one source commit and compared by hand once a quarter. `scripts/gen_ecc_refs.py <checkout>` regenerates the source name list (`scripts/ecc_refs.json`) from the new commit, and `check_skills.py` re-checks against it. The NOTICE records the full 40-character SHA |
 | 5 | Healthcare and HIPAA skills | Excluded (tier `D`) |
 | 6 | Skills that call outside agents or commands | Rewritten to act sdlc workflows or act agents. When act has no matching agent, the stage runs as a general-purpose subagent and the agent's instructions ship inside the skill as `references/*-protocol.md` |
@@ -18,7 +18,7 @@ The per-skill classification lives in [tier-map.json](tier-map.json): `tier`, `p
 | 8 | Frontmatter standard | act's own lint, `scripts/check_skills.py` |
 | 9 | No license | Not accepted (tier `D`). A file whose original repository has no license has no basis for redistribution, whatever license the intermediate copy claims |
 | 10 | Real-money payments | A vendor-written skill that walks the user through real payments on a mainnet through an outside service is not accepted (tier `D`) |
-| 11 | Apple-platform (iOS/macOS) items | Out of scope (tier `D`). Skills and agents that assume Xcode or Apple frameworks are not carried, macOS-only installer scripts are dropped, and iOS build steps are removed from build-resolver agents. dev-toolkit `review-changes` and sdlc `review` do not route `.swift` files to a Swift reviewer |
+| 11 | Apple-platform (iOS/macOS) items | Out of scope (tier `D`). Skills and agents that assume Xcode or Apple frameworks are not carried, macOS-only installer scripts are dropped, and iOS build steps are removed from build-resolver agents. review `review-changes` and sdlc `review` do not route `.swift` files to a Swift reviewer |
 | 12 | Skills that need code outside their directory | Tier C. A skill that only works by running a script from the source repository root, such as a local browser canvas server, cannot work on its own |
 
 ## Tiers

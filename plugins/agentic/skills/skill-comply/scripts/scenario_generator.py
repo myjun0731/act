@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from scripts.utils import extract_yaml
+from scripts.utils import extract_yaml, run_text_claude
 
 PROMPTS_DIR = Path(__file__).parent.parent / "prompts"
 
@@ -41,13 +41,7 @@ def generate_scenarios(
         .replace("{spec_yaml}", spec_yaml)
     )
 
-    result = subprocess.run(
-        ["claude", "-p", "--model", model, "--output-format", "text"],
-        input=prompt,
-        capture_output=True,
-        encoding="utf-8",
-        timeout=120,
-    )
+    result = run_text_claude(prompt, model, timeout=120)
 
     if result.returncode != 0:
         raise RuntimeError(  # the CLI often reports auth/usage errors on stdout with an empty stderr

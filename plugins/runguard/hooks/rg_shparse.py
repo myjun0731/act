@@ -62,13 +62,43 @@ _WRAPPERS = {
     "flock": {"-w", "-E", "--wait", "--timeout", "--conflict-exit-code"},
     "chrt": {"-T", "-P", "-D", "--sched-runtime", "--sched-period", "--sched-deadline"},
     "taskset": set(),
+    "pkexec": {"--user"},
+    "builtin": set(),
+    # watch joins its operands and runs them with sh -c, so the words after its options are the command
+    "watch": {"-n", "--interval", "-q", "--equexit"},
 }
+# Execution wrappers that run their operands as a command but are not in the transparent-wrapper table above
+# (tracers, namespace / privilege / sandbox launchers): same handling, valued options listed per name.
+_EXEC_WRAPPERS = {
+    "strace": {"-o", "-e", "-p", "-P", "-s", "-a", "-b", "-E", "-I", "-O", "-S", "-u", "-X", "--output",
+               "--signal", "--trace", "--attach", "--user", "--string-limit"},
+    "ltrace": {"-o", "-e", "-p", "-a", "-A", "-D", "-F", "-l", "-n", "-s", "-u", "-w", "-x", "--output", "--library"},
+    "unshare": {"-S", "-G", "-R", "-w", "--setuid", "--setgid", "--root", "--wd"},
+    "nsenter": {"-t", "-S", "-G", "--target", "--setuid", "--setgid"},
+    "setpriv": {"--reuid", "--regid", "--ruid", "--rgid", "--euid", "--egid", "--groups", "--inh-caps",
+                "--ambient-caps", "--bounding-set", "--securebits", "--pdeathsig", "--selinux-label",
+                "--apparmor-profile", "--landlock-access", "--landlock-rule", "--seccomp-filter"},
+    "systemd-run": {"-p", "-u", "-M", "-H", "-E", "--property", "--unit", "--machine", "--host", "--setenv",
+                    "--description", "--slice", "--uid", "--gid", "--working-directory", "--nice", "--service-type",
+                    "--on-active", "--on-boot", "--on-startup", "--on-unit-active", "--on-unit-inactive",
+                    "--on-calendar", "--timer-property", "--path-property", "--socket-property"},
+    "firejail": set(),
+    "fakeroot": {"-l", "-s", "-i", "-b", "--lib", "--faked"},
+    "xvfb-run": {"-n", "-f", "-e", "-s", "-p", "--server-num", "--auth-file", "--error-file", "--server-args",
+                 "--xauth-protocol"},
+}
+_RUNUSER_VALUED = {"-u", "--user", "-g", "--group", "-G", "--supp-group", "-s", "--shell", "-w",
+                   "--whitelist-environment"}
+_SCRIPT_VALUED = {"-E", "--echo", "-I", "--log-in", "-O", "--log-out", "-B", "--log-io", "-T", "--log-timing",
+                  "-m", "--logging-format", "-o", "--output-limit"}
+_GIT_CONFIG_ENV_RE = re.compile(r"GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)")
 # wrappers that take this many positional operands before the wrapped command
 _WRAPPER_POSITIONAL = {"timeout": 1, "chroot": 1, "flock": 1, "chrt": 1, "taskset": 1}
 
 _PS_ALIAS = {"rm": "remove-item", "del": "remove-item", "erase": "remove-item", "rd": "remove-item",
              "rmdir": "remove-item", "ri": "remove-item", "iex": "invoke-expression", "iwr": "invoke-webrequest",
-             "irm": "invoke-restmethod", "sal": "set-alias", "nal": "new-alias"}
+             "irm": "invoke-restmethod", "sal": "set-alias", "nal": "new-alias", "gci": "get-childitem",
+             "dir": "get-childitem", "ls": "get-childitem"}
 
 # cmdlet -> {param: is_switch}
 _PS_COMMON = {"verbose": True, "debug": True, "whatif": True, "confirm": True, "erroraction": False,
@@ -94,6 +124,9 @@ _PS_PARAMS = {
     "stop-computer": {"computername": False, "force": True, "credential": False},
     "restart-computer": {"computername": False, "force": True, "credential": False, "wait": True},
 }
+# FileSystem provider dynamic parameters: PowerShell resolves a prefix against the static parameters first, so
+# "gci -r" is -Recurse although -ReadOnly shares the prefix
+_PS_DYNAMIC = {"get-childitem": {"attributes", "followsymlink", "directory", "file", "hidden", "readonly", "system"}}
 _PS_PALIAS = {"lp": "literalpath", "pspath": "literalpath", "ea": "erroraction", "wa": "warningaction",
               "ev": "errorvariable", "ov": "outvariable", "wi": "whatif", "cf": "confirm", "vb": "verbose",
               "db": "debug", "s": "recurse"}
@@ -866,11 +899,27 @@ def _subst_bodies(text):
     return [b for b in out if b.strip()]
 
 
-def _strip_wrappers(words, nested=None):
+def _assign_signal(v, sig):
+    """A K=V prefix that defines git configuration through the environment (GIT_CONFIG_COUNT/KEY_n/VALUE_n,
+    GIT_CONFIG_PARAMETERS) leaves the "git_config_env" signal: an alias defined there hides what "git <name>" runs."""
+    if sig is not None and _GIT_CONFIG_ENV_RE.fullmatch(v.split("=", 1)[0].split("[", 1)[0].rstrip("+")):
+        _add(sig, "git_config_env")
+
+
+def _joined(words):
+    """One word holding words joined by spaces (the text a wrapper hands to sh -c)."""
+    return _W(" ".join(w.v for w in words), any(w.q for w in words), any(w.sub for w in words),
+              any(w.var for w in words))
+
+
+def _strip_wrappers(words, nested=None, sig=None):
     """Step 5 (bash): drop K=V prefixes and sudo/env/nohup/... wrappers with their options.
 
     An assignment whose value carries a substitution is dropped too (design 2.10 step 8: a substitution outside the
     verb is not opaque); the substitution bodies are appended to nested so the caller evaluates them as commands.
+    sig (a signal list) receives "git_config_env" when a dropped assignment configures git through the environment.
+    Wrappers that run a shell command string (su / runuser -c, sg, script -c, watch without -x) become sh -c CMD so
+    the caller's sh -c unwrapping parses the string.
     """
     if nested is None:
         nested = []
@@ -881,15 +930,46 @@ def _strip_wrappers(words, nested=None):
         if _ASSIGN_RE.match(w.v):
             if w.sub:
                 nested.extend(_subst_bodies(w.v))
+            _assign_signal(w.v, sig)
             words = words[1:]
             continue
         if w.sub or w.var:
             break
         name = _verb_name(w.v, "bash")
-        if name not in _WRAPPERS:
+        if name == "runuser" and _runuser_exec(words[1:]) is not None:
+            # runuser -u USER [opts] [--] CMD ARGS execs CMD directly: continue with CMD as the verb
+            words = _runuser_exec(words[1:])
+            continue
+        if name in ("su", "runuser"):
+            # su [opts] [user] -c CMD runs CMD through the target user's shell: hand it to the sh -c unwrapping
+            body = _su_command(words[1:])
+            if body is None:
+                break
+            words = [_W("sh"), _W("-c"), body]
             break
-        valued = _WRAPPERS[name]
+        if name == "sg":
+            # sg [-] GROUP [-c] CMD runs CMD with /bin/sh -c
+            rest = words[1:]
+            if rest and rest[0].v == "-" and not rest[0].st:
+                rest = rest[1:]
+            rest = rest[1:]
+            if rest and rest[0].v == "-c" and not rest[0].st:
+                rest = rest[1:2]
+            if not rest or any(x.st for x in rest):
+                break
+            words = [_W("sh"), _W("-c"), _joined(rest)]
+            break
+        if name == "script":
+            body = _script_command(words[1:])
+            if body is None:
+                break
+            words = [_W("sh"), _W("-c"), body]
+            break
+        if name not in _WRAPPERS and name not in _EXEC_WRAPPERS:
+            break
+        valued = _WRAPPERS[name] if name in _WRAPPERS else _EXEC_WRAPPERS[name]
         words = words[1:]
+        direct = False  # watch -x / --exec runs the operands without sh -c
         while words:
             a = words[0].v
             if a == "--":
@@ -898,8 +978,12 @@ def _strip_wrappers(words, nested=None):
             if name == "env" and _ASSIGN_RE.match(a):
                 if words[0].sub:
                     nested.extend(_subst_bodies(a))
+                _assign_signal(a, sig)
                 words = words[1:]
                 continue
+            if name == "watch" and not words[0].st and (a == "--exec" or (
+                    a.startswith("-") and not a.startswith("--") and a not in valued and "x" in a[1:])):
+                direct = True
             if name == "env" and (a in ("-S", "--split-string") or a.startswith("--split-string=")):
                 text = a.partition("=")[2] if a.startswith("--split-string=") else (
                     words[1].v if len(words) > 1 else "")
@@ -910,6 +994,16 @@ def _strip_wrappers(words, nested=None):
                 words = words[2:] if a in valued else words[1:]
                 continue
             break
+        if name == "watch" and not direct and words:
+            # watch joins its operands with spaces and runs the result with sh -c ("watch 'rm -rf x; ls'"). One
+            # operand is that command string; with several, the words stay the command (as before) and the joined
+            # line is also handed to the caller as a nested command, so neither reading is missed.
+            if any(x.st for x in words):
+                break
+            if len(words) == 1:
+                words = [_W("sh"), _W("-c"), words[0]]
+                break
+            nested.append(_joined(words).v)
         skip = _WRAPPER_POSITIONAL.get(name, 0)
         if skip and len(words) > skip:
             words = words[skip:]
@@ -918,6 +1012,90 @@ def _strip_wrappers(words, nested=None):
             # body is parsed with the full parser (never a plain whitespace split)
             words = [_W("sh"), _W("-c")] + words[1:]
     return words
+
+
+_SU_VALUED = {"-s", "--shell", "-g", "--group", "-G", "--supp-group", "-w", "--whitelist-environment"}
+
+
+def _runuser_exec(words):
+    """runuser -u USER [opts] [--] CMD ARGS: the words from CMD on, or None when runuser has no -u / --user (then it
+    behaves like su) or carries -c (a shell command string, handled like su)."""
+    k, user = 0, False
+    while k < len(words):
+        w = words[k]
+        a = w.v
+        if w.st:
+            return None
+        if a == "--":
+            k += 1
+            break
+        if not a.startswith("-") or a == "-":
+            break
+        if a in ("-c", "--command") or a.startswith("--command=") or (
+                not a.startswith("--") and a not in _RUNUSER_VALUED and "c" in a[1:]):
+            return None
+        if a in ("-u", "--user") or a.startswith("--user="):
+            user = True
+        k += 2 if a in _RUNUSER_VALUED else 1
+    return words[k:] if user and k < len(words) else None
+
+
+def _script_command(words):
+    """The -c / --command word of script's arguments (a _W), or None when script starts an interactive shell."""
+    k = 0
+    while k < len(words):
+        w = words[k]
+        a = w.v
+        if w.st:
+            return None
+        if a in ("-c", "--command"):
+            return words[k + 1] if k + 1 < len(words) else None
+        if a.startswith("--command="):
+            return _W(a.partition("=")[2], w.q, w.sub, w.var)
+        if a in _SCRIPT_VALUED:
+            k += 2
+            continue
+        if a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
+            rest = a[a.index("c", 1) + 1:]
+            if rest:
+                return _W(rest, w.q, w.sub, w.var)
+            return words[k + 1] if k + 1 < len(words) else None
+        k += 1
+    return None
+
+
+def _su_command(words):
+    """The -c / --command word of su's arguments (a _W), or None when su starts an interactive shell."""
+    k = 0
+    while k < len(words):
+        w = words[k]
+        a = w.v
+        if w.st:
+            return None
+        if a in ("-c", "--command"):
+            return words[k + 1] if k + 1 < len(words) else None
+        if a.startswith("--command="):
+            return _W(a.partition("=")[2], w.q, w.sub, w.var)
+        if a in _SU_VALUED:
+            k += 2
+            continue
+        if a.startswith("-") and not a.startswith("--") and "c" in a[1:]:
+            rest = a[a.index("c", 1) + 1:]
+            if rest:
+                return _W(rest, w.q, w.sub, w.var)
+            return words[k + 1] if k + 1 < len(words) else None
+        k += 1
+    return None
+
+
+def _cmd_switch(a):
+    """A cmd.exe switch with the leading slashes folded: Git Bash (MSYS) turns "/c" into a path, so a command that
+    really runs from the Bash tool spells it "//c". Anything that is not a one-letter switch is returned as is."""
+    if a.startswith("//"):
+        folded = "/" + a.lstrip("/")
+        if re.match(r"^/[A-Za-z](:.*)?$", folded):
+            return folded
+    return a
 
 
 def _strip_ps_assign(words):
@@ -986,6 +1164,9 @@ def _ps_params(verb, words):
             name = _PS_PALIAS[name]
         else:
             cands = [p for p in table if p.startswith(name)]
+            if len(cands) > 1:
+                static = [p for p in cands if p not in _PS_DYNAMIC.get(verb, ())]
+                cands = static if len(static) == 1 else cands
             if len(cands) == 1:
                 name = cands[0]
         switch = table.get(name, name in _PS_SWITCH_ANY)
@@ -1027,7 +1208,7 @@ def _unwrap(verb, argw, params, shell, sig):
         return None
     if verb == "cmd":
         for k, w in enumerate(argw):
-            a = w.v.lower()
+            a = _cmd_switch(w.v).lower()
             if a in ("/c", "/k", "/r"):
                 rest = argw[k + 1:]
                 return (" ".join(x.v for x in rest), "cmd") if rest else None
@@ -1087,7 +1268,7 @@ def _parse_into(text, shell, depth, max_depth, out, sig, orphans):
             carry = define
         assign_subs = []
         if shell == "bash":
-            words = _strip_wrappers(words, assign_subs)
+            words = _strip_wrappers(words, assign_subs, sig)
         elif shell == "pwsh":
             words = _ps_assign_split(words)
         for body in assign_subs:

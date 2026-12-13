@@ -35,7 +35,7 @@ truth and never create a second document merely to satisfy a default role.
 |---|---|
 | Adopt or maintain a constitution, map, status, and history spine | `living-docs-governance` |
 | Record a hard-to-reverse architecture decision | `architecture-decision-records` |
-| Preserve an executable regression for an important defect | `ai-regression-testing` (dev-toolkit) |
+| Preserve an executable regression for an important defect | `qa:ai-regression-testing` |
 | Define a verifiable goal and feedback loop | (if the agentic plugin is installed) `agentic:loop-design-check` |
 | Check mapped roles, local links, ADR indexes, TEST-IDs, or possible orphan docs | Run the bundled read-only audit |
 
@@ -50,6 +50,9 @@ verification step. Invoke the bundled script from the plugin root:
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/docs-governance/scripts/audit-docs.py" --root <repository> --scope full
 ```
+
+`python3` here means a real Python 3 interpreter (Windows: `python` or `py -3`; the
+`python3` on a default Windows PATH is often a Store alias stub that runs nothing).
 
 Available scopes are `spine`, `context`, `adr`, `artifacts`, `modules`, and `full`.
 For module evidence, select real business boundaries explicitly; directories

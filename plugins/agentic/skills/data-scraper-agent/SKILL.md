@@ -175,21 +175,6 @@ Before marking the agent complete:
 
 ---
 
-## Real-World Examples
-
-```
-"Build me an agent that monitors Hacker News for AI startup funding news"
-"Scrape product prices from 3 e-commerce sites and alert when they drop"
-"Track new GitHub repos tagged with 'llm' or 'agents' — summarise each one"
-"Collect Chief of Staff job listings from LinkedIn and Cutshort into Notion"
-"Monitor a subreddit for posts mentioning my company — classify sentiment"
-"Scrape new academic papers from arXiv on a topic I care about daily"
-"Track sports fixture results and keep a running table in Google Sheets"
-"Build a real estate listing watcher — alert on new properties under ₹1 Cr"
-```
-
----
-
 ## Reference Implementation
 
 A complete working agent built with this exact architecture would collect from 4+ sources,
@@ -204,4 +189,5 @@ and run on GitHub Actions for cents a day. Follow Steps 1–10 above to build yo
 - [references/implementation-ai.md](references/implementation-ai.md) — Steps 4–6 (Claude client, pipeline, batches, feedback).
 - [references/implementation-run.md](references/implementation-run.md) — Steps 7–10 (storage, `main.py`, Actions, `config.yaml`) and `requirements.txt`.
 - [references/scraping-patterns.md](references/scraping-patterns.md) — REST, HTML, RSS, pagination, Playwright and Firecrawl fetch patterns. Read when writing a source connector.
+- [references/example-requests.md](references/example-requests.md) — typical requests (news, prices, repos, jobs, papers). Read when scoping the goal in Step 1.
 - [references/cost-and-limits.md](references/cost-and-limits.md) — token prices, per-1,000-item estimates, free-tier limits. Read when estimating cost or picking a schedule.

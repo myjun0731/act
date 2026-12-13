@@ -44,7 +44,7 @@ claude plugin uninstall dev-toolkit@act
 claude plugin uninstall <쓰지 않는 플러그인>@act
 ```
 
-상시 토큰(`claude plugin details`의 Always-on, `docs/taxonomy/cost-measured.json`)으로 보면 2.1.0의 dev-toolkit 하나가 6,190이었고, 3.0.0 껍데기와 13개 의존의 합은 18,626이다. 비용이 큰 쪽은 lang-toolkit(4,849)과 agentic(3,605)이다. 처음부터 필요한 것만 설치하려면 dev-toolkit 대신 역할 플러그인을 직접 설치한다. 예: 설계·구현·리뷰만 쓰면 `arch`, `build`, `review`.
+상시 토큰(`claude plugin details`의 Always-on, `docs/taxonomy/cost-measured.json`)으로 보면 2.1.0의 dev-toolkit 하나가 6,190이었고, 지금 껍데기와 13개 의존의 합은 16,660이다(3.1.0에서 ADR-046 축소 뒤 다시 잰 값, 3.0.0 측정 때는 18,626). 비용이 큰 쪽은 lang-toolkit(4,498)과 agentic(3,249)이다. 처음부터 필요한 것만 설치하려면 dev-toolkit 대신 역할 플러그인을 직접 설치한다. 예: 설계·구현·리뷰만 쓰면 `arch`, `build`, `review`.
 
 ## 롤백
 

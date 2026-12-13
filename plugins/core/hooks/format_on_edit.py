@@ -4,16 +4,25 @@
   package.json) and the project has node_modules/prettier; otherwise it is a silent no-op.
 - Uses the node_modules/prettier closest to the edited file (works in sub-packages and monorepos
   that differ from the session folder).
+- The config is searched only inside the session workspace: a ~/.prettierrc or a "prettier" key in a package.json
+  above the workspace does not make a project without its own config get formatted.
 - Runs only when both the run folder and the edited file are inside the session workspace and outside
-  node_modules (it never runs prettier from someone else's repository or a dependency tree).
+  node_modules, and no nested repository (a folder with .git) lies between them and the workspace: it never runs
+  prettier from someone else's repository (a clone inside the workspace) or a dependency tree.
+- prettier runs in the config folder (when it is inside the workspace), so a sub-package's .prettierignore applies
+  even when prettier is hoisted to the monorepo root. The ignore files of the folder prettier is installed in (the
+  monorepo root) keep applying as well: prettier 3 gets every existing .gitignore/.prettierignore of both folders as
+  --ignore-path (each read relative to its own folder); prettier 2 and older, which take one ignore file, get the root
+  .prettierignore when the config folder has none.
+- stdin is read as UTF-8 bytes whatever the console code page is (non-ASCII paths on cp949 consoles).
 - Runs prettier's JS entry point directly with node instead of npx (a .cmd shim), so no shell or
   cmd.exe is involved and characters such as & or | in a file name are not read as commands.
 Safety: projects without a prettier config are never touched."""
 import sys, json, os, subprocess, shutil
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
@@ -32,10 +41,13 @@ def _pkg_has_prettier(d):
     except Exception:
         return False
 
-def find_prettier_root(start):
-    """Return the closest ancestor directory that has a prettier config (None if there is none)."""
+def find_prettier_root(start, stop=None):
+    """Return the closest ancestor directory that has a prettier config (None if there is none). With stop, the
+    search never leaves that folder (a config above the workspace does not count)."""
     d = os.path.dirname(os.path.abspath(start))
     for _ in range(25):
+        if stop is not None and not _inside(os.path.realpath(d), os.path.realpath(stop)):
+            break
         if any(os.path.exists(os.path.join(d, n)) for n in CFG_NAMES) or _pkg_has_prettier(d):
             return d
         parent = os.path.dirname(d)
@@ -62,6 +74,20 @@ def _inside(child, parent):
     except ValueError:  # different drive
         return False
 
+def _nested_repo(p, ws):
+    """True when a folder from p (a folder) up to but not including ws holds .git (a nested repository or clone)."""
+    d = p
+    for _ in range(64):
+        if os.path.normcase(d) == os.path.normcase(ws) or not _inside(d, ws):
+            return False
+        if os.path.lexists(os.path.join(d, ".git")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:
+            return False
+        d = parent
+    return True
+
 def trusted_run_dir(path, root, workspace):
     """Folder to run prettier in. Its node_modules/prettier code gets executed, so only a folder inside the
     session workspace and outside node_modules (someone else's package tree) is allowed: editing a file in a
@@ -76,7 +102,40 @@ def trusted_run_dir(path, root, workspace):
         rel = os.path.relpath(p, ws)
         if "node_modules" in rel.replace("\\", "/").split("/"):
             return None
+    if _nested_repo(run_dir, ws) or _nested_repo(os.path.dirname(target), ws):
+        return None
     return run_dir
+
+def work_dir(root, run_dir, workspace):
+    """Folder prettier runs in: the config folder when it is inside the workspace (its .prettierignore applies),
+    else run_dir."""
+    r = os.path.realpath(root)
+    return r if _inside(r, os.path.realpath(workspace)) else run_dir
+
+IGNORE_NAMES = (".gitignore", ".prettierignore")
+
+def prettier_major(run_dir):
+    """Major version of run_dir/node_modules/prettier (0 when unknown)."""
+    try:
+        with open(os.path.join(run_dir, "node_modules", "prettier", "package.json"), encoding="utf-8") as f:
+            v = json.load(f).get("version")
+        return int(str(v).split(".", 1)[0])
+    except Exception:
+        return 0
+
+def ignore_args(cwd, run_dir, major):
+    """--ignore-path arguments so the ignore files of both the run folder (cwd, prettier's default) and run_dir (where
+    prettier is installed, the monorepo root) apply. prettier 3 accepts several and reads ./.gitignore and
+    ./.prettierignore by default, so all existing ones are listed; older versions take one .prettierignore."""
+    if os.path.normcase(cwd) == os.path.normcase(run_dir):
+        return []                         # prettier's own defaults already read cwd's ignore files
+    if major >= 3:
+        files = [os.path.join(d, n) for d in (cwd, run_dir) for n in IGNORE_NAMES if os.path.isfile(os.path.join(d, n))]
+        return [a for f in files for a in ("--ignore-path", f)]
+    if os.path.isfile(os.path.join(cwd, ".prettierignore")):
+        return []
+    f = os.path.join(run_dir, ".prettierignore")
+    return ["--ignore-path", f] if os.path.isfile(f) else []
 
 def prettier_entry(run_dir):
     """JS entry point named by the package.json bin of run_dir/node_modules/prettier. None if it points outside the package folder."""
@@ -97,7 +156,7 @@ def prettier_entry(run_dir):
 
 def main():
     try:
-        data = json.load(sys.stdin)
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception:
         sys.exit(0)
     if not isinstance(data, dict):
@@ -112,10 +171,11 @@ def main():
         sys.exit(0)
     if os.path.splitext(path)[1].lower() not in EXTS:
         sys.exit(0)
-    root = find_prettier_root(path)
+    ws = data.get("cwd") if isinstance(data.get("cwd"), str) and data.get("cwd") else os.getcwd()
+    root = find_prettier_root(path, ws)
     if not root:
         sys.exit(0)
-    run_dir = trusted_run_dir(path, root, data.get("cwd") or os.getcwd())
+    run_dir = trusted_run_dir(path, root, ws)
     if not run_dir:
         sys.exit(0)
     entry = prettier_entry(run_dir)
@@ -126,8 +186,9 @@ def main():
         # Run prettier's entry point directly with node, not through npx (a .cmd shim). On Windows cmd.exe
         # re-parses a .cmd file's arguments, so characters such as & or | in a file name could be injected as
         # commands (the BatBadBut class of bugs).
-        subprocess.run([node, entry, "--write", os.path.realpath(path)],
-                       cwd=run_dir, capture_output=True, timeout=30, shell=False)
+        cwd = work_dir(root, run_dir, ws)
+        subprocess.run([node, entry, "--write"] + ignore_args(cwd, run_dir, prettier_major(run_dir))
+                       + [os.path.realpath(path)], cwd=cwd, capture_output=True, timeout=30, shell=False)
     except Exception:
         pass
     sys.exit(0)

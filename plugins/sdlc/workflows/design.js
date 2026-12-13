@@ -1,7 +1,7 @@
 export const meta = {
   name: 'design',
   description: 'SDLC design phase: approaches from different angles → write the design document → judge-panel scoring → keep revising until the user-specified quality is reached → extract the implementation task list (02-tasks.json)',
-  whenToUse: 'Step 2 of /sdlc:pipeline (user gate). Run after the analysis document (01-analysis.md) is approved. args: { dir, analysis, quality:{...} (a string is read as {level}), feedback, previous }.',
+  whenToUse: 'Step 2 of /sdlc:pipeline (user gate). Run after the analysis document (01-analysis.md) is approved. args: { dir (required; malformed args end the step with status error), analysis, quality:{...} (a string is read as {level}), feedback, previous }.',
   phases: [
     { title: 'Approaches', detail: 'Approaches from three angles: MVP, scalability, minimum risk' },
     { title: 'Write', detail: 'Write the design draft / revised version' },
@@ -55,15 +55,15 @@ const ROSTER_DEFAULT = Object.freeze(Object.assign(Object.create(null), {
   'review.lang.go/agent': 'lang-toolkit:go-reviewer',
   'review.lang.java/agent': 'lang-toolkit:java-reviewer',
   'review.lang.kotlin/agent': 'lang-toolkit:kotlin-reviewer',
-  'review.lang.migration/agent': 'data-db:database-architect',
+  'review.lang.migration/agent': 'data-db:database-reviewer',
   'review.lang.php/agent': 'lang-toolkit:php-reviewer',
   'review.lang.python/agent': 'lang-toolkit:python-reviewer',
   'review.lang.python_django/agent': 'lang-toolkit:django-reviewer',
   'review.lang.python_fastapi/agent': 'lang-toolkit:fastapi-reviewer',
   'review.lang.ruby/agent': 'lang-toolkit:ruby-reviewer',
   'review.lang.rust/agent': 'lang-toolkit:rust-reviewer',
-  'review.lang.schema/agent': 'data-db:database-architect',
-  'review.lang.sql_mapper/agent': 'data-db:sql-pro',
+  'review.lang.schema/agent': 'data-db:database-reviewer',
+  'review.lang.sql_mapper/agent': 'data-db:database-reviewer',
   'review.migration/workflow': 'data-db:migration-verify',
   'review.premerge/workflow': 'review:pre-merge-gate',
   'review.security/agent': 'security:security-reviewer',
@@ -147,6 +147,16 @@ const Q = resolveQuality(A.quality, DEFAULT_CRITERIA)
 Q.notes.forEach((n) => log(`⚠ ${n}`))
 log(`Goal: weighted mean ≥ ${Q.target}, per-criterion floor ≥ ${Q.floor}, ${Q.mustHave.length} must-have item(s), ${Q.judges} judge(s), at most ${Q.maxRounds} round(s)`)
 
+// Arguments: malformed args end the step before any agent runs (no fallback to a default folder)
+const ARG_ERRORS = argErrors(args, { analysis: 'string', feedback: 'string', previous: 'string' })
+if (ARG_ERRORS.length) {
+  log(`✖ invalid args — ${ARG_ERRORS.join('; ')}`)
+  return wfResult({ phase: 'design', passed: false, stopReason: 'bad-args', argErrors: ARG_ERRORS },
+    { status: 'error', error: `invalid args: ${ARG_ERRORS.join('; ')}`, signals: { qualityPassed: false } })
+}
+// Run facts the user should see at the gate even though the step ran to the end (for example: every approach agent failed)
+const WARNINGS = []
+
 // ---------------------------------------------------------------------------
 // 1) Approaches (skipped when previous is given)
 // ---------------------------------------------------------------------------
@@ -195,6 +205,11 @@ if (!A.previous) {
   }
   approaches = (await parallel(ANGLES.map((g) => () => approachOf(g)))).filter(Boolean)
   log(`${approaches.length} approach(es)`)
+  if (approaches.length < ANGLES.length) {
+    WARNINGS.push(approaches.length ? `${ANGLES.length - approaches.length} of ${ANGLES.length} design approach agents returned no result — the design compared only ${approaches.length} approach(es)`
+      : 'every design approach agent returned no result — the design was written without compared approaches')
+    log(`⚠ ${WARNINGS[WARNINGS.length - 1]}`)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +221,7 @@ const TEMPLATE =
   '## 2. Structure (components, data model, interface/API signatures, flow)\n' +
   '## 3. Requirement traceability table (REQ/AC → design element → TASK → TC, as a table)\n' +
   '## 4. File change plan (new/modified files and why)\n' +
-  '## 5. Task breakdown — TASK-01 format: title, target files, prerequisite tasks, covered AC, completion condition. Where possible, different tasks should not touch the same files.\n' +
+  '## 5. Task breakdown — TASK-01 format: title, target files, prerequisite tasks, covered AC, completion condition, kind (edit = code change an agent can make; spike = time-boxed investigation or PoC; gate = a check or approval step; manual = done by a person, e.g. running a production DB migration), executor (workflow = the implement workflow may do it; session = the session or a person does it). Where possible, different tasks should not touch the same files; put an edit of a shared registration file (build file, route table, index) in one integration task instead of every task.\n' +
   '## 6. Test strategy — TC-01 format: covered AC, kind (unit/integration/E2E), test file location, run command\n' +
   '## 7. Risks, mitigation, rollback'
 
@@ -265,6 +280,9 @@ if (result.bestPath) {
             dependsOn: { type: 'array', items: { type: 'string' } },
             acceptance: { type: 'array', items: { type: 'string' } },
             details: { type: 'string' },
+            // the implement workflow runs only kind edit + executor workflow; everything else comes back to the session (AC-017-1)
+            kind: { type: 'string', enum: ['edit', 'spike', 'gate', 'manual'] },
+            executor: { type: 'string', enum: ['workflow', 'session'] },
           },
         },
       },
@@ -273,21 +291,27 @@ if (result.bestPath) {
   tasks = await agent(
     `Copy the content of ${result.bestPath} verbatim to ${FINAL} (overwrite). Then read the "## 5. Task breakdown" section of ${FINAL} and the "## 6. How to build and test" section of the analysis document ${analysis} (find each section by its number if its heading is not in English), and ` +
       `return the task list in structured form (keep id as TASK-xx, files as paths relative to the repository root, acceptance as the decision sentences of the covered AC, details as a summary of implementation guidance). ` +
+      'Give every task kind and executor: kind "edit" for a code change an agent can make in the target files, "spike" for an investigation or PoC, "gate" for a check or approval step, "manual" for work a person must do (production data or DB changes, deployments, credentials, external systems); executor "workflow" only for kind "edit" that needs no person, otherwise "session". When the design states a kind, keep it. ' +
       `Also save the same JSON to ${TASKS}.`,
     { schema: TASKS_SCHEMA, model: 'sonnet', phase: 'Finalize', label: 'extract task list' },
   )
   log(`${tasks && tasks.tasks ? tasks.tasks.length : 0} task(s) extracted`)
 }
 const designPath = result.bestPath ? (tasks ? FINAL : result.bestPath) : null  // if the copy+extract agent fails, the round version path instead of a missing FINAL
-// The quality verdict (passed, score) is a gate input, not a workflow failure. No document at all is an error; a failed copy+extract returns the round path
-// with tasksPath null (implement then extracts the tasks from the design document itself).
+// The quality verdict (passed, score) is a gate input, not a workflow failure. No document at all is an error. A failed copy+extract is an
+// error too (V049): ${FINAL} and ${TASKS} were not updated, and implement, test and review read those fixed paths, so an older design
+// (or an older task list) would be implemented. The best round path is still returned so the session can show it and re-run finalize.
+const finalizeError = (result.bestPath && !tasks) ? `final copy / task extraction failed — ${FINAL} and ${TASKS} were not updated (they may hold an older design); the best round version is ${result.bestPath}` : null
+if (finalizeError) log(`✖ ${finalizeError}`)
 return wfResult(Object.assign({
   phase: 'design',
   tasksPath: tasks ? TASKS : null,
   taskCount: tasks && tasks.tasks ? tasks.tasks.length : 0,
+  finalizeError: finalizeError,
+  warnings: WARNINGS,
 }, result, Q.notes.length ? { notes: Q.notes } : {}), {
-  status: (result.error || !designPath) ? 'error' : 'ok',
-  error: result.error || 'no design document was written',
+  status: (result.error || !designPath || finalizeError) ? 'error' : 'ok',
+  error: result.error || finalizeError || 'no design document was written',
   artifacts: designPath ? [{ path: designPath, kind: 'report' }].concat(tasks ? [{ path: TASKS, kind: 'data' }] : []) : [],
   signals: { qualityPassed: !!result.passed, score: result.score },
   written: !!designPath,
@@ -518,6 +542,33 @@ async function qualityLoop(opt) {
     rounds: history.length,
     history: history,
   }
+}
+
+// ===========================================================================
+// Shared: argument check (identical in design, implement, test, review, report and deliver — workflows cannot import)
+// ===========================================================================
+// A step never falls back to a default folder or a default scope when its args are malformed: a non-object args (for example
+// the string "dir=.sdlc/x"), a missing args.dir, or a listed field of the wrong type ends the step with status error before any
+// agent runs. spec maps a field to 'boolean' | 'string' | 'number' | 'object' | 'ids' (a task id or a list of them) |
+// 'string|boolean' | [allowed values]. Fields not in spec are not checked; a null field counts as not given (its default applies).
+function argErrors(raw, spec) {
+  if (raw === undefined || raw === null) return ['args is missing: pass an object with dir (the .sdlc/<slug> folder of this run)']
+  if (typeof raw !== 'object' || Array.isArray(raw)) return [`args must be an object, got ${Array.isArray(raw) ? 'an array' : typeof raw}`]
+  const errs = []
+  if (typeof raw.dir !== 'string' || !raw.dir.trim()) errs.push('args.dir is required (the .sdlc/<slug> folder of this run)')
+  for (const k of Object.keys(spec || {})) {
+    const t = spec[k]
+    const v = raw[k]
+    if (v === undefined || v === null) continue  // null = not given (callers copy JSON values such as baseRef/testCmd that may be null): the step's default applies
+    const ok = Array.isArray(t) ? t.indexOf(v) >= 0
+      : t === 'ids' ? ((typeof v === 'string' && !!v.trim()) || (Array.isArray(v) && v.every((x) => typeof x === 'string' && !!x.trim())))
+        : t === 'string|boolean' ? (typeof v === 'string' || typeof v === 'boolean')
+          : t === 'number' ? (typeof v === 'number' && Number.isFinite(v))
+            : t === 'object' ? (typeof v === 'object' && !Array.isArray(v))
+              : typeof v === t
+    if (!ok) errs.push(`args.${k} has the wrong type: ${Array.isArray(t) ? t.join('|') : t} expected, got ${String(JSON.stringify(v)).slice(0, 40)}`)
+  }
+  return errs
 }
 
 // ===========================================================================

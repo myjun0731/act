@@ -203,5 +203,5 @@ Next action: Want me to patch webhook idempotency first?
 - Skill: (if the security plugin is installed) `security:security-review`
 - Skill: `deployment-patterns`
 - Skill: `e2e-testing`
-- Skill: `test-driven-development` (dev-toolkit)
-- Skill: `verification-before-completion` (dev-toolkit)
+- Skill: `qa:test-driven-development`
+- Skill: `qa:verification-before-completion`

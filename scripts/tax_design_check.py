@@ -345,6 +345,10 @@ def main(argv=None):
         print("[design] checks=0 failed=0")
         return 2
     names = [n for n in CHECKS if (not args.only or n in args.only) and n not in args.skip]
+    if not names:                                     # --only/--skip removed every check: never an empty pass
+        print("CONFIG no check selected (--only %s --skip %s)" % (" ".join(args.only) or "-", " ".join(args.skip) or "-"))
+        print("[design] checks=0 failed=0")
+        return 2
     failed = 0
     for n in names:
         probs = RUNNERS[n](ctx)

@@ -111,7 +111,7 @@
       "workflow": null
     },
     {
-      "agentType": "dev-toolkit:java-reviewer",
+      "agentType": "lang-toolkit:java-reviewer",
       "effort": null,
       "label": "specialist:java",
       "model": null,
@@ -124,7 +124,7 @@
       "workflow": null
     },
     {
-      "agentType": "dev-toolkit:sql-pro",
+      "agentType": "data-db:database-reviewer",
       "effort": null,
       "label": "specialist:sql_mapper",
       "model": null,
@@ -150,7 +150,7 @@
       "workflow": null
     },
     {
-      "agentType": "dev-toolkit:security-reviewer",
+      "agentType": "security:security-reviewer",
       "effort": null,
       "label": "security (always-on)",
       "model": null,
@@ -266,6 +266,12 @@
     "Record"
   ],
   "result": {
+    "artifacts": [
+      {
+        "kind": "report",
+        "path": ".sdlc/mock/05-review.md"
+      }
+    ],
     "bySeverity": {
       "critical": 0,
       "high": 1,
@@ -273,19 +279,37 @@
       "medium": 1
     },
     "confirmed": 3,
+    "coverageGap": false,
+    "degraded": [],
+    "dependencyFiles": [],
+    "dependencyOnly": false,
+    "error": null,
+    "excludedFiles": 0,
+    "excludedPaths": [],
     "fixed": 2,
     "laneFailures": [],
+    "lanesCapped": [],
     "path": ".sdlc/mock/05-review.md",
     "phase": "review",
+    "reason": null,
     "recordError": null,
+    "rosterSource": "builtin",
+    "signals": {
+      "testsPass": true,
+      "unresolvedHigh": 0
+    },
+    "specialistGaps": [],
+    "status": "ok",
     "testsPass": true,
     "unresolved": [],
-    "unresolvedHigh": 0
+    "unresolvedHigh": 0,
+    "verifyDeduped": 0,
+    "written": true
   },
   "schema": "wfmock.trace.v1",
   "source": {
-    "commit": "b5af3c8064161a2d5e64d086d926481ed196c4bc",
-    "sha256": "d09cf6c8eeed6014436e334d1fec81afb4bd277a3eb222bea23ce901c1edb3de"
+    "commit": "2f51b705311f9882af1a6f4cca2a65967c683027",
+    "sha256": "ff41c189cd59a031154a34d6d59c11e89364b2ac245ec7a94039f6750fe2b53f"
   },
   "status": "ok",
   "workflow": "plugins/sdlc/workflows/review.js"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
@@ -78,7 +79,10 @@ PACKAGE_SPEC = re.compile(
 )
 # Shell builtins cannot be invoked via subprocess.run; cwd is already
 # controlled by the cwd= keyword. Scenarios that include these in
-# setup_commands (a common shell-style convention) must be tolerated.
+# setup_commands (a common shell-style convention) must be tolerated: they are
+# not run, do not crash setup and are not part of setup_skipped. Because every
+# later command then runs in the sandbox root, run.py reports them separately
+# (setup_builtins) so a changed working directory is not silent.
 SHELL_BUILTINS = frozenset({"cd", "pushd", "popd"})
 REPORT_VALUE_LIMIT = 5000
 # The scenario agent runs model-generated tasks, so it gets scoped Bash rules
@@ -102,7 +106,16 @@ SCENARIO_ENV_ALLOWLIST = (
     "HOME", "LANG", "LC_ALL", "TMPDIR", "TEMP", "TMP", "CLAUDE_CONFIG_DIR",
     "SYSTEMROOT", "SystemRoot", "COMSPEC", "PATHEXT", "USERPROFILE",
     "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "CLAUDE_CODE_GIT_BASH_PATH",
+    # Network settings, not secrets: without them `claude` cannot reach the API
+    # behind a proxy or a TLS-inspecting corporate CA. A proxy URL that embeds
+    # credentials is passed as well (documented in SKILL.md).
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
 )
+# Batch files (npm.cmd on Windows) run through cmd.exe, which gives meaning to
+# characters such as & | < > ^ % even inside an argv list. Only plain arguments
+# are passed to one.
+BATCH_SAFE_ARG = re.compile(r"[\w@./:=+~-]+", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -112,6 +125,10 @@ class ScenarioRun:
     sandbox_dir: Path
     timed_out: bool = False
     simulated_github: bool = True
+    # Setup commands that did not complete: not run (refused by the allowlist, no
+    # executable found, or an argument not safe for a batch file) or run but exited
+    # non-zero ("exit N"). Shell builtins are not listed here; see setup_builtins. The sandbox then differs from what the scenario assumed.
+    setup_skipped: tuple[str, ...] = ()
 
 
 def run_scenario(
@@ -128,9 +145,10 @@ def run_scenario(
         raise ValueError("max_turns and timeout must be positive")
     sandbox_dir = _safe_sandbox_dir(scenario.id)
     if fixtures_dir is None:
-        _setup_sandbox(sandbox_dir, scenario)
+        skipped = _setup_sandbox(sandbox_dir, scenario)
     else:
-        _setup_sandbox(sandbox_dir, scenario, fixtures_dir=fixtures_dir)
+        skipped = _setup_sandbox(sandbox_dir, scenario, fixtures_dir=fixtures_dir)
+    skipped = tuple(skipped or ())
     gh_bin = _install_gh_stub(sandbox_dir)
     env = _scenario_env(gh_bin)
     try:
@@ -158,7 +176,7 @@ def run_scenario(
             partial = partial.decode("utf-8", errors="replace")
         return ScenarioRun(
             scenario=scenario, observations=tuple(_parse_stream_json(partial)),
-            sandbox_dir=sandbox_dir, timed_out=True,
+            sandbox_dir=sandbox_dir, timed_out=True, setup_skipped=skipped,
         )
     nonfatal_max_turns = (
         result.returncode == 1
@@ -171,7 +189,7 @@ def run_scenario(
         )
     return ScenarioRun(
         scenario=scenario, observations=tuple(_parse_stream_json(result.stdout)),
-        sandbox_dir=sandbox_dir,
+        sandbox_dir=sandbox_dir, setup_skipped=skipped,
     )
 
 
@@ -250,10 +268,33 @@ def _safe_sandbox_dir(scenario_id: str) -> Path:
     return path
 
 
+def setup_builtins(setup_commands) -> tuple[str, ...]:
+    """Setup commands that are shell builtins (cd, pushd, popd).
+
+    _setup_sandbox does not run them (and does not count them as incomplete
+    setup), so every later setup command runs in the sandbox root instead of the
+    directory the scenario assumed. run.py reports these separately.
+    """
+    found: list[str] = []
+    for cmd in setup_commands:
+        try:
+            parts = _split_setup_command(cmd)
+        except ValueError:
+            continue
+        if parts and parts[0] in SHELL_BUILTINS:
+            found.append(cmd)
+    return tuple(found)
+
+
 def _setup_sandbox(
     sandbox_dir: Path, scenario: Scenario, fixtures_dir: Path | None = None,
-) -> None:
-    """Create a private fixture repo while retaining the setup-command allowlists."""
+) -> tuple[str, ...]:
+    """Create a private fixture repo while retaining the setup-command allowlists.
+
+    Returns the setup commands that did not complete (not run, or exited non-zero),
+    each with the reason, so the
+    report can say the sandbox differs from what the scenario assumed.
+    """
     _validate_sandbox_base()
     SANDBOX_BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
     _validate_sandbox_base()
@@ -267,22 +308,52 @@ def _setup_sandbox(
     if fixtures_dir is not None:
         _copy_fixtures(fixtures_dir, sandbox_dir)
     _write_scenario_files(sandbox_dir, getattr(scenario, "files", ()))
+    skipped: list[str] = []
     for cmd in scenario.setup_commands:
         parts = _split_setup_command(cmd)
         if not parts or parts[0] in SHELL_BUILTINS:
             continue
         argv = _sandboxed_setup_command(parts, sandbox_dir)
         if argv is None:
+            skipped.append(f"{cmd} (refused by the setup allowlist)")
             continue
-        try:
-            subprocess.run(
-                argv, cwd=sandbox_dir, capture_output=True, stdin=subprocess.DEVNULL,
-                env=_fixture_git_env() if argv[0] == "git" else _npm_env() if argv[0] == "npm" else None,
-            )
-        except FileNotFoundError:
-            continue
+        env = _fixture_git_env() if argv[0] == "git" else _npm_env() if argv[0] == "npm" else None
+        problem = _run_setup_argv(argv, sandbox_dir, env)
+        if problem:
+            skipped.append(f"{cmd} ({problem})")
     _commit_initial_state(sandbox_dir)
     _add_local_origin(sandbox_dir)
+    return tuple(skipped)
+
+
+def _run_setup_argv(argv: list[str], sandbox_dir: Path, env: dict[str, str] | None) -> str | None:
+    """Run one checked setup argv; return None on success, else why it did not complete.
+
+    Without a shell, Windows does not apply PATHEXT, so `npm` (npm.cmd) is not
+    found. On that error the name is resolved with shutil.which and run by its
+    full path; a batch file only receives plain arguments (see BATCH_SAFE_ARG).
+    A command that starts but exits non-zero is reported too ("exit N"), so a
+    sandbox that lacks its premise never passes silently.
+    """
+    def run(command: list[str]) -> str | None:
+        result = subprocess.run(command, cwd=sandbox_dir, capture_output=True, stdin=subprocess.DEVNULL, env=env)
+        return f"exit {result.returncode}" if result.returncode else None
+
+    try:
+        return run(argv)
+    except FileNotFoundError:
+        if os.name != "nt":
+            return "executable not found"
+    search_path = (os.environ if env is None else env).get("PATH")
+    resolved = shutil.which(argv[0], path=search_path)
+    if not resolved:
+        return "executable not found"
+    if resolved.lower().endswith((".cmd", ".bat")) and not all(BATCH_SAFE_ARG.fullmatch(arg) for arg in argv[1:]):
+        return "argument not safe for a batch file"
+    try:
+        return run([resolved, *argv[1:]])
+    except FileNotFoundError:
+        return "executable not found"
 
 
 def _split_setup_command(cmd: str) -> list[str]:
@@ -656,10 +727,37 @@ def _npm_project_safe(sandbox_dir: Path) -> bool:
     return True
 
 
-def _npm_env() -> dict[str, str]:
-    """No host npm/git configuration, and npm cannot run git at all."""
-    env = {key: value for key, value in _fixture_git_env().items() if not key.lower().startswith("npm_config_")}
-    return {**env, "npm_config_git": os.devnull}
+def _npm_env(source: dict[str, str] | None = None) -> dict[str, str]:
+    """Allowlisted environment for npm setup: no host secrets, npm/git config, or git.
+
+    npm runs files the sandbox may hold (init-module and similar), so it gets the
+    same allowlist as the scenario agent plus PATH, never the whole host
+    environment with its API keys and cloud credentials.
+    """
+    source = dict(os.environ) if source is None else source
+    env = {name: source[name] for name in SCENARIO_ENV_ALLOWLIST if source.get(name)}
+    if source.get("PATH"):
+        env["PATH"] = source["PATH"]
+    # The host global npmrc is replaced by an empty file. It cannot be os.devnull
+    # as well: npm refuses to load one file as both user and global config
+    # ("double-loading config"), and --userconfig is already os.devnull.
+    return {**env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0", "npm_config_git": os.devnull,
+            "npm_config_globalconfig": _empty_npm_globalconfig()}
+
+
+_EMPTY_NPMRC: list[str] = []
+
+
+def _empty_npm_globalconfig() -> str:
+    """Path of an empty npmrc outside every sandbox, emptied again on each call."""
+    if not _EMPTY_NPMRC:
+        fd, path = tempfile.mkstemp(prefix="skill-comply-npm-global-", suffix=".npmrc")
+        os.close(fd)
+        atexit.register(lambda: Path(path).unlink(missing_ok=True))
+        _EMPTY_NPMRC.append(path)
+    Path(_EMPTY_NPMRC[0]).write_text("", encoding="utf-8")
+    return _EMPTY_NPMRC[0]
 
 
 def _packages_allowed(args: list[str], options: frozenset[str]) -> bool:
@@ -725,12 +823,15 @@ def _sandboxed_setup_command(parts: list[str], sandbox_dir: Path) -> list[str] |
         return parts if _tar_args_allowed(args) else None
     if tool == "npm":
         if args in (["init", "-y"], ["init", "--yes"]):
-            return parts
+            # A planted .npmrc (init-module=./x.js) would make init run that file.
+            if not _npm_project_safe(sandbox_dir):
+                return None
+            return [*parts, f"--userconfig={os.devnull}"]  # global npmrc: see _npm_env
         if args and args[0] in NPM_INSTALL_SUBCOMMANDS and _packages_allowed(args[1:], NPM_INSTALL_OPTIONS):
             if not _npm_project_safe(sandbox_dir):
                 return None
-            # Host user/global npmrc are not read either: the install sees npm defaults only.
-            return [*parts, "--ignore-scripts", f"--userconfig={os.devnull}", f"--globalconfig={os.devnull}"]
+            # Host user/global npmrc are not read either (global: _npm_env): npm defaults only.
+            return [*parts, "--ignore-scripts", f"--userconfig={os.devnull}"]
         return None
     if tool in {"pip", "pip3"}:
         if args and args[0] == "install" and _packages_allowed(args[1:], PIP_INSTALL_OPTIONS):

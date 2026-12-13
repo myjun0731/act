@@ -11,7 +11,10 @@
   iterative-retrieval, cost-aware-llm-pipeline — 출처 ECC, MIT
 - blueprint — 출처 community (ECC 경유 재배포), MIT
 
-각 스킬의 SKILL.md frontmatter에 origin/license를 보존했다. 재배포 시 본 표기를 유지할 것.
+각 스킬의 SKILL.md frontmatter에 origin/license를 보존했다. 재배포 시 본 표기와 이 파일 끝의 MIT 원문을 유지할 것.
+origin이 `ECC`·`ECC-community`·`community`·`oh-my-agent-check`인 스킬은 모두 ECC 저장소에 실린 사본에서 가져왔고,
+ECC의 MIT 라이선스(아래 원문) 조건으로 재배포한다. origin이 `personal`인 스킬은 act 작성물이다(MIT).
+mcp-builder(Apache-2.0)는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 따로 적는다.
 
 ## 4차 추가 (에이전트 하네스·디버깅)
 agent-harness-construction, agent-introspection-debugging — 출처 ECC, MIT
@@ -99,3 +102,43 @@ parallel-execution-optimizer(LLMCompiler·투기적 실행 절), continuous-agen
 설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): agent-architecture-audit, agent-harness-construction, agent-payment-x402, agentic-os, blueprint, context-budget, council-multi-model, data-scraper-agent, dev-team, enterprise-agent-ops, eval-harness, hookify-rules, loop-design-check, parallel-execution-optimizer, ralphinho-rfc-pipeline, recursive-decision-ledger, regex-vs-llm-structured-text, santa-method, skill-comply, team-agent-orchestration, team-builder, token-budget-advisor.
 본문의 긴 예시·변형·표를 문장 수정 없이 `references/`로 옮기고 본문에 목차를 남겼다: agent-payment-x402, autonomous-loops, data-scraper-agent.
 16KB가 넘는 references를 주제별로 나눴다(문장 수정 없음): agent-payment-x402 `upstream-x402.md` → 구매자·판매자 2개, data-scraper-agent `implementation.md` → 단계별 3개.
+
+## 결함 조치 (2026-12)
+- benchmark-optimization-loop, prompt-caching-strategy — 설명을 300자 이하로 줄였다(트리거 문구 유지).
+- token-budget-advisor — 설명에서 빠졌던 트리거 문구('brief answer', 'save tokens', 'answer at 50%')를 되살렸다.
+- autonomous-loops·continuous-agent-loop — 패턴 결정 트리를 autonomous-loops 하나로 모으고, 호환용 표기를 없앴다.
+- ralphinho-rfc-pipeline — 단위 필드·티어를 autonomous-loops `references/ralphinho-dag.md`(정본)에 맞추고 요약으로 바꿨다.
+- agent-harness-construction — 관찰 마스킹의 캐시 영향 설명 정정, CodeAct의 Claude Code 문장을 샌드박스 전제에 맞게 고쳤다.
+- agent-payment-x402, data-scraper-agent — 본문 일부를 문장 수정 없이 `references/`로 옮겨 12KB 아래로 맞췄다.
+- council-multi-model — Codex 인증은 `codex login`이 필요하다는 안내를 더했다.
+- rules-distill — 인벤토리를 jq 명령줄 인자 대신 stdin으로 넘긴다.
+- skill-comply — npm 셋업 격리 강화(init의 .npmrc 거부, 허용목록 env), Windows npm.cmd 실행, 완료되지 않은 셋업 명령(실행하지 않았거나 실패한 명령) 보고("Incomplete setup"),
+  셸 내장 셋업 명령(`cd`·`pushd`·`popd`)을 실행하지 않고 보고서의 "Setup working directory"에 따로 적음(모든 셋업 명령은 샌드박스 루트에서 돈다),
+  프록시·CA 환경변수 전달, 생성기·분류기 `claude -p`를 도구 없이 임시 디렉터리에서 실행. 단위 테스트를 함께 고쳤다(act 작성).
+- 그 밖에 dev-toolkit 조건 표기를 실제 대상 플러그인 이름으로, 다른 플러그인 참조에 설치 조건을 붙였다.
+
+## 원본 라이선스 (ECC)
+
+```
+MIT License
+
+Copyright (c) 2026 Affaan Mustafa
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -321,11 +321,12 @@ Use `ws_listener.py` to capture WebSocket events during recording sessions. Desk
 
 #### Quick Start
 
-1. **Choose state dir**: `STATE_DIR="${VIDEODB_EVENTS_DIR:-$HOME/.local/state/videodb}"`
-2. **Start listener** from the project directory, so it reads the project's `.env`. Remove a stale ID first: `rm -f "$STATE_DIR/videodb_ws_id"; VIDEODB_EVENTS_DIR="$STATE_DIR" python "${CLAUDE_SKILL_DIR}/scripts/ws_listener.py" --clear "$STATE_DIR" &`
+1. **Choose state dir**: `STATE_DIR="${VIDEODB_EVENTS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/videodb}"`
+2. **Start listener** from the project directory, so it reads the project's `.env` (for the API key; the output directory comes from the shell only). Remove a stale ID first: `rm -f "$STATE_DIR/videodb_ws_id"; VIDEODB_EVENTS_DIR="$STATE_DIR" python "${CLAUDE_SKILL_DIR}/scripts/ws_listener.py" --clear "$STATE_DIR" &`
 3. **Get WebSocket ID** once the listener has written it: `for i in $(seq 60); do [ -s "$STATE_DIR/videodb_ws_id" ] && break; sleep 0.5; done; cat "$STATE_DIR/videodb_ws_id"`
 4. **Run capture code** (see reference/capture.md for the full workflow)
 5. **Events written to**: `$STATE_DIR/videodb_events.jsonl`
+6. **Stop the listener** after the export event: `python "${CLAUDE_SKILL_DIR}/scripts/ws_listener.py" --stop "$STATE_DIR"` (works on Windows too)
 
 `scripts/ws_listener.py` in the reference files is relative to this skill's directory (`${CLAUDE_SKILL_DIR}`), not to the project.
 Claude Code fills in `${CLAUDE_SKILL_DIR}`.
@@ -340,7 +341,11 @@ import os
 import time
 from pathlib import Path
 
-events_dir = Path(os.environ.get("VIDEODB_EVENTS_DIR", Path.home() / ".local" / "state" / "videodb"))
+events_dir = Path(
+    os.environ.get("VIDEODB_EVENTS_DIR")
+    or Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "videodb"
+)  # same rule as ws_listener.py, which reads both names from the shell only, never from .env:
+# compute this before load_dotenv() (or keep them out of .env), or the two may point at different folders
 events_file = events_dir / "videodb_events.jsonl"
 events = []
 

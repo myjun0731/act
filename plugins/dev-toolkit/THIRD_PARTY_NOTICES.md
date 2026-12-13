@@ -1,5 +1,20 @@
 # 제3자 고지 (Third-party notices)
 
+> **이 플러그인에는 제3자 파일이 없다.** 3.0.0 분류 개편(B2·B3·B4)으로 아래에 적힌 스킬·에이전트·커맨드·규칙은 모두
+> 다른 플러그인으로 옮겨 갔고, dev-toolkit에는 `plugin.json`, README, 이 고지와 `ATTRIBUTION.md`만 남았다.
+> 그래서 아래의 `skills/…`, `agents/…`, `commands/…`, `rules/…` 경로와 "각 스킬 폴더의 `LICENSE`·`LICENSE.txt`"는
+> 이 플러그인 안에 없다. 이 문서는 내재화 당시의 이력 기록이다.
+>
+> 지금 파일과 라이선스 원문이 있는 곳:
+>
+> | 출처 | 받은 플러그인 (고지 파일) | 라이선스 원문 |
+> |---|---|---|
+> | ECC | lang-toolkit·data-db·core·security·infra-devops·web-frontend (`THIRD_PARTY_NOTICES.md`), research·arch·build·qa·review·docs (`ATTRIBUTION.md`) | 각 고지 파일 |
+> | Anthropic Agent Skills | agentic `mcp-builder`, web-frontend `web-artifacts-builder` (`THIRD_PARTY_NOTICES.md`·`ATTRIBUTION.md`) | `plugins/agentic/skills/mcp-builder/LICENSE.txt`, `plugins/web-frontend/skills/web-artifacts-builder/LICENSE.txt` |
+> | Superpowers | build (`finishing-a-development-branch`, `systematic-debugging`, `using-git-worktrees`), qa (`test-driven-development`, `verification-before-completion`) (`ATTRIBUTION.md`) | 각 스킬 폴더의 `LICENSE` |
+> | pypict-claude-skill | qa `pypict` (`ATTRIBUTION.md`) | `plugins/qa/skills/pypict/LICENSE` |
+> | wshobson/agents | data-db·lang-toolkit·build·qa (`ATTRIBUTION.md`) | 각 고지 파일 |
+
 ## ECC (Everything Claude Code)
 - 출처: https://github.com/affaan-m/ECC
 - 가져온 커밋: `4adeee6732a12d1540f49a4d50a38ce8c97f9a53` (v2.2.3)

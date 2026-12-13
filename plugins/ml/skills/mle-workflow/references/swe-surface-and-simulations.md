@@ -2,7 +2,7 @@
 
 ## Reuse the SWE Surface
 
-Do not treat MLE as separate from software engineering. Most SWE skills and agents apply directly to ML systems, often with stricter failure modes. Skills below come from act plugins (dev-toolkit, sdlc, agentic, data-db, security, lang-toolkit, ml, web-frontend); use the ones that are installed. `code-reviewer`, `pr-test-analyzer`, `silent-failure-hunter`, `/plan`, and `/feature-dev` apply only if the official pr-review-toolkit / feature-dev plugins (or built-ins) are installed.
+Do not treat MLE as separate from software engineering. Most SWE skills and agents apply directly to ML systems, often with stricter failure modes. Skills below come from act plugins (qa, build, arch, research, docs, review, infra-devops, sdlc, agentic, data-db, security, lang-toolkit, ml, web-frontend); use the ones that are installed. `code-reviewer`, `pr-test-analyzer`, `silent-failure-hunter`, `/plan`, and `/feature-dev` apply only if the official pr-review-toolkit / feature-dev plugins (or built-ins) are installed.
 
 | SWE surface | MLE use |
 |-------------|---------|

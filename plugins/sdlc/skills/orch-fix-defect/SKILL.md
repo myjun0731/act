@@ -34,7 +34,7 @@ engine in [`orch-pipeline`](../orch-pipeline/SKILL.md).
 1. Run the `orch-pipeline` engine with the settings above.
 2. If the root cause is unclear, scope it with a read-only exploration pass (the
    `systematic-debugging` skill) before the red test; escalate build breaks to
-   the dev-toolkit `build-error-resolver` (Node/TS) or `java-build-resolver` agent.
+   the `build:build-error-resolver` (Node/TS) or `lang-toolkit:java-build-resolver` agent.
 3. Stop at **Gate 1** (only if a plan was produced) and **Gate 2** (pre-commit).
 4. Add `security-reviewer` if the defect sits in a security-sensitive path.
 

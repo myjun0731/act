@@ -217,10 +217,15 @@ references, and it does not count how many places a script is wired.
 
 The monitor ships with this skill: `scripts/config-health.py` plus its three helper modules
 (`config_health_constants.py`, `config_health_paths.py`, `config_health_scan.py`), which must stay in the
-same directory. It is read-only and never blocks. Run it once by hand first:
+same directory. It is read-only and never blocks. It needs Python 3: `python3` (Windows: `python` or `py -3`).
+On Windows the `python3` found first on `PATH` is often the Microsoft Store app-execution alias, a stub that
+prints `Python` and exits 49 without running anything, so a `python3` command there fails silently. Run it once
+by hand first:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/config-health/scripts/config-health.py" --check
+# Windows: python "${CLAUDE_PLUGIN_ROOT}/skills/config-health/scripts/config-health.py" --check
+#          (or py -3 "...")
 ```
 
 Wiring it as a hook is opt-in and is a settings change, so do it only when the user asks. The plugin cache
@@ -230,15 +235,20 @@ path changes when the plugin updates, so copy the four files to a stable place f
 
 **Important:** Merge these hook entries into your existing `hooks` object — do not replace it, or you will lose your existing hooks.
 
-Default (SessionStart only):
+Default (SessionStart only). The command picks the first interpreter that really runs (`python3`, then
+`python`, then `py -3`; the Windows Store stub fails `--version` and is skipped), and does nothing when none is
+found, so the same entry works on macOS, Linux and Windows (Git Bash):
 
 ```json
 {
   "hooks": {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "python3 ~/.claude/scripts/config-health.py --startup", "timeout": 60}]}]
+    "SessionStart": [{"hooks": [{"type": "command", "command": "sh -c 'for p in python3 python \"py -3\"; do $p --version >/dev/null 2>&1 && exec $p ~/.claude/scripts/config-health.py --startup; done; exit 0'", "timeout": 60}]}]
   }
 }
 ```
+
+If you only use one platform, a plain `python3 ~/.claude/scripts/config-health.py --startup` (Windows:
+`python ...` or `py -3 ...`) is enough.
 
 Optional per-tool mode (opt-in; adds a fresh process on every matched Edit and
 Write; not recommended by default). Claude Code never shows stderr from a
@@ -250,7 +260,7 @@ With no findings it prints nothing:
 ```json
 {
   "hooks": {
-    "PreToolUse": [{"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 ~/.claude/scripts/config-health.py --pretool", "timeout": 60}]}]
+    "PreToolUse": [{"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "sh -c 'for p in python3 python \"py -3\"; do $p --version >/dev/null 2>&1 && exec $p ~/.claude/scripts/config-health.py --pretool; done; exit 0'", "timeout": 60}]}]
   }
 }
 ```

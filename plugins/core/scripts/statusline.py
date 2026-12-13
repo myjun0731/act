@@ -1,16 +1,18 @@
 #!/usr/bin/env python
-"""Claude Code status line: model, folder, git branch, context."""
+"""Claude Code status line: model, folder, git branch, context.
+stdin and the git output are decoded as UTF-8 whatever the console code page is, so a non-ASCII folder, model or
+branch name (cp949 consoles) neither blanks the line nor leaks a traceback."""
 import sys, json, os, subprocess
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
 def main():
     try:
-        d = json.load(sys.stdin)
+        d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception:
         print("claude"); return
     obj = lambda v: v if isinstance(v, dict) else {}  # odd-typed input must not blank the status line
@@ -22,7 +24,8 @@ def main():
     branch = ""
     try:
         r = subprocess.run(["git", "-C", cwd, "rev-parse", "--abbrev-ref", "HEAD"],
-                           capture_output=True, text=True, timeout=2)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=2)
         if r.returncode == 0:
             branch = r.stdout.strip()
     except Exception:

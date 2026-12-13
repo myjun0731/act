@@ -334,7 +334,7 @@ When decomposing:
    criteria into failing tests before writing implementation code
 6. Implement until the tests pass
 7. **Quality lane**: delegate review to the language-specific reviewer agent
-   (dev-toolkit `java-reviewer`, `typescript-reviewer`, `react-reviewer`, `vue-reviewer`, … —
+   (`lang-toolkit:java-reviewer`, `lang-toolkit:typescript-reviewer`, `web-frontend:react-reviewer`, `web-frontend:vue-reviewer`, … —
    detect from project files; for other languages run a language-focused review pass, or the
    `code-reviewer` agent if the pr-review-toolkit plugin is installed), then run
    `verification-before-completion`

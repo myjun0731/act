@@ -7,9 +7,13 @@ Subcommands
       (skills, agents, workflows, commands) through act_elements.scan_plugin_dir, the one element enumerator (AC-028-2).
       Writes the act-registry.v1 JSON to <project>/.act/route/registry.json (git-ignored; AC-012-4) and prints a summary
       line. Without --refresh and --from-list a cached registry is reused while the install stamp (a hash of the
-      config folder's installed_plugins.json and the enabledPlugins settings files) is unchanged, so `claude` is called
-      at most once per session (AC-013-5). Live mode also lists the loose skills and agents of the config folder and of
-      <project>/.claude (marketplaces "user" and "project"); --from-list mode lists only the listed plugins.
+      config folder's installed_plugins.json, the enabledPlugins settings files and the loose skill and agent files) is
+      unchanged, so `claude` is called at most once per session (AC-013-5). A --from-list build marks the stamp as
+      "from-list", so a later live call never reuses it. --out - prints the registry JSON to stdout (the summary line
+      goes to stderr) and touches no cache. Live mode also lists the loose skills and agents of the config folder and
+      of <project>/.claude (marketplaces "user" and "project"); --from-list mode lists only the listed plugins. Loose
+      elements are listed but never bound to a slot: a workflow roster needs a plugin:name reference.
+      A --project folder must exist (exit 2 otherwise).
   plan --text STR [--stage S [--classified-by session|keyword]] [--to S] [--stack K]... [--files-from FILE] [--role R]
        [--allow MKT]... [--trust act-only|allowlist|installed] [--trust-file F] [--registry-in FILE] [--out PATH]
       Classify the request into a stage, expand the stage's slots, filter and score the registry entries per slot and
@@ -21,8 +25,10 @@ Subcommands
       entry stage is planned and `stages` is left out (the single-stage plan, byte for byte). --to before the entry
       stage is an input error (exit 2).
   list [--show-external] [--registry-in FILE] [--allow MKT]... [--trust M] [--trust-file F]
-      One line per role plugin and runguard: installed | partial | missing, with the install command when missing
-      (AC-030-3). --show-external adds the non-act elements the current trust settings would admit, per slot nature.
+      One line per role plugin and runguard: installed | disabled | partial | missing, with the enable command when the
+      plugin is installed (config folder plugins/installed_plugins.json) but not enabled and the install command when
+      it is missing (AC-030-3). --show-external adds the non-act elements the current trust settings would admit, per
+      slot nature.
   enabled
       Prints on | off: ACT_ROUTE=on/off wins, otherwise roster.json defaultEnabled (REQ-107, D-T-17).
 
@@ -30,9 +36,13 @@ Pure functions (no files, no processes): classify, expand, candidates, score, se
 Output follows design 2.4: json.dumps(sort_keys=True, ensure_ascii=False, indent=2) + "\\n", UTF-8, LF. Nothing in the
 output carries a time stamp, an absolute path, a user name or a process id; the request text is never echoed.
 Exit codes: 0 ok, 1 failed, 2 usage or input error, 3 session classification needed.
-Standard library only; every open() uses encoding="utf-8".
+Input files (--from-list, --files-from, --registry-in, the trust file) may carry a UTF-8 BOM or be UTF-16 (with a BOM,
+or without one when the NUL pattern shows it); JSON inputs must then decode cleanly, --files-from decodes with
+replacement (only the ASCII extensions matter) and unquotes git's C-style quoted paths.
+Standard library only; every open() of a text file uses encoding="utf-8".
 """
 import argparse
+import codecs
 import hashlib
 import json
 import os
@@ -65,14 +75,23 @@ ACT = "act"
 OFFICIAL = "claude-plugins-official"
 SYNCED = "synced"
 GENERIC = "general-purpose"
+LOOSE_MARKETPLACES = ("user", "project")             # registry labels of loose skills and agents (schema contract)
 TRUST_MODES = ("act-only", "allowlist", "installed")
 TRUST_KEYS = ("mode", "allow", "allowWrite")
 DEFAULT_TRUST = {"mode": "allowlist", "allow": [], "allowWrite": []}
 WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 INHERITED = ("stage", "kind", "write", "gate", "stackMatch", "select")
 
-# Fallback when plugins/core/data/element-tags.json is absent (it is generated from docs/taxonomy/taxonomy.json).
+# Fallback when plugins/core/data/element-tags.json is absent (design 2.3: generated from docs/taxonomy/taxonomy.json).
 ROLES = ("research", "arch", "build", "qa", "review", "docs")
+# act naming convention of the stack and object plugins (taxonomy R2, R4): their reviewers and build resolvers serve the
+# review and build roles, so `--role review|build` keeps them (ADR-040) even without element-tags.json.
+# These name tags feed the role filter only, never a slot selector (_select_tags).
+ROLE_NAME_SUFFIXES = (("-reviewer", "review"), ("-build-resolver", "build"))
+# stackKeywords keys (taxonomy vocabulary) whose roster slot stack id differs.
+STACK_KEY_IDS = {"typescript": "frontend_ts", "react": "frontend_react", "vue": "frontend_vue", "flutter": "dart"}
+FROM_LIST_STAMP = "from-list"
+MAX_CANDIDATES = 8
 FALLBACK_LAYERS = {"core": "foundation", "sdlc": "foundation", "runguard": "foundation"}
 FALLBACK_LAYERS.update({r: "role" for r in ROLES})
 RUNGUARD = "runguard"
@@ -95,13 +114,47 @@ def dumps(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False, indent=2) + "\n"
 
 
-def load_json_file(path, what):
+def decode_bytes(data, lenient=False):
+    """Text of an input file: UTF-8 (BOM optional) or UTF-16 (BOM, or the NUL pattern of ASCII text without one).
+
+    lenient: undecodable bytes become U+FFFD instead of raising UnicodeDecodeError (ASCII bytes always survive)."""
+    errors = "replace" if lenient else "strict"
+    if data.startswith(codecs.BOM_UTF8):
+        return data[len(codecs.BOM_UTF8):].decode("utf-8", errors)
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors)
+    if b"\x00" in data:
+        # UTF-16 without a BOM: every ASCII character puts a NUL on one side (odd offsets for LE, even for BE); a
+        # non-ASCII character puts one on the other side only when its low (or high) byte is 0, which is rare.
+        even, odd = data[0::2].count(0), data[1::2].count(0)
+        if len(data) % 2 == 0 and odd > 4 * even:
+            return data.decode("utf-16-le", errors)
+        if len(data) % 2 == 0 and even > 4 * odd:
+            return data.decode("utf-16-be", errors)
+        raise UnicodeDecodeError("utf-8", data[:1], 0, 1, "NUL bytes in text")
+    return data.decode("utf-8", errors)
+
+
+def read_text_file(path, what, lenient=False):
+    """Decoded text of an input file; InputError (exit 2) when it is missing, unreadable or not text."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
+        with open(path, "rb") as f:
+            data = f.read()
     except FileNotFoundError:
         raise InputError(f"{what} not found: {Path(path).name}")
-    except (OSError, ValueError) as e:
+    except OSError as e:
+        raise InputError(f"{what} not readable: {Path(path).name} ({type(e).__name__})")
+    try:
+        return decode_bytes(data, lenient)
+    except UnicodeDecodeError:
+        raise InputError(f"{what} is not UTF-8 or UTF-16 text: {Path(path).name}")
+
+
+def load_json_file(path, what):
+    text = read_text_file(path, what)
+    try:
+        return json.loads(text)
+    except ValueError as e:
         raise InputError(f"{what} is not readable JSON: {Path(path).name} ({type(e).__name__})")
 
 
@@ -256,6 +309,13 @@ def _str_list(v):
     return sorted({x for x in v if isinstance(x, str) and x}) if isinstance(v, list) else []
 
 
+def role_name_tags(kind, plugin, name, etags):
+    """Role tags of an act agent of a stack or object plugin from its name (ROLE_NAME_SUFFIXES); empty otherwise."""
+    if kind != "agent" or plugin_info(plugin, ACT, etags)[0] in ("role", "foundation"):
+        return set()
+    return {role for suffix, role in ROLE_NAME_SUFFIXES if name.endswith(suffix)}
+
+
 def element_entry(kind, plugin, name, marketplace, version, path, etags, synced):
     """One registry entry for an element file (frontmatter tags/tools; workflow meta tags)."""
     tags, tools = [], None
@@ -271,7 +331,8 @@ def element_entry(kind, plugin, name, marketplace, version, path, etags, synced)
         omitted = tools is None
         tools = _str_list(tools) if tools is not None else []
     if marketplace == ACT and plugin:
-        tags = sorted(set(tags) | set(_str_list(etags["elements"].get(f"{plugin}:{name}"))))
+        tags = sorted(set(tags) | set(_str_list(etags["elements"].get(f"{plugin}:{name}"))) | role_name_tags(
+            kind, plugin, name, etags))
     return {"kind": kind, "name": name, "plugin": plugin, "marketplace": marketplace, "version": version,
             "enabled": True, "synced": synced, "tags": tags, "tools": tools, "toolsOmitted": omitted}
 
@@ -311,7 +372,7 @@ def build_registry(items, base, loose_dirs=(), etags=None):
                 entries.append(element_entry(el["kind"], name, el["name"], mkt, version,
                                              os.path.join(str(pdir), el["path"]), etags, synced))
     for mkt, d in loose_dirs:
-        for el in act_elements.scan_plugin_dir(str(d), ""):
+        for el in act_elements.scan_plugin_dir(str(d), ""):  # listed only: never a slot candidate (see trusted)
             if el["kind"] in ("skill", "agent"):
                 entries.append(element_entry(el["kind"], "", el["name"], mkt, "", os.path.join(str(d), el["path"]),
                                              etags, False))
@@ -319,8 +380,28 @@ def build_registry(items, base, loose_dirs=(), etags=None):
     return {"version": 1, "exhaustive": True, "installSetHash": install_set_hash(plugins), "entries": entries}
 
 
+def loose_dirs(project):
+    return [(LOOSE_MARKETPLACES[0], config_dir()), (LOOSE_MARKETPLACES[1], Path(project) / ".claude")]
+
+
+def _loose_files(d):
+    """(relative path, size, mtime_ns) of the files a loose scan reads: skills/<n>/SKILL.md and agents/*.md."""
+    out = []
+    for el in act_elements.scan_plugin_dir(str(d), ""):
+        if el["kind"] not in ("skill", "agent"):
+            continue
+        rel = el["path"] + ("/SKILL.md" if el["kind"] == "skill" else "")
+        try:
+            st = os.stat(os.path.join(str(d), rel))
+            out.append((rel, st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append((rel, -1, -1))
+    return sorted(out)
+
+
 def install_stamp(project):
-    """Hash of the files whose change means the install set may have changed (no claude call)."""
+    """Hash of the files whose change means the registry may have changed (no claude call): the install and settings
+    files, and the loose skill and agent files of the config folder and of <project>/.claude (added, removed, edited)."""
     h = hashlib.sha256()
     cfg = config_dir()
     for p in (cfg / "plugins" / "installed_plugins.json", cfg / "settings.json",
@@ -330,22 +411,35 @@ def install_stamp(project):
         except OSError:
             h.update(b"-")
         h.update(b"\0")
+    for mkt, d in loose_dirs(project):
+        h.update(json.dumps([mkt, _loose_files(d)]).encode("utf-8"))
+        h.update(b"\0")
     return h.hexdigest()
+
+
+def _valid_entry(e):
+    return isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("kind", "name", "plugin", "marketplace")) \
+        and bool(e["name"]) and bool(e["marketplace"])
 
 
 def _valid_registry(reg):
     return isinstance(reg, dict) and reg.get("version") == 1 and isinstance(reg.get("entries"), list) \
-        and isinstance(reg.get("installSetHash"), str)
+        and isinstance(reg.get("installSetHash"), str) and all(_valid_entry(e) for e in reg["entries"])
 
 
 def ensure_registry(project, from_list=None, refresh=False, out=None):
-    """(registry, cached?) — reuse <project>/.act/route/registry.json while the install stamp is unchanged."""
-    out = check_out_path(out, project) if out else route_dir(project) / "registry.json"
-    stamp_file = out.with_name(out.name + ".stamp")
+    """(registry, cached?) — reuse <project>/.act/route/registry.json while the install stamp is unchanged.
+
+    A --from-list build writes the stamp FROM_LIST_STAMP, which no live stamp equals, so a later live call rebuilds
+    instead of reusing a registry of plugins that may not be installed. out "-": build only, no cache read or write."""
+    to_stdout = out == "-"
+    if not to_stdout:
+        out = check_out_path(out, project) if out else route_dir(project) / "registry.json"
+        stamp_file = out.with_name(out.name + ".stamp")
     stamp = None
     if not from_list:
         stamp = install_stamp(project)
-        if not refresh and out.is_file():
+        if not refresh and not to_stdout and out.is_file():
             try:
                 with open(stamp_file, encoding="utf-8") as f:
                     same = f.read().strip() == stamp
@@ -356,13 +450,12 @@ def ensure_registry(project, from_list=None, refresh=False, out=None):
             if same and _valid_registry(reg):
                 return reg, True
     items, base = read_listing(from_list)
-    loose = []
-    if not from_list:
-        loose = [("user", config_dir()), ("project", Path(project) / ".claude")]
+    loose = loose_dirs(project) if not from_list else []
     reg = build_registry(items, base, loose)
+    if to_stdout:
+        return reg, False
     write_text(out, dumps(reg), project)
-    if stamp is not None:
-        write_text(stamp_file, stamp + "\n", project)
+    write_text(stamp_file, (stamp if stamp is not None else FROM_LIST_STAMP) + "\n", project)
     return reg, False
 
 
@@ -383,8 +476,8 @@ def read_trust_file(path):
     try:
         if p.is_symlink() or not p.is_file() or p.stat().st_size > MAX_TRUST_BYTES:
             raise ValueError("not a small regular file")
-        with open(p, encoding="utf-8") as f:
-            d = json.load(f)
+        with open(p, "rb") as f:
+            d = json.loads(decode_bytes(f.read()))          # a UTF-8 BOM or UTF-16 (Windows editors) is accepted
         if not isinstance(d, dict) or set(d) - set(TRUST_KEYS) or d.get("mode", "allowlist") not in TRUST_MODES:
             raise ValueError("shape")
         for k in ("allow", "allowWrite"):
@@ -412,6 +505,11 @@ def resolve_trust(trust_file=None, flag_mode=None, flag_allow=()):
     return {"trust": trust, "source": source, "warnings": warnings}
 
 
+# The reference form the sdlc workflows accept in args.roster (ROSTER_REF_RE in plugins/sdlc/workflows/*.js): a
+# reference outside it makes a workflow drop the whole roster, so the router never emits one.
+ROSTER_REF_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*:[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+
 def trust_tier(entry):
     """0 act, 1 official, 2 external (another marketplace, or synced)."""
     if entry.get("synced"):
@@ -435,7 +533,15 @@ def untrusted_names(registry):
 def trusted(entry, slot, trust):
     """Design 2.7 matrix: slot nature (write / read blocks / read none-advisory) x mode.
 
-    A name collision (name_collision) is never admitted by mode "installed" alone: only an explicit allow entry admits it."""
+    A name collision (name_collision) is never admitted by mode "installed" alone: only an explicit allow entry admits it.
+    A loose element (no plugin; marketplace label user or project) is never admitted: the sdlc workflows accept only
+    plugin:name references in args.roster, so one bare name would make them drop the whole roster. This also keeps an
+    `allow` entry for a real marketplace named "user" or "project" from admitting the loose elements. For the same
+    reason an element whose plugin:name reference does not match the workflows' ROSTER_REF_RE (a plugin named " ",
+    "foo bar" or "_foo") is never admitted either."""
+    if not entry.get("plugin") or not isinstance(entry.get("name"), str) \
+            or not ROSTER_REF_RE.fullmatch(ref_of(entry)):
+        return False
     tier = trust_tier(entry)
     mode = trust["mode"]
     if mode == "act-only":
@@ -452,11 +558,17 @@ def trusted(entry, slot, trust):
 
 # ---- pure routing functions (design 2.5) ---------------------------------------------------------------------------
 
-def _kw_hit(kw, low):
-    k = kw.lower()
-    if re.fullmatch(r"[a-z0-9 ]+", k):
-        return re.search(r"(?<![a-z0-9])" + re.escape(k) + r"(?![a-z0-9])", low) is not None
+def _word_hit(word, low):
+    """ASCII word (or words joined by space or -) as a whole word of low, plus an English inflection s|es|ed|ing
+    ('tests', 'reviews', 'designed'); 'latest' never matches 'test'. Any other word: substring (Korean particles)."""
+    k = word.lower()
+    if re.fullmatch(r"[a-z0-9][a-z0-9 -]*", k):
+        return re.search(r"(?<![a-z0-9])" + re.escape(k) + r"(?:s|es|ed|ing)?(?![a-z0-9])", low) is not None
     return k in low
+
+
+def _kw_hit(kw, low):
+    return _word_hit(kw, low)
 
 
 def classify(text, keywords):
@@ -531,7 +643,44 @@ def stack_labels(entry, stack_keywords, known_stacks):
 
 
 def _stack_aliases(stack):
-    return {stack} | {p for p in stack.split("_") if p}
+    """A roster stack id, its _ parts and the stackKeywords key that names it (frontend_ts <- typescript, dart <-
+    flutter), so typescript-* and flutter-* elements match their lanes."""
+    return {stack} | {p for p in stack.split("_") if p} | {k for k, v in STACK_KEY_IDS.items() if v == stack}
+
+
+def roster_stack_ids(roster):
+    return {s["stack"] for s in roster["slots"].values() if isinstance(s, dict) and isinstance(s.get("stack"), str)}
+
+
+def normalize_stacks(values, roster):
+    """(stack ids, unknown) of --stack values: trimmed, lower case, '-' and ' ' as '_', then a roster stack id as is, a
+    stackKeywords key or keyword mapped to its roster id (Java -> java, spring -> java, typescript -> frontend_ts,
+    django -> python_django). A value with no roster stack is kept (lower case) and reported in unknown."""
+    ids = roster_stack_ids(roster)
+    kw = roster.get("stackKeywords") if isinstance(roster.get("stackKeywords"), dict) else {}
+    out, unknown = set(), []
+    for v in values or []:
+        k = re.sub(r"[\s-]+", "_", v.strip().lower()) if isinstance(v, str) else ""
+        if not k:
+            continue
+        cand = k if k in ids else STACK_KEY_IDS.get(k) if STACK_KEY_IDS.get(k) in ids else None
+        if cand is None:
+            for key in sorted(kw):
+                words = {w.lower() for w in kw[key] if isinstance(w, str)} if isinstance(kw[key], list) else set()
+                key = key.lower()
+                if k != key and k not in words:
+                    continue
+                for c in (f"{key}_{k}", key, STACK_KEY_IDS.get(key)):
+                    if c in ids:
+                        cand = c
+                        break
+                if cand:
+                    break
+        if cand is None:
+            cand = k
+            unknown.append(k)
+        out.add(cand)
+    return out, sorted(set(unknown))
 
 
 def known_stacks(roster):
@@ -550,11 +699,27 @@ def _ctx_role(entry, ctx):
     return ctx["roles"].get((entry.get("plugin"), entry.get("marketplace")))
 
 
-def _quality(entry, sel_tags, role):
+def _select_tags(entry, ctx):
+    """Tags that count toward a slot selector (select.tags). A role tag an act stack or object element carries only by
+    its name (role_name_tags) serves the --role filter alone (ADR-040): it says which role the element belongs to, not
+    which slot it fits, so it never makes, for example, every *-build-resolver a candidate of the stack-neutral build-fix
+    slot (a C++ resolver for a build failure with no stack). The same tag from element-tags.json still counts."""
+    tags = set(entry.get("tags") or [])
+    plugin, name = entry.get("plugin"), entry.get("name")
+    if entry.get("marketplace") != ACT or not plugin or not isinstance(name, str):
+        return tags
+    etags = ctx.get("etags")
+    if etags is None:
+        etags = ctx["etags"] = load_element_tags()
+    named = role_name_tags(entry.get("kind"), plugin, name, etags)
+    return tags - (named - set(_str_list(etags["elements"].get(f"{plugin}:{name}"))))
+
+
+def _quality(entry, sel_tags, role, ctx):
     """0 plugin role in the selector, 1 selector tags all present, 2 name only (or exempt)."""
     if role and role in sel_tags:
         return 0
-    eff = set(entry.get("tags") or []) | ({role} if role else set())
+    eff = _select_tags(entry, ctx) | ({role} if role else set())
     if sel_tags and set(sel_tags) <= eff:
         return 1
     return 2
@@ -570,18 +735,18 @@ def score(entry, inst, ctx):
     if inst["stack"]:
         labels = stack_labels(entry, ctx["stackKeywords"], ctx["knownStacks"])
         spec = 0 if labels & _stack_aliases(inst["stack"]) else 1
-    return [binding, trust_tier(entry), _quality(entry, sel_tags, role), spec, ref]
+    return [binding, trust_tier(entry), _quality(entry, sel_tags, role, ctx), spec, ref]
 
 
 def _matches(entry, inst, ctx):
     d = inst["def"]
     sel = d.get("select") or {}
     role = _ctx_role(entry, ctx)
-    eff = set(entry.get("tags") or []) | ({role} if role else set())
+    eff = _select_tags(entry, ctx) | ({role} if role else set())
     if not set(sel.get("tags") or []) <= eff:
         return False
     names = [n.lower() for n in sel.get("nameAny") or [] if isinstance(n, str)]
-    if names and not any(n in entry.get("name", "").lower() for n in names):
+    if names and not any(_word_hit(n, entry.get("name", "").lower()) for n in names):
         return False
     if inst["stack"]:
         labels = stack_labels(entry, ctx["stackKeywords"], ctx["knownStacks"])
@@ -688,16 +853,42 @@ def _glob_re(glob):
         else:
             out += re.escape(glob[i])
             i += 1
-    return re.compile(out + r"\Z")
+    return re.compile(out + r"\Z", re.IGNORECASE)        # Upper.JAVA, UserMapper.XML
+
+
+_C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def unquote_git_path(p):
+    """git's C-style quoted path ("src/\\355\\225\\234.java", core.quotePath) -> the path; other text unchanged."""
+    if len(p) < 2 or p[0] != '"' or p[-1] != '"':
+        return p
+    s, buf, i = p[1:-1], bytearray(), 0
+    while i < len(s):
+        c = s[i]
+        if c == "\\" and i + 1 < len(s):
+            n = s[i + 1]
+            if re.fullmatch(r"[0-7]{3}", s[i + 1:i + 4]):
+                buf.append(int(s[i + 1:i + 4], 8) & 0xFF)
+                i += 4
+                continue
+            if n in _C_ESCAPES:
+                buf.append(_C_ESCAPES[n])
+                i += 2
+                continue
+        buf += c.encode("utf-8")
+        i += 1
+    return buf.decode("utf-8", "replace")
 
 
 def stacks_from_files(paths, stack_by_path):
-    """First matching stackByPath rule per file (review.js classification order)."""
+    """First matching stackByPath rule per file (review.js classification order). Globs ignore case; git's quoted
+    paths are unquoted first."""
     rules = [(_glob_re(r["glob"]), r["stack"]) for r in stack_by_path or []
              if isinstance(r, dict) and isinstance(r.get("glob"), str) and isinstance(r.get("stack"), str)]
     out = set()
     for p in paths:
-        p = p.strip().replace("\\", "/")
+        p = unquote_git_path(p.strip()).replace("\\", "/")
         if not p:
             continue
         for rx, st in rules:
@@ -715,11 +906,21 @@ def _context(roster, registry, trust_info, stage, stacks, role, extra):
     for e in registry.get("entries", []):
         if isinstance(e, dict) and e.get("kind") == "plugin":
             roles[(e.get("name"), e.get("marketplace"))] = plugin_info(e.get("name"), e.get("marketplace"), etags)[1]
-    limits = roster.get("limits") or {}
-    maxc = limits.get("maxCandidates") if isinstance(limits.get("maxCandidates"), int) else 8
     return {"stage": stage, "stacks": sorted(stacks), "role": role, "extraSlots": list(extra),
-            "trust": trust_info["trust"], "roles": roles, "stackKeywords": roster.get("stackKeywords") or {},
-            "knownStacks": known_stacks(roster), "maxCandidates": max(1, min(8, maxc))}
+            "trust": trust_info["trust"], "roles": roles, "etags": etags, "stackKeywords": roster.get("stackKeywords") or {},
+            "knownStacks": known_stacks(roster), "maxCandidates": max_candidates(roster)}
+
+
+def max_candidates(roster):
+    """roster limits.maxCandidates: an integer 1..8 (bool, float, string or out of range is an input error); 8 when
+    absent."""
+    limits = roster.get("limits") if isinstance(roster.get("limits"), dict) else {}
+    if "maxCandidates" not in limits:
+        return MAX_CANDIDATES
+    v = limits["maxCandidates"]
+    if type(v) is not int or not 1 <= v <= MAX_CANDIDATES:
+        raise InputError(f"roster limits.maxCandidates must be an integer from 1 to {MAX_CANDIDATES}")
+    return v
 
 
 def _registry_for(args, project):
@@ -728,18 +929,36 @@ def _registry_for(args, project):
     return ensure_registry(project)[0]
 
 
+def _project(args):
+    """--project (must be an existing folder: a typo must not create a new tree) or the current folder."""
+    if args.project and not Path(args.project).is_dir():
+        raise InputError("--project is not an existing folder")
+    return Path(args.project or os.getcwd())
+
+
+def _warn_trust(tinfo):
+    for w in tinfo["warnings"]:
+        print(f"[core:route] warning {w}: the user trust file was ignored, default trust applies", file=sys.stderr)
+
+
 def cmd_registry(args):
-    project = Path(args.project or os.getcwd())
+    project = _project(args)
     reg, cached = ensure_registry(project, args.from_list, args.refresh, args.out)
     plugins = sum(1 for e in reg["entries"] if e.get("kind") == "plugin")
-    print(f"[core:route] registry {'cached' if cached else 'built'}: plugins {plugins}, "
-          f"entries {len(reg['entries'])}, installSetHash {reg['installSetHash'][:12]}")
+    line = (f"[core:route] registry {'cached' if cached else 'built'}: plugins {plugins}, "
+            f"entries {len(reg['entries'])}, installSetHash {reg['installSetHash'][:12]}")
+    if args.out == "-":
+        sys.stdout.write(dumps(reg))
+        print(line, file=sys.stderr)
+    else:
+        print(line)
     return 0
 
 
 def cmd_plan(args):
-    project = Path(args.project or os.getcwd())
+    project = _project(args)
     roster = load_roster(args.roster)
+    max_candidates(roster)
     stages = [s for s in roster["stages"] if isinstance(s, str)]
     extra = []
     if args.to is not None and args.to not in stages:
@@ -758,15 +977,17 @@ def cmd_plan(args):
         if stage not in stages:
             raise InputError("roster keyword item names an unknown stage")
     span = stage_span(stages, stage, args.to)
-    stacks = {s for s in args.stack or [] if s}
+    stacks, unknown = normalize_stacks(args.stack, roster)
+    for k in unknown:
+        print(f"[core:route] warning: --stack {k} is not a roster stack; its lane has no default binding",
+              file=sys.stderr)
     if args.files_from:
-        try:
-            with open(args.files_from, encoding="utf-8") as f:
-                stacks |= stacks_from_files(f.read().splitlines(), roster.get("stackByPath"))
-        except OSError as e:
-            raise InputError(f"--files-from not readable ({type(e).__name__})")
+        # PowerShell 5.1 `>` writes UTF-16 with a BOM; a cp949 list decodes with replacement (the extensions are ASCII)
+        text = read_text_file(args.files_from, "--files-from", lenient=True)
+        stacks |= stacks_from_files(text.splitlines(), roster.get("stackByPath"))
     registry = _registry_for(args, project)
     tinfo = resolve_trust(args.trust_file, args.trust, args.allow or ())
+    _warn_trust(tinfo)
     ctx = _context(roster, registry, tinfo, stage, stacks, args.role, extra)
     ctx["span"] = span
     body = select(ctx, registry, roster)
@@ -786,15 +1007,30 @@ def cmd_plan(args):
     return 0
 
 
+def installed_plugin_ids():
+    """name@marketplace keys of <config>/plugins/installed_plugins.json (installed, enabled or not); empty if unreadable."""
+    try:
+        with open(config_dir() / "plugins" / "installed_plugins.json", "rb") as f:
+            d = json.loads(decode_bytes(f.read()))
+    except (OSError, ValueError):
+        return set()
+    plugins = d.get("plugins") if isinstance(d, dict) else None
+    return {k for k in plugins if isinstance(k, str)} if isinstance(plugins, dict) else set()
+
+
 def cmd_list(args):
-    project = Path(args.project or os.getcwd())
+    project = _project(args)
     registry = _registry_for(args, project)
-    enabled = {(e["name"], e.get("marketplace")) for e in registry["entries"]
+    enabled = {(e.get("name"), e.get("marketplace")) for e in registry["entries"]
                if isinstance(e, dict) and e.get("kind") == "plugin" and e.get("enabled") is True}
+    installed = installed_plugin_ids()
     lines = []
     for r in ROLES:
         if (r, ACT) in enabled:
             lines.append(f"role {r} installed")
+            continue
+        if f"{r}@{ACT}" in installed:
+            lines.append(f"role {r} disabled  claude plugin enable {r}@{ACT}")
             continue
         n = sum(1 for e in registry["entries"] if isinstance(e, dict) and e.get("kind") != "plugin"
                 and e.get("enabled") is True and r in (e.get("tags") or []))
@@ -804,11 +1040,14 @@ def cmd_list(args):
             lines.append(f"role {r} missing  claude plugin install {r}@{ACT}")
     if (RUNGUARD, ACT) in enabled:
         lines.append(f"foundation {RUNGUARD} installed")
+    elif f"{RUNGUARD}@{ACT}" in installed:
+        lines.append(f"foundation {RUNGUARD} disabled  claude plugin enable {RUNGUARD}@{ACT}  then /{RUNGUARD}:enable")
     else:
         lines.append(f"foundation {RUNGUARD} missing  claude plugin install {RUNGUARD}@{ACT}  then /{RUNGUARD}:enable")
     if args.show_external:
         tinfo = resolve_trust(args.trust_file, args.trust, args.allow or ())
-        natures = (("read-advisory", {"write": False, "gate": "advisory"}),
+        _warn_trust(tinfo)
+        natures =(("read-advisory", {"write": False, "gate": "advisory"}),
                    ("read-blocks", {"write": False, "gate": "blocks"}),
                    ("write", {"write": True, "gate": "none"}))
         ext = sorted((ref_of(e), e["kind"], e) for e in registry["entries"]
@@ -858,7 +1097,7 @@ def main(argv=None):
     common(p)
     p.add_argument("--from-list", help="saved `claude plugin list --json` output")
     p.add_argument("--refresh", action="store_true", help="rebuild even when the cache is current")
-    p.add_argument("--out", help="registry path (default <project>/.act/route/registry.json)")
+    p.add_argument("--out", help="registry path (default <project>/.act/route/registry.json, - = stdout only)")
     p.set_defaults(func=cmd_registry)
 
     p = sub.add_parser("plan", help="route a request to slot bindings (route.v1)")

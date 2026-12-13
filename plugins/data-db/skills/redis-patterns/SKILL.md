@@ -135,7 +135,9 @@ def is_rate_limited(user_id: int, limit: int = 100, window: int = 60) -> bool:
 
 ```lua
 -- sliding_window.lua
+-- Every key the script touches is passed in KEYS (Redis Cluster requires it).
 local key = KEYS[1]
+local seq_key = KEYS[2]
 local now = tonumber(ARGV[1])
 local window = tonumber(ARGV[2])
 local limit = tonumber(ARGV[3])
@@ -145,7 +147,6 @@ local count = redis.call('ZCARD', key)
 
 if count < limit then
     -- Use unique member (now + sequence) to avoid collisions within the same millisecond
-    local seq_key = key .. ':seq'
     local seq = redis.call('INCR', seq_key)
     redis.call('EXPIRE', seq_key, math.ceil(window / 1000))
     redis.call('ZADD', key, now, now .. '-' .. seq)
@@ -159,9 +160,10 @@ return 0
 sliding_window = r.register_script(open('sliding_window.lua').read())
 
 def allow_request(user_id: int) -> bool:
-    key = f"ratelimit:sliding:{user_id}"
+    # The {hash tag} puts both keys in one Cluster slot, so the script works in Cluster Mode too
+    key = f"ratelimit:sliding:{{{user_id}}}"
     now = int(time.time() * 1000)
-    return bool(sliding_window(keys=[key], args=[now, 60000, 100]))
+    return bool(sliding_window(keys=[key, key + ":seq"], args=[now, 60000, 100]))
 ```
 
 ## Distributed Locks
@@ -411,8 +413,8 @@ Use Pub/Sub for fire-and-forget. Switch to Streams if you need guaranteed delive
 
 ## Related
 
-- (if the dev-toolkit plugin is installed) Skill: `data-db:postgres-patterns` — relational data patterns
-- (if the dev-toolkit plugin is installed) Skill: `build:backend-patterns` — API and service layer patterns
-- (if the dev-toolkit plugin is installed) Skill: `data-db:database-migrations` — schema versioning
+- Skill: `data-db:postgres-patterns` — relational data patterns
+- (if the build plugin is installed) Skill: `build:backend-patterns` — API and service layer patterns
+- Skill: `data-db:database-migrations` — schema versioning
 - (if the lang-toolkit plugin is installed) Skill: `lang-toolkit:django-patterns` — Django cache framework integration
-- (if the dev-toolkit plugin is installed) Agent: `data-db:database-reviewer` — full database review workflow
+- Agent: `data-db:database-reviewer` — full database review workflow

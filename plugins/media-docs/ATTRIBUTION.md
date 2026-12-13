@@ -27,5 +27,9 @@
 - video-editing의 macOS 전용 Lua 설치기 2개(`install_ito_production_v1.lua`·`install_ito_v28.lua`, `~/Library/...` 경로 고정)는 사용자 결정으로 이 저장소에서 지웠다. 그래서 두 `provenance.json`도 바뀌었다: 설치기 해시를 `files`에서 새 `removed_files` 블록(해시·사유)으로 옮겼다. `assets/fusion/*/README.md`와 SKILL.md는 설치기 대신 Windows·Linux·macOS 사용자 Macros 폴더에 손으로 복사하는 안내로 바꿨다.
 - 위 목록에 없는 파일(manim-video `assets/`, Fusion `.setting`, blender·google-workspace-ops·manim-video SKILL.md 등)은 위에 적은 변경 말고는 원본 그대로.
 
+## 결함 조치 (2026-12)
+- videodb `scripts/ws_listener.py`(위 W5 기록 이후 변경): 정지는 `ws_listener.py --stop <폴더>`로 한다(디렉터리 잠금으로 생존을 판정하고 PID 파일의 프로세스를 끝낸 뒤 ID·PID 파일 정리, Windows 포함). `videodb_ws.lock` OS 잠금으로 폴더당 리스너 하나만 돌고 두 번째는 종료 코드 1. 출력 폴더(`VIDEODB_EVENTS_DIR`·`XDG_STATE_HOME`)는 셸 환경으로만 정하고 `.env` 값은 무시한다(`.env`는 API 키 용도). 사용자가 지정한 기존 폴더에는 chmod를 걸지 않는다. 시작 시 이전 `videodb_ws_id`를 지우고 `--clear`는 연결 전에 처리한다. 60초 넘게 유지된 연결이 닫히면 재시도 예산을 초기화하고, 재시도를 다 쓰면 종료 코드 1. 콘솔 코드 페이지에 없는 문자는 대체 문자로 출력한다.
+- videodb SKILL.md·`reference/capture.md`·`reference/capture-reference.md`: 정지 안내를 `kill "$(cat .../videodb_ws_pid)"`에서 `ws_listener.py --stop`으로 바꿨고, 이벤트 읽기 예시에 출력 폴더는 셸 환경으로만 정해진다는 주의(`load_dotenv()` 전에 계산)를 달았다.
+
 ## 컨텍스트 축소 (ADR-046, 2026-12)
 설명(description)을 300자 이하로 줄였다(의미는 유지하고 예시 나열·세부 옵션만 덜어냄): frontend-slides, video-editing, videodb.

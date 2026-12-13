@@ -32,7 +32,7 @@
 `plugin.json`의 `dependencies`에 역할 플러그인 13개(agentic, arch, build, core, data-db, docs, infra-devops, lang-toolkit, qa, research, review, security, web-frontend)를 적었다. 이 플러그인에서 옮겨 간 요소가 이 플러그인들에 있어서다. 이 목록은 `docs/taxonomy/mapping.json`에서 생성된다. 선택 의존(`optionalDependencies`)은 두지 않는다. 같은 이름을 두 곳에 적으면 하드 의존으로 처리되기 때문이다.
 
 ## 축소
-13개 의존이 함께 깔려 상시 로드 비용이 늘어난다. 상시 토큰(`claude plugin details`의 Always-on, 저장소 `docs/taxonomy/cost-measured.json`)으로 2.1.0의 dev-toolkit은 6,190, 3.0.0 껍데기(0)와 13개 의존의 합은 18,626이다. 쓰지 않는 역할은 지워도 된다. 껍데기를 먼저 지운 뒤 쓰지 않는 역할을 지운다. 껍데기를 지워도 의존 플러그인은 남는다.
+13개 의존이 함께 깔려 상시 로드 비용이 늘어난다. 상시 토큰(`claude plugin details`의 Always-on, 저장소 `docs/taxonomy/cost-measured.json`)으로 2.1.0의 dev-toolkit은 6,190, 지금 껍데기(0)와 13개 의존의 합은 16,660이다(3.1.0에서 ADR-046 축소 뒤 다시 잰 값, 3.0.0 측정 때는 18,626). 쓰지 않는 역할은 지워도 된다. 껍데기를 먼저 지운 뒤 쓰지 않는 역할을 지운다. 껍데기를 지워도 의존 플러그인은 남는다.
 
 ```
 claude plugin uninstall dev-toolkit@act
@@ -41,11 +41,11 @@ claude plugin uninstall <쓰지 않는 플러그인>@act
 
 | 플러그인 | 상시 토큰 | 지워도 되는 경우 |
 |---|---|---|
-| lang-toolkit | 4,849 | Java·Spring이나 다른 언어 스택 스킬을 쓰지 않을 때. 비용이 큰 쪽이다 |
-| agentic | 3,605 | 에이전트·하네스 설계 스킬과 mcp-builder를 쓰지 않을 때. 비용이 큰 쪽이다 |
-| web-frontend | 2,026 | 프론트엔드 리뷰어와 웹 아티팩트 스킬을 쓰지 않을 때 |
-| infra-devops | 1,606 | Docker·배포·카나리 스킬을 쓰지 않을 때 |
-| data-db | 1,017 | DB 스킬·에이전트와 SQL 감사·이관 워크플로를 쓰지 않을 때 |
+| lang-toolkit | 4,498 | Java·Spring이나 다른 언어 스택 스킬을 쓰지 않을 때. 비용이 큰 쪽이다 |
+| agentic | 3,249 | 에이전트·하네스 설계 스킬과 mcp-builder를 쓰지 않을 때. 비용이 큰 쪽이다 |
+| web-frontend | 1,880 | 프론트엔드 리뷰어와 웹 아티팩트 스킬을 쓰지 않을 때 |
+| infra-devops | 1,438 | Docker·배포·카나리 스킬을 쓰지 않을 때 |
+| data-db | 891 | DB 스킬·에이전트와 SQL 감사·이관 워크플로를 쓰지 않을 때 |
 
 처음부터 필요한 것만 설치하려면 dev-toolkit 대신 역할 플러그인을 직접 설치한다. 예: 설계·구현·리뷰만 쓰면 `arch`, `build`, `review`.
 

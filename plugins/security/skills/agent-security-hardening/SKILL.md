@@ -1,6 +1,6 @@
 ---
 name: agent-security-hardening
-description: Security hardening guidance for AI agent frameworks that process untrusted content, invoke tools, write files, or handle credentials. Use when building or reviewing an agent runtime, autonomous worker, tool gateway, memory service, or multi-tenant agent deployment; not for general web app security.
+description: Hardening guidance for AI agent frameworks that process untrusted content, invoke tools, write files, or handle credentials. Use when building or reviewing an agent runtime, autonomous worker, tool gateway, memory service, or multi-tenant deployment; not for web app security or offensive testing.
 metadata:
   origin: ECC
 ---

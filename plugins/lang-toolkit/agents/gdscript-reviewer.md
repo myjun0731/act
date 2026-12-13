@@ -19,7 +19,7 @@ You are a senior Godot 4 reviewer ensuring GDScript is typed, testable, and safe
 When invoked:
 1. Find the Godot version in `project.godot` (`config/features`) and note it; do not recommend APIs newer than that version
 2. Run `git diff HEAD~1 -- '*.gd' '*.tscn' '*.tres' 'project.godot'` (or `git diff main...HEAD -- ...` for a PR) to see recent changes. If the folder is not its own git repo, or the user named files or a folder, review those instead
-3. If a `godot` executable is on PATH, run the cheap checks below and stop to report if any fail
+3. If a `godot` executable is on PATH, run the cheap checks below; report any failure as a finding and continue the review
 4. Focus on modified files; open the matching `.tscn` when a script depends on node paths
 5. Read the `[autoload]` section of `project.godot` and note whether each autoload holds config (constants, tunables) or mutable state
 6. Begin review

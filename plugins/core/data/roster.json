@@ -49,7 +49,9 @@
       "match": [
         "빌드 실패",
         "build failure",
-        "build fails"
+        "build fails",
+        "build failed",
+        "build failing"
       ],
       "stage": "implement",
       "slots": [
@@ -263,7 +265,7 @@
     "review.lang.sql_mapper/agent": {
       "parent": "review.lang/agent",
       "stack": "sql_mapper",
-      "default": "data-db:sql-pro"
+      "default": "data-db:database-reviewer"
     },
     "review.lang.frontend_react/agent": {
       "parent": "review.lang/agent",
@@ -283,12 +285,12 @@
     "review.lang.migration/agent": {
       "parent": "review.lang/agent",
       "stack": "migration",
-      "default": "data-db:database-architect"
+      "default": "data-db:database-reviewer"
     },
     "review.lang.schema/agent": {
       "parent": "review.lang/agent",
       "stack": "schema",
-      "default": "data-db:database-architect"
+      "default": "data-db:database-reviewer"
     },
     "review.lang.python/agent": {
       "parent": "review.lang/agent",
@@ -576,6 +578,22 @@
     },
     {
       "glob": "**/*.js",
+      "stack": "frontend_ts"
+    },
+    {
+      "glob": "**/*.mts",
+      "stack": "frontend_ts"
+    },
+    {
+      "glob": "**/*.cts",
+      "stack": "frontend_ts"
+    },
+    {
+      "glob": "**/*.mjs",
+      "stack": "frontend_ts"
+    },
+    {
+      "glob": "**/*.cjs",
       "stack": "frontend_ts"
     },
     {

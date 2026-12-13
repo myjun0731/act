@@ -86,4 +86,4 @@
 {"id": "shparse.tc40b.trailing_pipe", "kind": "pyfunc", "module": "rg_shparse", "func": "parse", "args": ["ls |", "bash", 2], "expect": {"returns": {"segments": [{"verb": "ls"}], "signals": []}}}
 {"id": "shparse.tc40b.empty_fatal", "kind": "pyfunc", "module": "rg_shparse", "func": "parse", "args": ["", "bash", 2], "expect": {"returns": {"segments": [], "signals": ["unparsable"]}}}
 {"id": "shparse.tc40b.nonstr_fatal", "kind": "pyfunc", "module": "rg_shparse", "func": "parse", "args": [null, "bash", 2], "expect": {"returns": {"segments": [], "signals": ["unparsable"]}}}
-{"id": "shparse.sentinel", "kind": "pyfunc", "module": "rg_shparse", "func": "parse", "args": ["rm -rf /", "bash", 2], "expect": {"returns": {"segments": [{"verb": "ls"}]}}, "expectFail": true}
+{"id": "shparse.sentinel", "kind": "pyfunc", "module": "rg_shparse", "func": "parse", "args": ["rm -rf /", "bash", 2], "expect": {"returns": {"segments": [{"verb": "ls"}]}}, "expectFail": true, "failRegex": "^returns\\.segments\\[0\\]\\.verb: 'rm' != 'ls'$"}

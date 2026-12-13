@@ -38,7 +38,8 @@ function main(args) {
   try {
     if (args.length !== 1) throw new Error('Usage: node check-evidence.js <local-report.json>');
     const reportPath = path.resolve(args[0]);
-    const source = fs.readFileSync(reportPath, 'utf8');
+    // a UTF-8 BOM (Windows PowerShell 5.1 Set-Content/Out-File -Encoding utf8 writes one) is not part of the JSON text
+    const source = fs.readFileSync(reportPath, 'utf8').replace(/^\uFEFF/, '');
     let report;
     try { report = JSON.parse(source); } catch { throw new Error('Report must contain valid JSON'); }
     const errors = checkEvidence(report);

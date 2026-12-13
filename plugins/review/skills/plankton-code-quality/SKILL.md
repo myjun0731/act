@@ -116,7 +116,7 @@ To use Plankton hooks in your own project:
 
 If another formatter hook is installed — for example the Prettier PostToolUse hook in act's `core` plugin — it may
 conflict with Plankton's Biome formatter on JS/TS files. Disable one of them for those file types, or let each own
-different file types. Use `verification-before-completion` (dev-toolkit) as the final gate before PRs.
+different file types. Use `qa:verification-before-completion` as the final gate before PRs.
 
 ## Configuration Reference
 

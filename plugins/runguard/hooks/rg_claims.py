@@ -39,6 +39,7 @@ RULE = "CL"
 
 _ID = re.compile(ID_RE)
 _KEY = re.compile(r"^[0-9a-f]{16}$")
+_DEVICE_RE = re.compile(r"^[\\/]{2}[?.][\\/](?=[A-Za-z]:([\\/]|$))")   # Win32 device prefix of a drive path
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?Z$")
 
 
@@ -176,6 +177,8 @@ def _rel(x):
     if not isinstance(path, str) or not path or not isinstance(root, str) or not root:
         return None
     base = x.get("base") if isinstance(x.get("base"), str) and x.get("base") else root
+    if x.get("nt") or rg_scope.is_nt(root):
+        path = _DEVICE_RE.sub("", path)     # \\?\C:\a and \\.\C:\a name C:\a
     n, nt = rg_scope.resolve(path, base)
     nt = bool(nt or x.get("nt") or rg_scope.is_nt(root))
     rel = rg_scope.rel_of(n, root)

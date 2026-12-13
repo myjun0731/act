@@ -87,12 +87,19 @@ def _apply_strict(result, command, strict, freeze, act_rel):
     rule = result.get("rule")
     if result.get("decision") != "ask" or rule not in STRICT_RULES:
         return result
-    if isinstance(act_rel, str) and act_rel and isinstance(command, str):
-        got, want = command.strip(), "rm " + act_rel + "/freeze.json"
-        # _act_rel case-folds on Windows (os.path.normcase), so compare without case there (3C-04 sec.3c.06)
-        if got == want or (os.name == "nt" and got.lower() == want.lower()):
-            return result
+    if _is_unfreeze(command, act_rel):
+        return result
     return {"decision": "deny", "rule": rule}
+
+
+def _is_unfreeze(command, act_rel):
+    """command is exactly the /runguard:unfreeze command "rm <act_rel>/freeze.json" (after strip()). Both raise steps
+    (freeze.strict and gate.escalateAskModes) keep its ask, so a lock can always be released with confirmation."""
+    if not (isinstance(act_rel, str) and act_rel and isinstance(command, str)):
+        return False
+    got, want = command.strip(), "rm " + act_rel + "/freeze.json"
+    # _act_rel case-folds on Windows (os.path.normcase), so compare without case there (3C-04 sec.3c.06)
+    return got == want or (os.name == "nt" and got.lower() == want.lower())
 
 
 def _strict_inputs(cfg, freeze, root, rg_gate):
@@ -186,7 +193,10 @@ def _run(raw):
     res = rg_gate.evaluate(command, shell, root, home, gate_cfg)
     # design D-2b-13: a trusted gate.escalateAskModes raises a G8 ask to deny in the listed permission modes
     # (rg_core drops the key for an untrusted config). Inside the caller's try, so an error is still G0 deny.
-    res = rg_gate.escalate(res, mode, modes)
+    # The exact unfreeze command keeps its G9s ask here as it does under freeze.strict (escalation runs first).
+    if not (isinstance(res, dict) and res.get("decision") == "ask" and res.get("rule") in STRICT_RULES
+            and _is_unfreeze(command, gate_cfg["act"])):
+        res = rg_gate.escalate(res, mode, modes)
     # act-prd-phase3 D-3-13: freeze.strict raises a G9s/G1p ask to deny. Its own try: an error here keeps the
     # decision above (logged as StrictEscalate) instead of reaching the caller's G0 deny.
     try:

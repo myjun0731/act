@@ -1,7 +1,6 @@
 ---
 name: benchmark-optimization-loop
-description: >-
-  Turn a user's improvement goal into a bounded benchmark-guided loop: define success and hard constraints, establish a baseline, test one-hypothesis variants, and promote the best measured admissible result with reproducible commands. Use for repeated measured improvements to correctness, quality, task completion, reliability, speed, or cost, including recursive optimization and implementation comparisons.
+description: "Turn an improvement goal into a bounded benchmark-guided loop: success criteria and hard constraints, a baseline, one-hypothesis variants, and the best admissible result promoted with reproducible commands. Use for measured gains in correctness, quality, reliability, speed or cost."
 license: MIT
 metadata:
   origin: ECC
@@ -147,7 +146,7 @@ install a scheduler or grant release authority.
 Reuse related skills when available in the host's installed profile; optional
 references below link to ECC's canonical sources.
 
-- (if the dev-toolkit plugin is installed) `qa:benchmark` collects browser/API/build performance
+- (if the qa plugin is installed) `qa:benchmark` collects browser/API/build performance
   baselines; reuse it when those measurements serve the chosen goal.
 - `eval-harness` provides agent capability/regression
   evals and grader methods; reuse an appropriate existing evaluator.

@@ -15,4 +15,4 @@
 {"id": "p2.mask.neg.urlcred2", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["git clone ssh\u003a//git@host:22/r", 200], "expect": {"returns": "git clone ssh\u003a//git@host:22/r"}}
 {"id": "p2.mask.neg.extra.sshpassport", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["sshpass -f pwfile ssh -p 2222 h", 200], "expect": {"returns": "sshpass -f pwfile ssh -p *** h"}}
 {"id": "p2.mask.neg.extra.cookiespan", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["curl -H \"Cookie: sid=a\" -d \"q=1\"", 200], "expect": {"returns": "curl -H \"Cookie: sid=***\" -d \"q=***\""}}
-{"id": "p2.mask.neg.sentinel", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["x KEYBOARD=us y", 200], "expect": {"returns": "x KEYBOARD=*** y"}, "expectFail": true}
+{"id": "p2.mask.neg.sentinel", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["x KEYBOARD=us y", 200], "expect": {"returns": "x KEYBOARD=*** y"}, "expectFail": true, "failRegex": "^returns: 'x KEYBOARD=us y' != 'x KEYBOARD=\\*\\*\\* y'$"}

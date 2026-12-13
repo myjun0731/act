@@ -35,7 +35,7 @@ claude plugin install agentic@act
 ## 구성
 
 <!-- inventory:begin -->
-### 스킬 (41)
+### 스킬 (43)
 
 | 스킬 | 설명 |
 |---|---|
@@ -49,8 +49,8 @@ claude plugin install agentic@act
 | `agentic-engineering` | Operate as an agentic engineer using eval-first execution, decomposition, and cost-aware model routing. |
 | `agentic-os` | Build persistent multi-agent operating systems on Claude Code — kernel architecture, specialist agents, slash commands, file-based memory, scheduled … |
 | `ai-first-engineering` | Engineering operating model for teams where AI agents generate a large share of implementation output. |
-| `autonomous-loops` | Patterns and architectures for autonomous Claude Code loops — from simple sequential pipelines to RFC-driven multi-agent DAG systems. |
-| `benchmark-optimization-loop` | Turn a user's improvement goal into a bounded benchmark-guided loop: define success and hard constraints, establish a baseline, test one-hypothesis v… |
+| `autonomous-loops` | Patterns and architectures for autonomous Claude Code loops, from simple sequential pipelines to RFC-driven multi-agent DAG systems, with the one dec… |
+| `benchmark-optimization-loop` | Turn an improvement goal into a bounded benchmark-guided loop: success criteria and hard constraints, a baseline, one-hypothesis variants, and the be… |
 | `blackboard-coordination` | Coordinate several agents through a shared blackboard file instead of a supervisor that relays summaries. |
 | `blueprint` | Turn a one-line objective into a step-by-step construction plan for multi-session, multi-agent engineering projects, with one-PR-sized steps, context… |
 | `context-budget` | Routes live context checks to Claude Code's /context, /usage and /skill-doctor (or status line context_window fields) without scanning files, and run… |
@@ -71,8 +71,8 @@ claude plugin install agentic@act
 | `loop-design-check` | Design a goal-oriented agent loop or review one for failure modes: spinning, Goodhart-gaming the verifier, or running a wrong answer to completion. |
 | `mcp-builder` | Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. |
 | `parallel-execution-optimizer` | Speed up a task by turning it into a dependency graph of parallel lanes or LLMCompiler tool DAGs with speculative reads, batched checks, isolated wri… |
-| `prompt-caching-strategy` | Optimize LLM prompt caching hit rate to reduce API costs and improve latency. |
-| `ralphinho-rfc-pipeline` | Split an RFC into a multi-agent execution DAG — work units with dependencies and acceptance tests, each researched, planned, implemented, tested, and… |
+| `prompt-caching-strategy` | Restructure LLM prompts so provider prompt caching (Anthropic, OpenAI and others) hits more often, cutting API cost and latency. |
+| `ralphinho-rfc-pipeline` | Split an RFC into a multi-agent execution DAG — work units with dependencies, acceptance tests and a complexity tier that sets their stages (research… |
 | `recursive-decision-ledger` | Run repeated rollouts ("Prime Gauss" style recursive prompting) with an append-only decision ledger and gates that never auto-approve trading, deploy… |
 | `regex-vs-llm-structured-text` | Decision framework for parsing structured text (forms, invoices, receipts, tables) with a regex-first pipeline, a confidence scorer, and an LLM valid… |
 | `rules-distill` | Scan skills to extract cross-cutting principles and distill them into rules — append, revise, or create new rule files. |
@@ -81,5 +81,5 @@ claude plugin install agentic@act
 | `skill-host-compat` | Read-only Claude Code compatibility check for a skill - frontmatter fields, name, listing length, substitutions, location/precedence, invocation flags, context fork and plugin namespacing. |
 | `team-agent-orchestration` | Run team-based orchestration for Claude Code squads (named subagents, agent teams, worktree sessions) with owned work items, agent Kanban state, bran… |
 | `team-builder` | Interactive picker that discovers agent personas, lets the user select up to five, dispatches them in parallel on one task, and synthesizes agreement… |
-| `token-budget-advisor` | Offer a choice of response depth (25%/50%/75%/100%) with token estimates before answering, then answer at that level. |
+| `token-budget-advisor` | Offer a choice of response depth (25%/50%/75%/100%) with token estimates, then answer at that level. |
 <!-- inventory:end -->

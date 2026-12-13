@@ -4,6 +4,20 @@
 
 ## [3.1.0] - 2026-12-05
 
+**결함 일괄 조치 (ADR-047).** 2026-12-08·12-09 감사에서 남은 결함 272건을 단위별로 고쳤다. 단위마다 회귀 케이스 파일 `scripts/hook_tests/fix_<단위>.jsonl`(통합 단계는 `fix_integ.jsonl`)을 두었다.
+- 훅 실행: core·runguard 훅이 플러그인 안의 sh 런처 `hooks/run-py.sh`로 PATH에서 `python3` → `python` → `py -3` 순서로 인터프리터를 골라 바로 실행한다(`--version`을 미리 돌리지 않는다). Windows에서는 WindowsApps 폴더의 `python3`·`python`(Store 스텁)을 건너뛰고, 다른 후보가 없을 때만 그 후보를 `--version`으로 한 번 확인한다. 인터프리터가 없으면 비밀 파일 가드와 runguard 게이트는 막고(종료 코드 2와 사유), 나머지 훅은 조용히 건너뛴다. 찾은 인터프리터가 0·2가 아닌 종료 코드로 끝나면(실행되지 않는 스텁, 런타임 없는 `py -3`, 비정상 종료) 비밀 파일 가드와 게이트는 검사가 돌지 않은 것으로 보고 종료 코드 2로 막는다. core 상태줄은 `python` 고정 대신 setup이 같은 순서·같은 규칙으로 고른 명령으로 `statusLine`을 적는다(Store 스텁이 앞에 있으면 진짜 인터프리터의 전체 경로). 인터프리터를 바꿨다면 setup을 다시 실행한다. 문서의 실행 안내는 `python3`(Windows: `python` 또는 `py -3`)로 맞췄다.
+- core: 비밀 파일 가드가 백업 사본·`.pgpass`·`kubeconfig` 등과 기존 파일의 심볼릭 링크·8.3 단축명까지 보고, cp949 콘솔에서도 stdin을 UTF-8로 읽는다. SessionStart 점검이 resume·clear·compact에서도 돈다. prettier 자동 포맷은 워크스페이스 안 설정만 본다. setup·migrate가 BOM이 붙은 settings JSON(UTF-8·UTF-16)을 읽는다. route가 이름 규칙으로 스택·역할을 풀고, pipeline은 `--stage analyze --classified-by session --to report`로 한 번에 계획한다.
+- runguard: 게이트가 긴 옵션 약어·pathspec 동치·레지스트리 키 삭제·디스크 cmdlet·래퍼(`su -c`, `pkexec`, `builtin`, `watch`, `parallel :::`, `cmd //c`) 등 같은 뜻의 다른 표기를 같은 규칙으로 판정한다. freeze 중 cmd `del`·`erase`·`rd`와 링크 생성(`ln -s`, `mklink`, `New-Item -ItemType SymbolicLink` 등, 링크 대상 포함)이 G9s다. 한 호출 안에서 같은 중첩 텍스트(치환·`sh -c`·`parallel :::` 등)는 한 번만 평가하고 작업 상한 때문에 판정을 약하게 바꾸지 않으며, 고유 평가량이 수 MB 규모 상한을 넘는 병적 입력만 G0으로 막는다. claims 락이 `store.lockTimeoutMs`를 따른다. `meta.writer`는 `runguard 0.6.2`.
+- runguard 게이트 성능·G8 정밀도(5차 회귀 W00·W01): PowerShell 그룹(`(...)`·`$(...)`·`@(...)`)을 여는 괄호에서 한 번만 짝지어 최상위 텍스트 시간이 길이에 선형이다(`$(...)` 4000개 약 10초 → 0.01초, 218KB 중첩 스크립트 약 140초 → 0.5초, 판정 동일). HEAD가 허용하던 명령은 그대로 허용하고, `parallel`·`xargs`·`find -exec`의 명령 이름이 `$(...)`·`$var`에서 오거나 러너 줄이 `maxUnwrapDepth`를 넘을 때만 HEAD가 같은 글을 평범한 명령으로 쓸 때와 같은 G8 ask다. 회귀 케이스 `fix_reg5-rg-gate.jsonl`.
+- docs: docs-governance `markdown_links.py`가 목록 항목 안 인용문(`- > ...` 다음 줄 `  > ...`)에서 다음 줄로 넘어간 링크도 찾는다. 컨테이너 표시를 컨테이너 들여쓰기 기준으로 지우고, 컨테이너보다 네 칸 더 들여쓴 코드 블록의 링크는 세지 않는다. 탭은 markdown-it처럼 세고, 펜스·HTML 블록·참조 정의도 컨테이너 안에서 판정한다(5차 회귀 W02, `fix_reg5-domain.jsonl`).
+- design-eng: 스킬 7종은 저장소 소유자가 직접 작성했다고 NOTICE·README에 적었다(`license` `UNLICENSED`, core·obsidian과 같음). 상위 출처·라이선스 미확인 지적 V179는 2026-12-13 작성자 확인으로 종결했다.
+- sdlc·워크플로: implement의 의존 계층 웨이브와 상속 베이스라인 체크포인트, 결과 상태 없는 리프·증강 결과를 실패로 집계, 미설치 에이전트의 폴백과 `degraded` 기록. pipeline 스킬은 20KiB 이하로 줄이고 증강 절 제목을 "Role-plugin augmentation chaining"으로 바꿨다.
+- 릴리스 도구: `release.py --preflight` 신설, rsr도 플러그인 버전 미증가를 막는다, rsr 접미사가 z 다음 aa로 넘어간다, GA 노트에 건너뛴 베이스 섹션을 넣는다, 노트 파일은 `mkstemp`로 만든다. `promote.py`는 `-X theirs`를 빼고(버전 줄 외 충돌이면 중단), push 전에 해당 단계 사전 점검을 돌리며, 실패하면 로컬 대상 브랜치를 원래 커밋으로 되돌린다.
+- 공개 위생: `check_neutral.py --history <범위>`가 커밋마다 추가된 줄을 검사한다. `release.py`는 사전 점검 4.7b로 `origin/<브랜치>..HEAD`를 보고, 금칙어는 모든 채널에서 막는다. 이미 공개된 히스토리는 재작성하지 않는다(V092 보류, 사용자 결정). `.sdlc/`를 `.gitignore`에 넣었다.
+- 개발 도구: `taxcheck_meta.hooks`는 사라진 훅 스크립트 참조만 오류로 본다(런처 추가 허용). 하네스가 훅 실행 환경에서 `PYTHONIOENCODING`·`PYTHONUTF8`을 지운다. 마지막 줄의 `(skip N)`을 `tax_gate`가 기록하고, RELEASE.md의 rc·ga 전체 하네스 명령은 `--fail-on-skip`을 쓴다. 고정값을 바꾼 케이스(ADR-037): `docs.decisions.adr.total`(47), `p3.int.rel.bump.02`(sdlc 0.7.14), `p2.docs.wt.implsha`, `p3.3e.retro.readme.01`(스킬 11), `final.gate.mitnotice`, `static.*`·`p2.edit.skel.*`·`p3.3b.stopfail.sync.01`(런처 명령), `pilot.*`(`Agent(Explore)`), `session.resume2`, `tax.refs.shell`, `tax.meta.hooks.rename`, `p2.qa.skel.market.01`, `fix.harness.gatefuzz.optmut`.
+- agentic: mcp-builder(Apache-2.0, 원본 수정 고지 대상)의 `SKILL.md`·`reference/evaluation.md`가 평가 하네스를 스킬 디렉터리 기준 `"$SKILL_DIR/scripts/..."`로 안내한다(사용자 프로젝트에 `scripts/`가 있다고 가정하지 않음). skill-comply는 프록시·CA 환경변수(`HTTP(S)_PROXY`·`NO_PROXY`·`NODE_EXTRA_CA_CERTS`·`SSL_CERT_FILE`)를 프록시 URL 안 자격 증명까지 그대로 시나리오 환경에 넘기고, 생성기·분류기의 `claude -p`를 도구·MCP 없이 임시 cwd에서 돌리며, 실행하지 않았거나 실패한 셋업 명령을 보고서의 "Incomplete setup"에 사유와 함께 적는다. 셸 내장 명령(`cd`·`pushd`·`popd`)은 실행하지 않으므로 모든 셋업 명령이 샌드박스 루트에서 돌고, 건너뛴 내장 명령은 보고서의 "Setup working directory"에 따로 적는다. npm 셋업은 허용목록 env로만 돌고, Windows에서는 `npm.cmd`를 찾아 실행한다. 그 밖의 스킬 변경은 agentic `ATTRIBUTION.md` "결함 조치 (2026-12)"에 있다.
+- 버전: agentic 0.5.1, allinone 0.5.8, arch 0.1.4, build 0.1.3, core 0.5.18, data-db 0.1.9, design-eng 0.2.5, dev-toolkit 0.12.13, docs 0.1.3, infra-devops 0.1.8, lang-toolkit 0.2.10, media-docs 0.1.9, ml 0.2.7, mobile 0.3.4, overkill 0.1.6, qa 0.2.3, research 0.1.5, review 0.1.6, runguard 0.6.2, sdlc 0.7.14, security 0.1.6, web-frontend 0.2.9, web3 0.1.5.
+
 **컨텍스트 사용량 축소 (ADR-046).** 세션마다 상시 로드되는 비용(Always-on)을 플러그인 전체 23,226 → 20,189토큰(−13.1%), allinone 23,060 → 20,023토큰(−13.2%)으로 줄였다.
 - 스킬·에이전트 설명 109개를 300자 이하로 줄였다. "무엇을 한다. Use when …" 두 문장으로 맞추고, 예시 나열과 세부 옵션은 본문에 남겼다.
 - 20KB가 넘는 SKILL.md 25개를 본문 12KB 이하와 `references/`로 나눴다. 문장은 고치지 않고 옮겼으며, 원문 줄이 모두 남았는지 스크립트로 대조했다. 16KB가 넘던 references 3개(agent-payment-x402, data-scraper-agent, angular-developer)도 주제별 파일로 나눴다.
@@ -87,6 +101,7 @@ claude plugin install review@act
 **비용 (상시 토큰, `claude plugin details`의 Always-on, CLI 2.1.332, `docs/taxonomy/cost-measured.json`).**
 - dev-toolkit만 쓰던 사용자: 2.1.0의 dev-toolkit 6,190 → 업데이트 뒤 껍데기(0)와 13개 의존 합 18,626. 전환 기준값 30,800 아래라 9개안으로 바꾸지 않는다. 가장 큰 의존은 lang-toolkit 4,849, agentic 3,605다. 줄이려면 `claude plugin uninstall dev-toolkit@act`로 껍데기를 먼저 지운 뒤 쓰지 않는 역할을 지운다(껍데기를 지워도 의존은 남는다, S-4).
 - sdlc 단독 새 설치: sdlc 1,041과 선택 의존 11개 합 14,417.
+- 3.1.0 재측정(ADR-046 설명 축소 뒤, CLI 2.1.340): dev-toolkit 업데이트 비용은 껍데기와 13개 의존 합 16,660, sdlc 단독 새 설치는 sdlc 779와 선택 의존 11개 합 12,703이다. 3.0.0 당시에는 data-db·research가 dev-toolkit을 선택 의존으로 두어 sdlc 단독 설치에도 dev-toolkit과 그 의존이 따라 설치됐다. 3.1.0에서 이 선택 의존을 뺐다.
 - allinone 멤버 합 22,740(기준선 22,811의 0.997배). 역할 플러그인은 research 877, arch 401, build 964, qa 1,038, review 267, docs 750으로 모두 2,000 이하다. 분석 추정(설명 글자 수 × 0.37)보다 모든 플러그인이 약 30% 작게 나와, 편차 사유를 측정 파일에 적었다.
 
 **도구와 데이터.**
@@ -131,6 +146,7 @@ claude plugin install dev-toolkit@act
 - review: `codehealth-mcp`·`conventional-commit-review`·`plankton-code-quality`·`production-audit`, `pre-merge-gate`·`review-changes` 워크플로.
 - sdlc: `implement`·`test` 워크플로가 `build:build-error-resolver`·`qa:test-automator`를 부른다.
 - 영향: `/dev-toolkit:test-coverage` 등 옛 이름은 새 이름(`/qa:test-coverage`)으로 바꿔야 한다. dev-toolkit은 3.0.0에서 역할 플러그인을 묶는 셸이 된다.
+- 버전: agentic 0.4.9, allinone 0.5.6, build 0.1.1, data-db 0.1.6, dev-toolkit 0.12.11, infra-devops 0.1.6, lang-toolkit 0.2.7, media-docs 0.1.7, ml 0.2.5, qa 0.2.0, research 0.1.2, review 0.1.1, sdlc 0.7.5, web-frontend 0.2.7.
 
 **역할별 재분류 2차 이동 (B3).** 조사·문서·설계 요소 27개를 역할 플러그인으로 옮긴다.
 - research: `change-impact`·`codebase-onboarding`·`documentation-lookup`·`exa-search`·`intent-driven-development`·`jira-integration`·`web-research-mcp`(dev-toolkit), `issue-review`·`product-capability`·`search-first`(sdlc), `codebase-map`·`impact-analysis`·`onboard-pack` 워크플로.
@@ -138,7 +154,7 @@ claude plugin install dev-toolkit@act
 - arch: `api-design`·`architecture-decision-records`·`contract-first`·`hexagonal-architecture`, `architect` 에이전트, `design-approaches` 워크플로.
 - sdlc·dev-toolkit: research·arch·docs를 선택 의존으로 둔다. sdlc `design` 워크플로는 `arch:architect`를 부른다.
 - 영향: 옮긴 요소를 옛 이름으로 부르던 설정은 새 이름으로 바꿔야 한다. sdlc만 설치한 경우 이 기능을 쓰려면 research·arch·docs를 함께 설치한다.
-- 버전: agentic 0.4.8, core 0.5.11, lang-toolkit 0.2.6과 이동이 있었던 플러그인들.
+- 버전: agentic 0.4.8, arch 0.1.1, core 0.5.11, data-db 0.1.5, dev-toolkit 0.12.10, docs 0.1.1, lang-toolkit 0.2.6, research 0.1.1, sdlc 0.7.4.
 
 **역할별 재분류 1차 이동 (B2).** dev-toolkit·agentic의 요소 44개를 역할이 맞는 플러그인으로 옮긴다. 옛 이름(`dev-toolkit:<이름>`)으로 부르던 곳은 새 이름으로 바꿨다. 각 플러그인 README의 "옮겨 온 요소"·"옮겨 간 요소" 표와 `docs/taxonomy/RENAMES.md`에 전후 이름이 있다.
 - data-db: DB 설계·최적화·리뷰 에이전트 4개, DB 스킬 7개, `db-diff`·`migration-readiness`·`migration-verify`·`sql-db-audit` 워크플로.

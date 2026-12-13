@@ -49,6 +49,8 @@ const NOTE_SCHEMA = {
 }
 
 let notes = []
+// Run facts the user should see at the gate even though the step ran to the end (for example: every investigation agent failed)
+const WARNINGS = []
 if (!A.previous) {
   phase('Investigate')
   const PROBES = [
@@ -64,6 +66,11 @@ if (!A.previous) {
     ).then((r) => (r ? { probe: p.key, ...r } : null)),
   ))).filter(Boolean)
   log(`${notes.length} investigation note(s)`)
+  if (notes.length < PROBES.length) {
+    WARNINGS.push(notes.length ? `${PROBES.length - notes.length} of ${PROBES.length} investigation agents returned no result (missing: ${PROBES.filter((p) => !notes.some((n) => n.probe === p.key)).map((p) => p.key).join(', ')}) — the analysis rests on fewer investigation notes`
+      : 'every investigation agent returned no result — the analysis was written without investigation notes')
+    log(`⚠ ${WARNINGS[WARNINGS.length - 1]}`)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -118,10 +125,13 @@ if (result.bestPath) {
   // If the copy agent fails FINAL may not exist, so return the round version (bestPath) as the path instead (never return a missing file as success).
   finalPath = copied ? FINAL : result.bestPath
 }
-// The quality verdict (passed, score) is a gate input, not a workflow failure. No document at all is an error; a failed final copy returns the round path.
-return wfResult(Object.assign({ phase: 'analysis' }, result, Q.notes.length ? { notes: Q.notes } : {}), {
-  status: (result.error || !finalPath) ? 'error' : 'ok',
-  error: result.error || 'no analysis document was written',
+// The quality verdict (passed, score) is a gate input, not a workflow failure. No document at all is an error. A failed final copy is an error
+// too (V049): the fixed path FINAL was not updated (it may hold an older analysis that design would read); the round path is still returned.
+const finalizeError = (result.bestPath && finalPath !== FINAL) ? `final copy failed — ${FINAL} was not updated (it may hold an older analysis); the best round version is ${result.bestPath}` : null
+if (finalizeError) log(`✖ ${finalizeError}`)
+return wfResult(Object.assign({ phase: 'analysis', finalizeError: finalizeError, warnings: WARNINGS }, result, Q.notes.length ? { notes: Q.notes } : {}), {
+  status: (result.error || !finalPath || finalizeError) ? 'error' : 'ok',
+  error: result.error || finalizeError || 'no analysis document was written',
   artifacts: finalPath ? [{ path: finalPath, kind: 'report' }] : [],
   signals: { qualityPassed: !!result.passed, score: result.score },
   written: !!finalPath,

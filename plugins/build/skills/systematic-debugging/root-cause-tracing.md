@@ -101,8 +101,12 @@ If something appears during tests but you don't know which test:
 Use the bisection script `find-polluter.sh` in this skill's directory. Run it from the project root, because it searches for tests and runs `npm test` relative to the current directory:
 
 ```bash
-bash /path/to/systematic-debugging/find-polluter.sh 'packages/core/.git' 'src/**/*.test.ts'   # run from the project root
+bash "$SKILL_DIR/find-polluter.sh" 'packages/core/.git' 'src/**/*.test.ts'   # run from the project root
 ```
+
+`$SKILL_DIR` is this skill's directory: the `systematic-debugging` folder this file sits in (the
+skill's `${CLAUDE_SKILL_DIR}`). Always run the script through `bash`; the installed copy may not
+be executable.
 
 Runs tests one-by-one, stops at first polluter. See script for usage.
 

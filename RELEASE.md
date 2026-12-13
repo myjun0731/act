@@ -58,7 +58,7 @@ python scripts/release.py --stage ga --push            # main 에서 (정식)
 플러그인 버전을 올렸는지도 검사한다. 프리릴리스(dev-beta·public-beta·rc)에서는 같은 베이스·같은 단계의 직전 시드 태그 이후 내용이 바뀐
 플러그인의 version 이 그대로면 막는다. 그 베이스의 첫 시드(새 베이스의 `dev.1`, 승격 직후의 `beta.1`·`rc.1`)는 같은 채널의
 이전 베이스 최신 시드와 비교한다. 그 채널 사용자의 캐시에 들어 있는 것이 그 시드이기 때문이다. `ga` 는 `<플러그인>--v<버전>` 태그 이후 내용이 바뀌었는데 version 이 그대로면 막는다.
-바뀐 플러그인에 `<플러그인>--v<버전>` 태그를 만드는 것은 `ga` 뿐이다. rsr 에는 이 검사도 태그도 없다.
+바뀐 플러그인에 `<플러그인>--v<버전>` 태그를 만드는 것은 `ga` 뿐이다. rsr 은 태그를 만들지 않지만 버전 검사는 한다(아래 "포인트 릴리스 / RSR").
 
 옵션 없이 실행하면 미리보기만 하고 아무것도 바꾸지 않는다. `--tag` 는 로컬 커밋과 태그까지, `--push` 는 push 와 GitHub Release 까지 한다.
 `--tag` 로 만든 뒤 같은 명령을 `--push` 로 다시 실행하면 버전을 또 올리지 않고 그 로컬 커밋·태그를 push 한 다음 Release 를 만든다.
@@ -96,8 +96,20 @@ python scripts/test_hooks.py -k static.                                  # 정�
   `<규칙> <경로> max=<n>  # <사유>`로 올린다. `private-ip`·`home-path`만 허용되고 사내 금칙어는 허용할 수 없다.
   상한을 넘으면 다시 차단되므로, 상한은 새 줄을 읽어 본 뒤에만 올린다. 목록을 무시한 전수 점검은 `--no-allow`.
 - `test_hooks -k static.` 이 실패하면 모든 단계에서 막힌다.
+- 공개 원격에 한 번 올라간 커밋은 작업 트리에서 지워도 히스토리와 태그에 남는다. 사전 점검 4.7은 지금 파일 내용만 보므로,
+  커밋 사이에 들어갔다 빠진 금칙어는 잡지 못한다. 그래서 채널과 상관없이 push 전에 직접 한 번 돌린다:
+  `python scripts/check_neutral.py --changed-since origin/<브랜치> --require-terms`. 발견이 있으면 push하지 말고
+  해당 커밋을 로컬에서 고친 뒤 다시 돌린다(아직 push 전이므로 히스토리 재작성이 공개 원격에 영향을 주지 않는다).
+  이 명령도 작업 트리 기준이라, 아직 push하지 않은 로컬 커밋 사이에서 들어갔다 빠진 금칙어는 놓친다. 커밋마다 추가된 줄은
+  `python scripts/check_neutral.py --require-terms --history origin/<브랜치>..HEAD` 로 본다(용어 원문은 출력하지 않는다).
+- `release.py`(와 승격 때 `promote.py` 가 부르는 `--preflight`)는 사전 점검 4.7b 로 위 `--history origin/<브랜치>..HEAD` 를 돌린다.
+  금칙어(`term#`)가 나오면 채널과 상관없이 막고, 사설 IP·홈 경로는 4.7 과 같은 규칙(rc·ga 차단, 나머지 경고)을 따른다.
+  이미 공개 원격에 있는 과거 커밋은 범위에 들어가지 않는다(히스토리 재작성은 하지 않는다, ADR-047).
 - 전체 하네스는 `rc`·`ga` 에서 빼먹으면 안 되는 단계다. 릴리스 전에 직접 돌려 `[hooktest] PASS` 가 나오는지 본다:
-  `python scripts/test_hooks.py`
+  `python scripts/test_hooks.py --fail-on-skip`
+  - 마지막 줄의 `(skip N)` 은 이 환경에서 돌릴 수 없어 건너뛴 케이스 수다(node·심볼릭 링크·claude CLI 없음 등). 통과가 아니므로
+    `--fail-on-skip` 은 하나라도 있으면 실패로 끝낸다.
+  - `XPASS` (알려진 한계로 적은 케이스가 통과함)도 실패다. 한계가 사라졌다는 뜻이므로 그 케이스의 `xfail` 을 지운다.
 
 `check_refs.py` 의 프롬프트 문구 검사(스킬 참조 `… 스킬`/`… skill`, 읽기 전용 에이전트에 파일 쓰기를 시키는 문장)는
 한국어와 영어 표현을 다 잡는다. 프롬프트를 번역하거나 고쳐 쓴 뒤에는 이 검사가 소리 없이 꺼지지 않았는지 카나리로 확인한다.
@@ -115,9 +127,12 @@ python scripts/promote.py dev-to-beta --run     # dev → beta (시드 beta.1 �
 python scripts/promote.py beta-to-rc --run      # beta → rc
 python scripts/promote.py rc-to-ga --run        # rc → main (접미사 제거 = 정식 준비)
 ```
-승격은 상위 브랜치를 대상 브랜치에 머지하고(충돌 시 상위 우선, `-X theirs`) 버전 접미사를 다시 설정해 push 한다.
-`-X theirs` 로도 풀리지 않는 충돌(삭제·이름변경 충돌 등)이 나면 충돌 파일을 출력하고 머지를 스스로 취소(`git merge --abort`)한 뒤
-원래 브랜치로 돌아와 종료 코드 1 로 끝난다. 커밋도 push 도 하지 않는다. 충돌을 직접 해결해 대상 브랜치에 머지·push 하고 다시 실행한다.
+승격은 상위 브랜치를 대상 브랜치에 일반 머지(`-X theirs` 없음)하고 버전 접미사를 다시 설정한다.
+자동으로 정리하는 충돌은 `marketplace.json` 의 `metadata.version` 줄 하나뿐이다. 그 밖의 충돌(예: `main` 에만 있는 RSR 핫픽스)이 나면
+충돌 파일을 출력하고 머지를 취소(`git merge --abort`)한 뒤 원래 브랜치로 돌아와 종료 코드 1 로 끝난다. 커밋도 push 도 하지 않는다.
+대상 브랜치에만 있는 변경을 상위 브랜치로 먼저 가져오거나(back-merge) 직접 머지한 뒤 다시 실행한다.
+버전 커밋 뒤에는 push 전에 `release.py --stage <단계> --preflight` 로 그 단계의 사전 점검을 돌린다. 점검·커밋·push 중 하나라도
+실패하면 로컬 대상 브랜치를 실행 전 커밋으로 되돌리고 원래 브랜치로 돌아온다.
 승격한 뒤에는 대상 브랜치에서 위의 `release.py --stage ...` 로 태그와 릴리스를 만든다.
 
 ### 포인트 릴리스 / RSR
@@ -125,6 +140,9 @@ python scripts/promote.py rc-to-ga --run        # rc → main (접미사 제거 
   back-merge 한 뒤 dev 부터 다시 시드를 쌓는다.
 - RSR(긴급 보안): `main` 에서 보안 수정만 올리고 `python scripts/release.py --stage rsr --push`
   (`x.y.z+rsr.a`). 다음 포인트 릴리스에 흡수한다. `dev` 로 반드시 back-merge 한다.
+  - rsr 도 플러그인 내용이 바뀌었으면 그 플러그인의 `plugin.json` 버전을 올려야 한다. 직전 rsr 태그(없으면 그 베이스의 GA 태그)와 비교해,
+    내용이 바뀌었는데 버전이 그대로면 막는다. 버전이 그대로면 이미 GA 를 받은 PC 에는 수정이 전달되지 않는다.
+  - rsr 접미사는 `a` … `z` 다음에 `aa`, `ab` … 로 넘어간다.
 
 ## 주의
 

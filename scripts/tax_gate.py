@@ -14,10 +14,15 @@ Sequence (fixed order; names are stable and are the keys of --steps-file)
               preserve --bundle B<n> --before <base> (B2..B4), versions --since <base>, hooks --base <base>,
               cost check (B5 onward)
   6 gen       gen_taxonomy.py --check
-  7 harness   test_hooks.py (all cases, once). PASS/total/xfail/seconds go to gate.json "harness".
+  7 harness   test_hooks.py (all cases, once), run without PYTHONIOENCODING/PYTHONUTF8 (hooks see the platform
+              encoding, as under Claude Code). PASS/total/xfail/skip/seconds go to gate.json "harness". A missing
+              `[hooktest]` summary line, a FAIL summary or a total of 0 fails the step (never an empty pass).
   8 record    ledger/B<n>.gate.json (every command's argv, exit, ERROR and WARN counts, seconds)
-  9 commit    only when 1..7 all pass: `git add -A` and one local commit whose message ends with
+  9 commit    only when 1..7 all pass: `git add -u` plus stage.json (tracked and staged changes only; new bundle
+              files are `git add`-ed before the gate) and one local commit whose message ends with
               `Taxonomy-Bundle: B<n>` and the --trailer lines (attribution). Nothing is pushed or published.
+              Untracked files that git would add stop the gate before step 0 (exit 2) unless --add-untracked
+              (then `git add -A`), so a stray local file never lands in the bundle commit.
   The first failing step stops the run (later steps are recorded as "skipped"); no commit is made and stage.json is
   put back. Steps 1..6 are the static checks.
 
@@ -33,7 +38,7 @@ named steps; the order cannot change. Tokens {python} {repo} {base} {bundle} are
 Usage
   python scripts/tax_gate.py --bundle B<n> --base REV [--trailer LINE]... [--message SUBJECT]
   python scripts/tax_gate.py --bundle B<n> --revert-check COMMIT [--base REV] [--expect-gate FILE]
-  common: [--repo DIR] [--ledger DIR] [--steps-file FILE]
+  common: [--repo DIR] [--ledger DIR] [--steps-file FILE]; gate mode: [--add-untracked]
 Output: one `[gate] <n> <step> exit=<codes> ...` line per step; last line always
 `[gate] bundle=B<n> mode=gate|revert passed=true|false ...`.
 Exit: 0 passed, 1 a step failed (or tree differs / codes differ), 2 configuration error.
@@ -63,7 +68,7 @@ TAIL_LINES = 30
 SKILL_SUMMARY = re.compile(r"\[skillcheck\]\s+ERROR\s+(\d+)\s*\S\s*WARN\s+(\d+)")
 GENERIC_SUMMARY = re.compile(r"^\[\w+\]\s+ERROR\s+(\d+)\s*\S\s*WARN\s+(\d+)", re.M)
 FINDING_LINE = re.compile(r"^\s*(?:\S\s+)?\[?(ERROR|WARN)\]?[\s:]", re.M)
-HARNESS_LINE = re.compile(r"\[hooktest\]\s+(PASS|FAIL)\s+(\d+)/(\d+)(?:\s+\(xfail\s+(\d+)\))?")
+HARNESS_LINE = re.compile(r"\[hooktest\]\s+(PASS|FAIL)\s+(\d+)/(\d+)(?:\s+\(xfail\s+(\d+)\))?(?:\s+\(skip\s+(\d+)\))?")
 
 
 class ConfigError(Exception):
@@ -105,10 +110,27 @@ def tracked_dirty(repo):
     return [l for l in out.splitlines() if l.strip()]
 
 
-def run_cmd(argv, repo, timeout, *, extra_env=None):
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+IO_ENCODING_VARS = ("PYTHONIOENCODING", "PYTHONUTF8")
+
+
+def step_env(name, extra_env=None):
+    """Environment of a step's commands. The static checks get PYTHONIOENCODING=utf-8 (their output is parsed). The
+    harness runs with the encoding variables removed (also when the caller set them): Claude Code starts hooks with
+    the platform's own stdin/stdout encoding (cp949 on a Korean Windows), so a hook that only works under UTF-8
+    must fail here instead of passing (V085)."""
+    env = dict(os.environ)
+    if name == "harness":
+        for k in IO_ENCODING_VARS:
+            env.pop(k, None)
+    else:
+        env["PYTHONIOENCODING"] = "utf-8"
     if extra_env:
         env.update(extra_env)
+    return env
+
+
+def run_cmd(argv, repo, timeout, *, extra_env=None, step=None):
+    env = step_env(step, extra_env)
     t0 = time.time()
     try:
         p = subprocess.run(argv, cwd=str(repo), capture_output=True, timeout=timeout, env=env)
@@ -243,7 +265,7 @@ def run_step(name, cmds, repo, tokens):
             if cfg_err:
                 code, out, secs = 126, cfg_err, 0
             else:
-                code, out, secs = run_cmd(argv, repo, timeout, extra_env=extra)
+                code, out, secs = run_cmd(argv, repo, timeout, extra_env=extra, step=name)
             e, w = counts(out)
             c = {"argv": argv, "exit": code, "errors": e, "warns": w, "seconds": secs}
             if code != 0:
@@ -281,12 +303,19 @@ def run_step(name, cmds, repo, tokens):
         m = None
         for m in HARNESS_LINE.finditer(text_all):
             pass
-        h = {"seconds": rec["seconds"], "pass": None, "total": None, "failed": None, "xfail": None}
+        h = {"seconds": rec["seconds"], "pass": None, "total": None, "failed": None, "xfail": None, "skip": None}
         if m:
             total = int(m.group(3))
             failed = 0 if m.group(1) == "PASS" else int(m.group(2))
-            h.update({"total": total, "failed": failed, "pass": total - failed, "xfail": int(m.group(4) or 0)})
+            h.update({"total": total, "failed": failed, "pass": total - failed, "xfail": int(m.group(4) or 0),
+                      "skip": int(m.group(5) or 0)})
+            if h["skip"]:                     # a SKIP is not a pass: recorded and shown, never folded into PASS
+                notes.append("harness skip %d (not run here)" % h["skip"])
+            if failed or total == 0:          # never an empty pass, never a FAIL summary that exited 0
+                ok = False
+                notes.append("harness summary %s %s/%s" % (m.group(1), m.group(2), m.group(3)))
         else:
+            ok = False                        # same rule as the skills step: no summary line is no pass
             notes.append("no [hooktest] summary line")
         rec["harness"] = h
     rec["passed"] = ok
@@ -349,8 +378,20 @@ def restore_stage(repo, old):
         path.write_bytes(old)
 
 
-def commit(repo, bundle, subject, trailers):
-    git(["add", "-A"], repo)
+def untracked(repo):
+    """Untracked files git would add (not ignored), POSIX paths relative to the repo, without stage.json."""
+    _, out = git(["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"], repo)
+    return sorted(f for f in out.split("\0") if f and f != STAGE_REL)
+
+
+def commit(repo, bundle, subject, trailers, add_untracked=False):
+    """Stage the tracked changes (`git add -u`) and stage.json, plus every untracked file only with
+    --add-untracked (`git add -A`), then make one local commit."""
+    if add_untracked:
+        git(["add", "-A"], repo)
+    else:
+        git(["add", "-u"], repo)
+        git(["add", "--", STAGE_REL], repo)
     code, _ = git(["diff", "--cached", "--quiet"], repo, check=False)
     if code == 0:
         return None, "nothing to commit"
@@ -369,6 +410,12 @@ def commit(repo, bundle, subject, trailers):
 
 def gate(args, repo, table, ledger):
     base = rev(repo, args.base)
+    stray = untracked(repo)
+    if stray and not args.add_untracked:
+        shown = ", ".join(stray[:5]) + (" ..." if len(stray) > 5 else "")
+        raise ConfigError("%d untracked file(s) would be swept into the bundle commit: %s. `git add` the bundle's "
+                          "new files first (the commit takes tracked changes only), or pass --add-untracked"
+                          % (len(stray), shown))
     rec = base_record(args, repo, "gate")
     rec["base"] = base
     tokens = {"python": sys.executable, "repo": str(repo), "base": base, "bundle": args.bundle}
@@ -394,7 +441,7 @@ def gate(args, repo, table, ledger):
     dump_json(path, rec)
     print("[gate] 8 record %s" % path.as_posix())
     subject = args.message or "taxonomy(%s): bundle gate passed" % args.bundle
-    sha, err = commit(repo, args.bundle, subject, args.trailer)
+    sha, err = commit(repo, args.bundle, subject, args.trailer, args.add_untracked)
     if err:
         rec["passed"] = False
         rec["commitError"] = err
@@ -492,6 +539,8 @@ def main(argv=None):
     ap.add_argument("--steps-file", help="JSON {step: [[argv...], ...]} replacing default commands")
     ap.add_argument("--message", help="commit subject")
     ap.add_argument("--trailer", action="append", default=[], help="extra commit trailer line (repeatable)")
+    ap.add_argument("--add-untracked", action="store_true",
+                    help="gate mode: commit untracked files too (git add -A); without it untracked files stop the gate")
     args = ap.parse_args(argv)
     mode = "revert" if args.revert_check else "gate"
     try:

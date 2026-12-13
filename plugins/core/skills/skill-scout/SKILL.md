@@ -41,16 +41,28 @@ Extract:
 Search installed and marketplace skill names first. Local sources are preferred
 because they are already part of the user's environment.
 
+Look in the config folder Claude Code reads (`$CLAUDE_CONFIG_DIR` when set,
+otherwise `~/.claude`). Search `plugins/cache` as well as
+`plugins/marketplaces`: a marketplace added from a local directory is not
+cloned into `marketplaces/`, so its installed skills exist only under
+`cache/<marketplace>/<plugin>/<version>/skills/`.
+
 ```bash
-find ~/.claude/skills -maxdepth 2 -name SKILL.md 2>/dev/null | grep -iE "keyword|synonym"
-find ~/.claude/plugins/marketplaces -path '*/skills/*/SKILL.md' 2>/dev/null | grep -iE "keyword|synonym"
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+find "$CFG/skills" -maxdepth 2 -name SKILL.md 2>/dev/null | grep -iE "keyword|synonym"
+find "$CFG/plugins/cache" "$CFG/plugins/marketplaces" -path '*/skills/*/SKILL.md' 2>/dev/null | grep -iE "keyword|synonym"
 ```
 
 Then search frontmatter descriptions:
 
 ```bash
-grep -RilE "keyword|synonym" ~/.claude/skills ~/.claude/plugins/marketplaces 2>/dev/null
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+grep -RilE --include=SKILL.md "keyword|synonym" "$CFG/skills" "$CFG/plugins/cache" "$CFG/plugins/marketplaces" 2>/dev/null
 ```
+
+`cache/` can hold older versions of the same plugin; when a match appears more
+than once, report the installed one (the `installPath` in
+`$CFG/plugins/installed_plugins.json`).
 
 ### Step 3 - Search Remote Sources
 

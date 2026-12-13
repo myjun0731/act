@@ -247,7 +247,7 @@ Moved to [references/queues-and-logging.md](references/queues-and-logging.md).
 ## Related Skills
 
 - `laravel-patterns` — Laravel architecture, routing, Eloquent, and API patterns
-- (if the dev-toolkit plugin is installed) `build:backend-patterns` — General backend API and database patterns
+- (if the build plugin is installed) `build:backend-patterns` — General backend API and database patterns
 - `laravel-tdd` — Laravel testing with PHPUnit and Pest
 
 ## References

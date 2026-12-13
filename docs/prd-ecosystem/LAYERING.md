@@ -118,9 +118,29 @@ the inherited set includes the Agent tool (`TOOLS_OMITTED_INCLUDES_AGENT = True`
 | `sql-pro` | dev-toolkit | keep as is | keep as is: inherits Agent, so nesting is possible within CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH; write-capable implementation/design agents with no delegation intent; add explicit tools in Phase 2 if delegation is observed |
 | `test-automator` | dev-toolkit | keep as is | keep as is: inherits Agent, so nesting is possible within CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH; write-capable implementation/design agents with no delegation intent; add explicit tools in Phase 2 if delegation is observed |
 
+These agents stay write-capable because users call them for implementation work. An agent written only for auditing or
+reviewing declares `tools` explicitly instead of inheriting them.
+
+Agent choice for read-only stages: an audit, verification, classification or review stage of a workflow dispatches an
+agent whose frontmatter declares `tools` without Write, Edit or Agent (for example `data-db:database-reviewer`,
+`security:security-reviewer`, `arch:architect`, the `*-reviewer` agents of lang-toolkit, mobile and web-frontend). It does
+not dispatch one of the six agents above, or any other write-capable implementation agent, for such a stage.
+`sql-db-audit`, `migration-verify` and `db-diff` follow this. A stage that has no read-only agent (a generic agent, or the
+generic fallback when the dedicated agent is not installed) also inherits the session tools, so its prompt states the
+read-only rule. The review lanes of `review-changes` take their agent from the roster slot `review.lang.<type>/agent`
+(`write: false`), so the same rule applies to the roster default of such a slot. The `sql_mapper`, `migration` and
+`schema` lanes default to `data-db:database-reviewer` (ADR-047); `sql-pro` and `database-architect` stay available through
+`args.roster` for a caller that wants them.
+
+Removing Write, Edit and Agent does not make an agent read-only on its own: `data-db:database-reviewer` keeps Bash, and
+its body suggests running `psql` and `EXPLAIN ANALYZE`. A workflow that dispatches such an agent for a read-only stage
+still puts the read-only rule (no state-changing commands, no database connection) in the prompt. That reviewer is
+written for PostgreSQL; for checks across other dialects the stage prompt names the dialect skills, and a
+dialect-neutral read-only reviewer can replace it later without changing this rule.
+
 ## Pilot
 
-The Phase 1 nesting pilot is `plugins/runguard/agents/delegation-pilot.md`: `tools: Read, Grep, Glob, Agent`,
+The Phase 1 nesting pilot is `plugins/runguard/agents/delegation-pilot.md`: `tools: Read, Grep, Glob, Agent(Explore)`,
 `model: sonnet`, no write tools. It delegates one read-only lookup to a subagent so that the recorder can show the
 nested call. The deterministic check is in the `pilot` test group; the live-session observation is recorded in the
 Phase 1 completion report.

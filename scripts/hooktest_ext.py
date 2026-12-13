@@ -10,7 +10,10 @@ Kinds
               Supported keywords only; any other keyword is a schema error (no silent pass).
   pyfunc      call module.func in a child driver process (sys.path: plugins/runguard/hooks, scripts, <ROOT>);
               args/kwargs, {"$caps": {...}} placeholders, caps (rg_caps overrides), patch
-              ("raise:<Exc>:<n>" | "time:<epoch>" | "value:<json>"); expect returns (partial) | raises | signature.
+              ("raise:<Exc>:<n>" | "time:<epoch>" | "value:<json>"); expect returns (partial) | returnsExact
+              (exact JSON equality) | raises | signature. returns {} is refused (it matches any object). A raise that
+              the expect did not ask for is an execution error (never a sentinel trip or an xfail), unless the
+              case's skipWhen matches "raised <Exception>: <message>" (then the case is SKIP).
   fault       copy the plugin (default plugins/runguard, or pluginSrc) into <CASE>/plugin, overwrite substitute files
               with stubs, append caps lines to the copy's hooks/rg_caps.py, then run a hook or steps on the copy.
   concurrent  procs x iterations of a hook step or argv in parallel; count act event/spill lines; expect linesTotal,
@@ -51,6 +54,29 @@ def _harness_error():
 
 def _fail(msg):
     raise _harness_error()(msg)
+
+
+class SkipCase(Exception):
+    """The case cannot run here (its skipWhen matched); the core reports it as SKIP."""
+
+
+def _skip_check(case, text):
+    """Raise the core's SkipCase (or this module's) when case["skipWhen"] is found in text."""
+    pat = case.get("skipWhen")
+    if pat is None:
+        return
+    if not isinstance(pat, str) or not pat:
+        _fail("skipWhen must be a non-empty regex string")
+    m = re.search(pat, text or "", re.M)
+    if not m:
+        return
+    exc = SkipCase
+    for name in ("__main__", "test_hooks"):
+        cand = getattr(sys.modules.get(name), "SkipCase", None)
+        if isinstance(cand, type) and issubclass(cand, Exception):
+            exc = cand
+            break
+    raise exc(m.group(0).strip()[:120] or pat)
 
 
 def session_key(session_id):
@@ -427,11 +453,13 @@ def kind_pyfunc(case, ctx):
     if not isinstance(module, str) or not module or not isinstance(func, str) or not func:
         _fail("pyfunc needs 'module' and 'func'")
     expect = case.get("expect") or {}
-    bad = _check_unknown(expect, {"returns", "raises", "signature"})
+    bad = _check_unknown(expect, {"returns", "returnsExact", "raises", "signature"})
     if bad:
         return (False, bad)
-    if "returns" in expect and "raises" in expect:
-        _fail("pyfunc expect takes returns or raises, not both")
+    if sum(k in expect for k in ("returns", "returnsExact", "raises")) > 1:
+        _fail("pyfunc expect takes one of returns, returnsExact or raises")
+    if expect.get("returns") == {}:
+        _fail("pyfunc expect.returns {} matches any object; use returnsExact {} for an empty result")
     patch = case.get("patch") or {}
     if not isinstance(patch, dict) or not all(isinstance(v, str) for v in patch.values()):
         _fail("pyfunc patch must be {\"<module>.<attr>\": \"raise:<Exc>:<n>|time:<epoch>|value:<json>\"}")
@@ -477,7 +505,15 @@ def kind_pyfunc(case, ctx):
             return (False, f"raised {res['raised']}: {res.get('message')}, expected {expect['raises']}")
         return (True, "")
     if "raised" in res:
-        return (False, f"raised {res['raised']}: {res.get('message')} ({res.get('where', '?')})")
+        _skip_check(case, f"raised {res['raised']}: {res.get('message')}")
+        # an unexpected exception is an execution error, so it never trips a sentinel or satisfies an xfail
+        _fail(f"raised {res['raised']}: {res.get('message')} ({res.get('where', '?')})")
+    if "returnsExact" in expect:
+        want, got = ctx["subst"](expect["returnsExact"]), res.get("returns")
+        if not json_equal(want, got):
+            return (False, f"returnsExact: {json.dumps(got, ensure_ascii=False)[:300]} != "
+                           f"{json.dumps(want, ensure_ascii=False)[:300]}")
+        return (True, "")
     if "returns" in expect:
         errs = partial_match(ctx["subst"](expect["returns"]), res.get("returns"))
         if errs:

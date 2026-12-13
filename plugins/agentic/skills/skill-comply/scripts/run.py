@@ -13,7 +13,7 @@ import yaml
 
 from scripts.grader import grade
 from scripts.report import generate_report
-from scripts.runner import _redact_home_path, run_scenario
+from scripts.runner import _redact_home_path, run_scenario, setup_builtins
 from scripts.scenario_generator import generate_scenarios
 from scripts.spec_generator import generate_spec
 
@@ -126,6 +126,8 @@ def main() -> None:
     graded_results: list[tuple[str, Any, list[Any]]] = []
     timed_out_levels: tuple[str, ...] = ()
     failed_levels: tuple[str, ...] = ()
+    setup_skipped: tuple[str, ...] = ()
+    setup_ignored: tuple[str, ...] = ()
 
     for scenario in scenarios:
         logger.info("       Running %s...", scenario.level_name)
@@ -149,6 +151,22 @@ def main() -> None:
                 "       %s failed and is not graded: %s", scenario.level_name, detail,
             )
             continue
+        if run.setup_skipped:
+            setup_skipped += tuple(f"{scenario.level_name}: {cmd}" for cmd in run.setup_skipped)
+            logger.warning(
+                "       %s: %d setup command(s) did not complete (not run, or exited non-zero), so the sandbox differs "
+                "from what the scenario assumed: %s",
+                scenario.level_name, len(run.setup_skipped),
+                _redact_home_path("; ".join(run.setup_skipped))[:300],
+            )
+        ignored = setup_builtins(getattr(scenario, "setup_commands", ()))
+        if ignored:
+            setup_ignored += tuple(f"{scenario.level_name}: {cmd}" for cmd in ignored)
+            logger.warning(
+                "       %s: %d shell builtin setup command(s) were not run, so every setup command ran in "
+                "the sandbox root: %s",
+                scenario.level_name, len(ignored), _redact_home_path("; ".join(ignored))[:300],
+            )
         if run.timed_out:
             timed_out_levels += (scenario.level_name,)
             logger.warning(
@@ -173,6 +191,21 @@ def main() -> None:
         conditions += [
             f"> Incomplete execution: {len(timed_out_levels)} scenario(s) timed out. "
             "Their partial traces were graded; the reported compliance is not a completed run.",
+        ]
+    if setup_skipped:
+        conditions += [
+            f"> Incomplete setup: {len(setup_skipped)} setup command(s) did not complete "
+            "(refused by the setup allowlist, executable not found, argument not safe for a batch file, "
+            "or ran and exited non-zero), so those sandboxes "
+            "differ from the scenario's premise: "
+            + _redact_home_path("; ".join(setup_skipped)).replace("\n", " ")[:1000],
+        ]
+    if setup_ignored:
+        conditions += [
+            f"> Setup working directory: {len(setup_ignored)} shell builtin setup command(s) (cd, pushd, popd) "
+            "were not run, so every setup command ran in the sandbox root, not the directory the scenario "
+            "assumed: "
+            + _redact_home_path("; ".join(setup_ignored)).replace("\n", " ")[:1000],
         ]
     if failed_levels:
         conditions += [

@@ -17,6 +17,10 @@ Systematically analyze an unfamiliar codebase and produce a structured onboardin
 - User asks to generate a CLAUDE.md for a project
 - User says "onboard me" or "walk me through this repo"
 
+This skill runs in the current session. For a large repository, the `research:codebase-map` workflow
+maps it with parallel agents (partition, then integrate), and the `research:onboard-pack` workflow
+builds a first-week pack for one module or repo on top of it; both cost several agents.
+
 ## How It Works
 
 ### Phase 1: Reconnaissance

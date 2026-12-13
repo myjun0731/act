@@ -4,6 +4,31 @@ Per-version notes for the runguard plugin. The repository-wide release notes sta
 section per marketplace version; this file keeps the runguard entries from 0.6.0 on. Design records are in
 `docs/prd-ecosystem/DECISIONS.md`.
 
+## 0.6.2
+
+- Behaviour change (launcher): `hooks.json` runs every hook through `hooks/run-py.sh`, which takes the first of
+  `python3`, `python`, `py -3` found on PATH and starts it at once (no `--version` probe per call). On Windows a
+  candidate under a WindowsApps folder (the Microsoft Store alias) is passed over, and is used only when nothing else
+  is found and its `--version` succeeds once. With no interpreter the gate blocks with `G0` (unless `RUNGUARD=off` or
+  `RUNGUARD_GATE=off`) and the other hooks end quietly. The gate runs with `--fail-closed`: the launcher waits for the
+  interpreter and checks its exit code; 0 and 2 pass through, any other code (a `python3` shim on PATH that does not
+  run, `py -3` with no runtime, a crash) means the gate did not run, so the hook ends with exit 2 and the `G0` reason
+  (ADR-047).
+- Behaviour change (gate work bound): within one gate call the verdict of a nested text (substitution, `sh -c`,
+  `parallel :::`, `xargs`, `find -exec` bodies) is remembered for the text, shell and depth it was judged with, so
+  the same text is judged once however often it is repeated or copied, and no budget or cap makes a verdict weaker
+  than judging the command in full. The nesting depth limits (`maxUnwrapDepth`, the runner budget) keep their earlier
+  meaning (running out is `G8`). Only a pathological command whose distinct work stays past a limit sized for
+  commands of several MB after this sharing fails closed with `G0` deny; ordinary commands never reach it (ADR-047).
+- Behaviour change (gate): more spellings of the same rule are judged by that rule: `rm` and git long-option
+  abbreviations, pathspec equivalents, registry key deletion, `robocopy /MIR`·`/PURGE`, disk and ACL takeover
+  cmdlets, `git -c alias.*`, `xargs`·`find -exec`·`parallel` targets, and the wrappers `su -c`, `pkexec`, `builtin`,
+  `watch`, `parallel :::` and Git Bash `cmd //c`. While freeze is active cmd `del`·`erase`·`rd` and link creation
+  (`ln -s`, `mklink`, `New-Item -ItemType SymbolicLink|Junction|HardLink`, the link target too) are `G9s`.
+- Behaviour change (store): the claims lock waits `store.lockTimeoutMs` like the session lock; the `.gitignore` hint
+  and the hook error count are shown once per act directory; `delegation-pilot` may only delegate to `Explore`.
+- `meta.writer` is now `runguard 0.6.2`.
+
 ## 0.6.1
 
 - Docs only: README wording and licence-notice section; `meta.writer` is now `runguard 0.6.1`. No behaviour

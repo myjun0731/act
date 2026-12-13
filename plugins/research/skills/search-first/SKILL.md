@@ -134,7 +134,7 @@ Before writing an implementation plan, run the research subagent and fold its fi
 - Avoids "reinventing the wheel" in the plan
 
 ### With architect agent
-The architect (dev-toolkit `architect` agent) should get the research subagent's findings for:
+The architect (the `arch:architect` agent) should get the research subagent's findings for:
 - Technology stack decisions
 - Integration pattern discovery
 - Existing reference architectures

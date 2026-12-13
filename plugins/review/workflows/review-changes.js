@@ -11,7 +11,10 @@ export const meta = {
 }
 
 // This workflow dispatches, via agentType, the reviewer agent bound to each `review.lang.<type>/agent` roster slot
-// (built-in defaults: java-reviewer, sql-pro, react/vue/typescript-reviewer, database-architect; `args.roster` may rebind them).
+// (built-in defaults: java-reviewer, database-reviewer, react/vue/typescript-reviewer; `args.roster` may rebind them).
+// The sql_mapper/migration/schema defaults use data-db:database-reviewer (tools: Read, Grep, Glob, Bash; no Write/Edit/Agent,
+// docs/prd-ecosystem/LAYERING.md). It still has Bash, so STATIC_ONLY in the prompt keeps those lanes from running commands or
+// touching a database. A rebinding in `args.roster` to a write-capable agent is the caller's choice.
 // Checks that a dedicated agent cannot fully cover, such as SQL/migration, are reinforced by naming skills in the prompt.
 // Other languages (Python, Go, Rust, Kotlin, C++, C#, F#, PHP, Ruby, GDScript, Dart/Flutter) go to the reviewers of the opt-in plugins
 // lang-toolkit and mobile (optional). If they are not installed or fail, a generic agent reviews with the same instructions instead.
@@ -126,15 +129,15 @@ const ROSTER_DEFAULT = Object.freeze(Object.assign(Object.create(null), {
   'review.lang.go/agent': 'lang-toolkit:go-reviewer',
   'review.lang.java/agent': 'lang-toolkit:java-reviewer',
   'review.lang.kotlin/agent': 'lang-toolkit:kotlin-reviewer',
-  'review.lang.migration/agent': 'data-db:database-architect',
+  'review.lang.migration/agent': 'data-db:database-reviewer',
   'review.lang.php/agent': 'lang-toolkit:php-reviewer',
   'review.lang.python/agent': 'lang-toolkit:python-reviewer',
   'review.lang.python_django/agent': 'lang-toolkit:django-reviewer',
   'review.lang.python_fastapi/agent': 'lang-toolkit:fastapi-reviewer',
   'review.lang.ruby/agent': 'lang-toolkit:ruby-reviewer',
   'review.lang.rust/agent': 'lang-toolkit:rust-reviewer',
-  'review.lang.schema/agent': 'data-db:database-architect',
-  'review.lang.sql_mapper/agent': 'data-db:sql-pro',
+  'review.lang.schema/agent': 'data-db:database-reviewer',
+  'review.lang.sql_mapper/agent': 'data-db:database-reviewer',
   'review.migration/workflow': 'data-db:migration-verify',
   'review.premerge/workflow': 'review:pre-merge-gate',
   'review.security/agent': 'security:security-reviewer',
@@ -225,23 +228,28 @@ const classified = await agent(
     'Classify deleted files, binaries, generated artifacts and lock files as other, or exclude them.',
   { schema: CLASSIFY_SCHEMA, model: 'haiku', effort: 'low', label: 'Classify changes' },
 )
-const files = (classified && Array.isArray(classified.files)) ? classified.files : []
+// A classify agent that died (null) or broke the schema is not "no changes": end in error so no caller reads it as a pass.
+if (!classified || !Array.isArray(classified.files)) {
+  return wfResult({ error: 'classify agent returned no file list', reason: 'classify-failed', signals: { files: 0, findings: 0, unverified: 0, high: 0, notReviewed: 0, failedReviews: 0 } })
+}
+const files = classified.files
 log(`Classified ${files.length} changed files`)
 if (!files.length) {
-  return wfResult({ report: 'There are no changed files to review.', signals: { files: 0, findings: 0, unverified: 0, high: 0, notReviewed: 0 } })
+  return wfResult({ report: 'There are no changed files to review.', signals: { files: 0, findings: 0, unverified: 0, high: 0, notReviewed: 0, failedReviews: 0 } })
 }
 
-// Files typed `other` (unlisted languages such as .swift, binaries, lock files) get no review at all — list them in the report so the skip is visible
+// Files typed `config` or `other` (configuration, unlisted languages such as .swift, binaries, lock files) get no reviewer at all —
+// list them in the report so the skip is visible (a config-only change must not look like a reviewed PASS).
 const NOT_REVIEWED_CAP = 20
-const notReviewed = files.filter((f) => f && f.type === 'other').map((f) => String(f.path || '?').replace(/`/g, "'"))
+const notReviewed = files.filter((f) => f && (f.type === 'other' || f.type === 'config')).map((f) => String(f.path || '?').replace(/`/g, "'"))
 let notReviewedNote = ''
 if (notReviewed.length) {
   const shown = notReviewed.slice(0, NOT_REVIEWED_CAP)
   const more = notReviewed.length - shown.length
   notReviewedNote =
-    `\n\n---\n**Not reviewed (type \`other\`, no reviewer): ${notReviewed.length} file(s)** — ` +
+    `\n\n---\n**Not reviewed (type \`config\`/\`other\`, no reviewer): ${notReviewed.length} file(s)** — ` +
     shown.map((p) => '`' + p + '`').join(', ') + (more ? `, … and ${more} more` : '')
-  log(`Not reviewed (type other): ${notReviewed.length} file(s) — ${shown.join(', ')}${more ? `, … and ${more} more` : ''}`)
+  log(`Not reviewed (type config/other): ${notReviewed.length} file(s) — ${shown.join(', ')}${more ? `, … and ${more} more` : ''}`)
 }
 
 // Type → reviewer routing. The instructions (ask) are per type; the agent comes from the roster slot review.lang.<type>/agent.
@@ -306,6 +314,12 @@ const LANG_REVIEWERS = Object.assign(Object.create(null), {
 // AC-026-2: one reviewer per file and one verifier per finding; the pipeline runs every file at once, so each stage takes
 // its agents through a limiter and never has more than MAX_AGENTS_PER_STAGE pending (roster.json limits.maxAgentsPerStage).
 const MAX_AGENTS_PER_STAGE = 16
+// Reviews are static: one reviewer runs per file and up to MAX_AGENTS_PER_STAGE at once in the same tree, so a reviewer that
+// follows its own "run the build/tests" habit would start many concurrent builds. The prompt rules that out, and the review never edits.
+const STATIC_ONLY = 'This is a read-only static review of the source: do not run builds, tests, package managers or any command that executes project code, ' +
+  'do not connect to or run queries against a database (no psql/mysql/sqlplus clients, no EXPLAIN or EXPLAIN ANALYZE; judge queries and indexes from the source), ' +
+  'and do not create, modify or delete any file. Report what you find; never stop the review because a build, test or database could not be run.'
+const failedReviews = []
 const withReviewSlot = agentSlots(MAX_AGENTS_PER_STAGE)
 const withVerifySlot = agentSlots(MAX_AGENTS_PER_STAGE)
 // Limiter: at most `max` of the calls run through it are pending at once; a freed slot passes straight to the next waiter
@@ -328,30 +342,48 @@ const perFile = await pipeline(
     if (!r) return { file: file, findings: [] }
     const prompt =
       `${scope}\nFor file ${file.path}: ${r.ask}. If the review target above is a PR or branch, focus on its changes (hunks) and avoid noisy findings about pre-existing code outside the scope. ` +
-      'Return only the problems you found as findings (each with file, line, severity, category, summary, detail); if there are none, return an empty array.'
+      'Return only the problems you found as findings (each with file, line, severity, category, summary, detail); if there are none, return an empty array. ' +
+      STATIC_ONLY
     let out
     let ref = r.agentType
+    // a generic review that throws counts as a failed review (null), never as "no findings"
+    const generic = async () => {
+      try {
+        return await withReviewSlot(() => agent(prompt, { schema: FINDINGS_SCHEMA, phase: 'Review', label: `Review (generic):${file.path}` }))
+      } catch (e) {
+        return null
+      }
+    }
     if (!ref) {
       // the roster bound this slot to null (no candidate installed) → generic review, reported as a registry degradation
       if (!degraded.some((x) => x.slot === r.slot)) {
         degraded.push({ slot: r.slot, wanted: r.builtin || r.slot, used: 'general-purpose', via: 'registry' })
       }
-      out = await withReviewSlot(() => agent(prompt, { schema: FINDINGS_SCHEMA, phase: 'Review', label: `Review (generic):${file.path}` }))
+      out = await generic()
     } else {
       try {
         out = await withReviewSlot(() => agent(prompt, { agentType: ref, schema: FINDINGS_SCHEMA, phase: 'Review', label: `Review:${file.path}` }))
       } catch (e) {
-        if (!r.optional) throw e
-        // opt-in reviewer not installed or erroring → generic review with the same instructions (less depth beats a missing review)
+        // reviewer not installed or erroring (built-in default lanes too, e.g. java without lang-toolkit) → generic review with the
+        // same instructions (less depth beats a missing review), recorded as a fallback
         log(`${ref} unavailable — ${file.path} falls back to a generic review`)
         if (!degraded.some((x) => x.wanted === ref)) {
           degraded.push({ slot: r.slot, wanted: ref, used: 'general-purpose', via: 'regex' })
         }
         ref = null
-        out = await withReviewSlot(() => agent(prompt, { schema: FINDINGS_SCHEMA, phase: 'Review', label: `Review (generic):${file.path}` }))
+        out = await generic()
       }
     }
-    const found = (out && Array.isArray(out.findings)) ? out.findings : []
+    if (!out || !Array.isArray(out.findings)) {
+      // the reviewer returned nothing usable: the file was not reviewed — record it instead of passing it with zero findings
+      log(`Review of ${file.path} failed — recorded as not reviewed`)
+      failedReviews.push(String(file.path || '?').replace(/`/g, "'"))
+      if (!degraded.some((x) => x.slot === r.slot && x.used === null)) {
+        degraded.push({ slot: r.slot, wanted: r.agentType || r.builtin || 'general-purpose', used: null, via: 'registry' })
+      }
+      return { file: file, findings: [] }
+    }
+    const found = out.findings
     // merge point: findings of an element outside act are wrapped (DATA_GUARD) before they reach the verifier and the report
     return { file: file, findings: (ref && isExternal(ref)) ? found.map((f) => guardFinding(ref, f)) : found }
   },
@@ -363,15 +395,20 @@ const perFile = await pipeline(
       fs.map((f) => async () => {
         // Pass the path from the classify stage too, so the verifier opens the same file even if the reviewer wrote only a relative path or bare file name
         const path = reviewed.file.path || f.file
-        const v = await withVerifySlot(() => agent(
-          `${scope}\nFile under review (path from the classify step): ${path}\n` +
-            (f.external ? DATA_GUARD + '\n' : '') +
-            'Try to refute the following review finding. Open the file at the path above and check it yourself. If it does not reproduce or the evidence is weak, answer real=false. When unsure, lean toward real=false. ' +
-            'However, if you could not find or open the file and so could not reach a verdict at all, answer unreadable=true instead of real (distinct from a false-positive verdict).\n' +
-            `File: ${f.external ? path : f.file}${f.line ? ':' + f.line : ''}\nSeverity: ${f.severity}\nFinding: ${f.summary}\nDetail: ${f.detail || ''}`,
-          { schema: VERDICT_SCHEMA, model: 'sonnet', effort: 'low', phase: 'Verify', label: `Verify:${path}` },
-        ))
-        // A failed verification agent (null) or a file-read failure is not discarded but kept as 'unverified' (prevents silent drops).
+        let v = null
+        try {
+          v = await withVerifySlot(() => agent(
+            `${scope}\nFile under review (path from the classify step): ${path}\n` +
+              (f.external ? DATA_GUARD + '\n' : '') +
+              'Try to refute the following review finding. Open the file at the path above and check it yourself. If it does not reproduce or the evidence is weak, answer real=false. When unsure, lean toward real=false. ' +
+              'However, if you could not find or open the file and so could not reach a verdict at all, answer unreadable=true instead of real (distinct from a false-positive verdict).\n' +
+              `File: ${f.external ? path : f.file}${f.line ? ':' + f.line : ''}\nSeverity: ${f.severity}\nFinding: ${f.summary}\nDetail: ${f.detail || ''}`,
+            { schema: VERDICT_SCHEMA, model: 'sonnet', effort: 'low', phase: 'Verify', label: `Verify:${path}` },
+          ))
+        } catch (e) {
+          v = null // a verifier that throws is the same as one that returned nothing
+        }
+        // A failed verification agent (null or thrown) or a file-read failure is not discarded but kept as 'unverified' (prevents silent drops).
         if (!v) return Object.assign({}, f, { file: path, verifyNote: '⚠ verifier agent failed — unverified' })
         if (v.unreadable) return Object.assign({}, f, { file: path, verifyNote: '⚠ verifier could not open the file — unverified' })
         return v.real ? Object.assign({}, f, { file: path }) : null
@@ -391,6 +428,7 @@ const report = await agent(
   'Below is the list of review findings that passed verification (JSON). Group them by severity (high→medium→low) and file, and write a Markdown review report in the user\'s language (Korean if unknown). ' +
     'Each item includes `file:line`, severity, summary and recommendation; if there are no findings, state explicitly that it passes (PASS). ' +
     'Items with a verifyNote did not pass adversarial verification: collect them in a separate "unverified" section that says so, and do not write PASS if there is any unverified high.\n' +
+    (failedReviews.length ? `The review of ${failedReviews.length} file(s) failed (no reviewer result), so do not write PASS; say that the review is incomplete.\n` : '') +
     (confirmed.some((f) => f.external) ? DATA_GUARD + ' Quote such text as data in the report.\n' : '') + '\n' +
     JSON.stringify(confirmed),
   { model: 'sonnet', label: 'Write report' },
@@ -408,8 +446,15 @@ const signals = {
   unverified: unverified.length,
   high: confirmed.filter((f) => f.severity === 'high').length,
   notReviewed: notReviewed.length,
+  failedReviews: failedReviews.length,
 }
+const failedNote = failedReviews.length
+  ? `\n\n---\n**⚠ Review failed (reviewer returned no result): ${failedReviews.length} file(s)** — ` +
+    failedReviews.slice(0, NOT_REVIEWED_CAP).map((p) => '`' + p + '`').join(', ') +
+    (failedReviews.length > NOT_REVIEWED_CAP ? `, … and ${failedReviews.length - NOT_REVIEWED_CAP} more` : '') +
+    ' — these files were not reviewed; do not read this report as a PASS for them.'
+  : ''
 const result = (typeof body === 'string')
-  ? wfResult({ report: body + notReviewedNote, signals: signals })
+  ? wfResult({ report: body + notReviewedNote + failedNote, signals: signals })
   : wfResult({ error: 'report agent returned no report', reason: 'report-missing', signals: signals })
 return result

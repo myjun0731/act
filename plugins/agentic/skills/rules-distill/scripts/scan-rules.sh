@@ -55,9 +55,10 @@ done
 if [[ ${#files[@]} -eq 0 ]]; then
   jq -n --arg dir "$RULES_DIR" '{rules_dir:$dir,total:0,rules:[]}'
 else
-  jq -n \
+  # Index on stdin, file list through cat: an --argjson value or a long jq argument list
+  # exceeds the command-line limit (32 KiB for a native jq.exe on Windows).
+  cat "$tmpdir"/*.json | jq -s \
     --arg dir "$RULES_DIR" \
     --argjson total "$total" \
-    --argjson rules "$(jq -s '.' "$tmpdir"/*.json)" \
-    '{rules_dir:$dir,total:$total,rules:$rules}'
+    '{rules_dir:$dir,total:$total,rules:.}'
 fi

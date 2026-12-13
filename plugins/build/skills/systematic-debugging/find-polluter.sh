@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Bisection script to find which test creates unwanted files/state
-# Usage: ./find-polluter.sh <file_or_dir_to_check> <test_pattern>
-# Example: ./find-polluter.sh 'packages/core/.git' 'src/**/*.test.ts'
+# Usage: bash find-polluter.sh <file_or_dir_to_check> <test_pattern>
+# Example: bash find-polluter.sh 'packages/core/.git' 'src/**/*.test.ts'
+# (Run it through bash: the installed copy may not carry the executable bit.)
 # Run it from the project root. Each test is judged by comparing the checked
 # path before and after it runs, so a path that already exists (for example
 # a leftover from an earlier run) does not stop the search: a test is blamed
@@ -10,8 +11,8 @@
 set -e
 
 if [ $# -ne 2 ]; then
-  echo "Usage: $0 <file_to_check> <test_pattern>"
-  echo "Example: $0 'packages/core/.git' 'src/**/*.test.ts'"
+  echo "Usage: bash $0 <file_to_check> <test_pattern>"
+  echo "Example: bash $0 'packages/core/.git' 'src/**/*.test.ts'"
   exit 1
 fi
 
@@ -61,7 +62,10 @@ if [ -e "$POLLUTION_CHECK" ] || [ -L "$POLLUTION_CHECK" ]; then
 fi
 
 COUNT=0
-for TEST_FILE in $TEST_FILES; do
+# One path per line, read verbatim: an unquoted `for` would split a path with a space and
+# glob-expand one with * ? [. The list comes in on fd 3 so `npm test` cannot eat it from stdin.
+while IFS= read -r TEST_FILE <&3; do
+  [ -n "$TEST_FILE" ] || continue
   COUNT=$((COUNT + 1))
 
   echo "[$COUNT/$TOTAL] Testing: $TEST_FILE"
@@ -88,11 +92,11 @@ for TEST_FILE in $TEST_FILES; do
     ls -la "$POLLUTION_CHECK" 2>/dev/null || echo "   ($POLLUTION_CHECK no longer exists)"
     echo ""
     echo "To investigate:"
-    echo "  npm test $TEST_FILE    # Run just this test"
-    echo "  cat $TEST_FILE         # Review test code"
+    printf '  npm test %q    # Run just this test\n' "$TEST_FILE"
+    printf '  cat %q         # Review test code\n' "$TEST_FILE"
     exit 1
   fi
-done
+done 3<<< "$TEST_FILES"
 
 echo ""
 echo "✅ No polluter found - all tests clean!"

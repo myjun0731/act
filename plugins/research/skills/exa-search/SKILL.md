@@ -106,4 +106,4 @@ web_fetch_exa(<URLs of the key spec and docs pages from the results>)
 
 ## Related Skills
 
-- `web-research-mcp` (dev-toolkit) — Full research workflow using firecrawl + exa together
+- `research:web-research-mcp` — Full research workflow using firecrawl + exa together

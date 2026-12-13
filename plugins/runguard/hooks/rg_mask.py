@@ -1,6 +1,6 @@
 """Secret masking, summaries and error signatures for runguard records (pure: no files, time, env or stdin).
 
-mask(text)                       replace secret values with *** (18 patterns, names and header names kept)
+mask(text)                       replace secret values with *** (19 patterns, names and header names kept)
 summarize(text, n, mode)         "masked": mask -> collapse whitespace -> cut to n (n <= 200)
                                  "verb":   mask -> verb of the first segment + basename of its first non-flag arg
 signature(tool, command, error)  12 hex: sha1(tool + NUL + command key + NUL + normalized first 3 error lines)
@@ -15,7 +15,9 @@ MAX_SUMMARY = 200        # event schema summary maxLength (AC-011-1)
 SCAN_CHARS = 4096        # prefix of the raw text that summarize/signature look at (bounds regex cost)
 MASK = "***"
 
-_SECRET_WORDS = r"password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth|credential"
+# "pass" and "pw" count only as a whole word part (db_pass, DB_PASS, pw, passphrase), not inside PASSAGE or upward
+_SECRET_WORDS = (r"password|passwd|(?<![a-z])pass(?:phrase)?(?![a-z])|pwd|(?<![a-z])pw(?![a-z])|secret|token|"
+                 r"api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|auth|credential")
 
 # 17 Cookie / Set-Cookie header. The header value runs to a closing single quote (one followed by whitespace, another
 # quote or line end) or to line end; an apostrophe inside a value (a=it's) does not end it. Every name=value pair in
@@ -59,7 +61,7 @@ def _mask_curl(m):
 # it, accepted). A non-secret key does not consume its value: the scan resumes right after "KEY=", so a later secret
 # joined by ; && | or '=' (A=1;DB_PASS=x, FOO=1&&MY_KEY=x) is still examined. Each key match advances the position,
 # which keeps the scan linear. Keys such as MONKEY end in KEY (accepted over-mask).
-_UPPER_KV = re.compile(r"(?:^|(?<=[\s;&|(\"'`=]))([A-Z][A-Z0-9_]{0,63}=)")
+_UPPER_KV = re.compile(r"(?:^|(?<=[\s;&|(\"'`=:]))([A-Z][A-Z0-9_]{0,63}=)")
 # A value opening with ' or " runs to the matching closing quote on the same line (KEY="a b c" is masked whole, as
 # #5 does); otherwise, or when the quote is never closed, it runs to whitespace.
 _UPPER_VALUE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'|\S+")
@@ -95,7 +97,8 @@ def _mask_upper_kv(text):
 # #8 (URL credentials) keeps its slot and now masks up to the last '@' before the first '/'.
 # #15 (sshpass) and #16 (registry login) run after #11 and before #12. Every other pattern keeps the 2.11 order.
 # Each pattern holds at most one capped gap ({0,300}) between its anchor word and the flag, to keep the scan linear.
-_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)")
+_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?"
+                  r"(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\Z)")
 _RULES = [
     # 6 PEM private key block (whole block, so a later pattern cannot leave body lines behind)
     (_PEM, MASK),
@@ -127,9 +130,15 @@ _RULES = [
     # capped at 256 chars so a run of '://a:' without '@' stays linear.
     (re.compile(r"(://[^:/\s@]+:)(?:[^\s/]*@|[^\s@]{0,256}@)"), r"\1" + MASK + "@"),
     # 10 secret flags separated by space or '=', and curl -u user:pass
-    (re.compile(r"(?i)(--?(?:password|passwd|pass|token|secret|api-?key|access-?key|client-secret|auth-token)"
-                r"(?:\s+|=))\S+"), r"\1" + MASK),
-    (re.compile(r"(?i)((?:^|\s)(?:-u|--user)\s+[^\s:]+:)\S+"), r"\1" + MASK),
+    (re.compile(r"(?i)(--?(?:password|passwd|passphrase|pass|token|secret|api-?key|access-?key|client-secret|"
+                r"auth-token)(?:\s+|=))\S+"), r"\1" + MASK),
+    (re.compile(r"(?i)((?:^|\s)(?:-u\s*|--user(?:\s+|=))[^\s:]+:)\S+"), r"\1" + MASK),
+    # 19 per-tool password flags: redis-cli -a, zip/unzip -P, sqlcmd/bcp/osql -P (upper-case P only: -p is another
+    # option there), 7z -pSECRET (attached); the gap before the flag is capped at 300 chars to keep the scan linear
+    (re.compile(r"((?i:\bredis-(?:cli|benchmark)(?:\.exe)?\b)[^\n]{0,300}?\s-a\s+)(?!\*\*\*)\S+"), r"\1" + MASK),
+    (re.compile(r"((?i:\b(?:zip|unzip|zipcloak|sqlcmd|bcp|osql)(?:\.exe)?\b)[^\n]{0,300}?\s-P\s*)(?!\*\*\*)\S+"),
+     r"\1" + MASK),
+    (re.compile(r"((?i:\b7z[ar]?(?:\.exe)?\b)[^\n]{0,300}?\s-p)(?!\*\*\*)\S+"), r"\1" + MASK),
     # 11 mysql-family attached password (-pSECRET); the gap before -p is capped at 300 chars to keep the scan linear
     (re.compile(r"(?i)(\b(?:mysql|mysqldump|mariadb|mysqladmin)\b[^\n]{0,300}?\s-p)(?!\*\*\*)\S+"), r"\1" + MASK),
     # 15 sshpass -p <password> (separated or attached); the gap before -p is capped at 300 chars

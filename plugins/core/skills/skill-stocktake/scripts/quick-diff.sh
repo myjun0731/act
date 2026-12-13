@@ -7,7 +7,8 @@
 # script always picks up project-level skills without relying on the caller.
 #
 # Environment:
-#   SKILL_STOCKTAKE_GLOBAL_DIR   Override ~/.claude/skills (for testing only;
+#   CLAUDE_CONFIG_DIR            Claude config folder when moved; default ~/.claude (global skills: <it>/skills)
+#   SKILL_STOCKTAKE_GLOBAL_DIR   Override <config folder>/skills (for testing only;
 #                                do not set in production — intended for bats tests)
 #   SKILL_STOCKTAKE_PROJECT_DIR  Override project dir detection (for testing only)
 
@@ -45,7 +46,7 @@ sort_nul_file() {
 
 RESULTS_JSON="${1:-}"
 CWD_SKILLS_DIR="${SKILL_STOCKTAKE_PROJECT_DIR:-${2:-$PWD/.claude/skills}}"
-GLOBAL_DIR="${SKILL_STOCKTAKE_GLOBAL_DIR:-$HOME/.claude/skills}"
+GLOBAL_DIR="${SKILL_STOCKTAKE_GLOBAL_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills}"
 
 if [[ -z "$RESULTS_JSON" || ! -f "$RESULTS_JSON" ]]; then
   echo "Error: RESULTS_JSON not found: ${RESULTS_JSON:-<empty>}" >&2

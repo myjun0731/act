@@ -222,8 +222,13 @@ def in_scope(rel, paths, nt):
 
 
 def path_key(rel, nt):
-    """sha256 of rel (case-folded when nt) as 16 hex characters; claims.json stores this instead of the path."""
-    s = rel.lower() if nt else rel
+    """sha256 of rel as 16 hex characters; claims.json stores this instead of the path. When nt, rel is case-folded and
+    every component loses the trailing dots and spaces Win32 drops ("a.py." and "a.py " open a.py), so the aliases of
+    one file share a key."""
+    if nt:
+        s = "/".join((c.rstrip(". ") or c) if c not in (".", "..") else c for c in rel.lower().split("/"))
+    else:
+        s = rel
     return hashlib.sha256(s.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 

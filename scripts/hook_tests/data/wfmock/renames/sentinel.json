@@ -1,5 +1,5 @@
 {
   "pairs": {
-    "dev-toolkit:security-reviewer": "sentinel:moved-reviewer"
+    "security:security-reviewer": "sentinel:moved-reviewer"
   }
 }

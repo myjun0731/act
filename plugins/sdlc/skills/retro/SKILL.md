@@ -1,6 +1,6 @@
 ---
 name: retro
-description: User-invoked, read-only retrospective of one finished sdlc run (one `.sdlc/<slug>/` folder, plus optional runguard events) that reports what went well, what cost time, and rule-change proposals. Use after the completion report when the user asks for a retrospective.
+description: User-invoked, read-only retrospective of one finished sdlc run (one `.sdlc/<slug>/` folder, plus optional runguard events) that reports what went well, what cost time, and rule-change proposals; it never edits files. Use after the completion report when the user asks for a retrospective.
 disable-model-invocation: true
 allowed-tools: Read, Grep, Glob
 disallowed-tools: Edit, MultiEdit, NotebookEdit, Write

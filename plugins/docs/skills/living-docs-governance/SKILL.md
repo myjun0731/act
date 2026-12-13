@@ -1,6 +1,6 @@
 ---
 name: living-docs-governance
-description: "Keep a long-lived project's docs from rotting by giving existing docs constitution, map, status, and history roles and wiring the agent harness to them. Use when docs drift from code, agents lose context between sessions, or removed items keep being recreated (living docs, delete-zone)."
+description: "Keep a project's docs from rotting by giving its docs constitution, map, status, and history roles and wiring the agent harness to them. Use for doc drift, agents losing context between sessions, recreated removals (delete-zone), project status tracking, a project map, or a docs health dashboard."
 metadata:
   origin: ECC
 ---

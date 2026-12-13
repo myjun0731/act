@@ -30,7 +30,7 @@ Structural maintainability feedback for AI-assisted coding. Complements style/li
 - Before editing a **hotspot**, legacy module, or unfamiliar file
 - Before **commit** or **pull request** when you need a maintainability safeguard
 - After a large agent-written diff — verify Code Health did not regress
-- Pair with `verification-before-completion` or `test-driven-development` (dev-toolkit) as a structural check (not a replacement for tests/lint)
+- Pair with `qa:verification-before-completion` or `qa:test-driven-development` as a structural check (not a replacement for tests/lint)
 
 ## When to Activate
 
@@ -161,7 +161,7 @@ Drive-by cleanup across the module
 
 - `coding-standards` — baseline conventions
 - `plankton-code-quality` — write-time lint/format hooks
-- `verification-before-completion` (dev-toolkit) — build/test/lint gate
-- `test-driven-development` (dev-toolkit) — test-first development
+- `qa:verification-before-completion` — build/test/lint gate
+- `qa:test-driven-development` — test-first development
 - (if the security plugin is installed) `security:security-review` — security checklist
 - `documentation-lookup` — library docs via Context7 (orthogonal)

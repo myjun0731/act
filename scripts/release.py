@@ -23,7 +23,13 @@ Rules
   - CHANGELOG.md must have a section for the 'base version' (x.y.z without suffix) (## [x.y.z]).
   - Blocks unbumped plugin versions (content changed + same version): prereleases (dev-beta, public-beta, rc) compare with
     the previous seed tag of the same base and stage (for a base's first seed on a channel: that channel's latest seed of an
-    older base), ga with the <plugin>--v<version> tag. Only ga creates --v tags for changed plugins (rsr has no check).
+    older base), ga with the <plugin>--v<version> tag, rsr with the last rsr of the base (else its GA tag v<base>).
+    Only ga creates --v tags for changed plugins.
+  - rsr suffixes run a..z, then aa, ab, ... (never a non-letter).
+  - GitHub Release notes: the CHANGELOG section of the base. At ga also every section between the previous GA tag and the
+    base (a base that never got a GA tag, e.g. a skipped major, would otherwise never be announced on main).
+  - --preflight (used by promote.py before it pushes a promotion merge): every pre-check except the origin sync and
+    pending-release checks; changes nothing, exits 1 on any error.
   - An existing tag is never recreated.
   - The script bumps metadata.version and creates a 'release: <version>' commit (with --tag/--push).
   - --tag then --push: when HEAD already carries a local v<version> tag that origin lacks (left by --tag or by a failed
@@ -32,6 +38,8 @@ Rules
   - If origin's tag list cannot be read (git ls-remote fails), the run stops instead of guessing.
   - The plugin validate gate fails closed at rc/ga when the claude CLI is missing (dev/beta: warning).
   - A failed (or impossible, no gh) GitHub Release exits 1 and prints the exact gh command to retry it.
+  - Pre-check 4.7b: `check_neutral.py --require-terms --history origin/<branch>..HEAD` (lines added by the commits
+    about to be pushed); a private term there blocks every stage, other findings follow the 4.7 policy.
   - Pre-check 4.7: `check_neutral.py --require-terms --changed-since <previous seed>` (public hygiene incl. private
     terms) blocks rc/ga on any non-zero exit and warns at dev-beta/public-beta/rsr (stderr); `test_hooks.py -k static.`
     blocks every stage. Run the full `test_hooks.py` by hand before rc/ga.
@@ -41,6 +49,7 @@ Usage
   python scripts/release.py --stage dev-beta --tag       # local: version commit + tag
   python scripts/release.py --stage dev-beta --push      # after --tag: push that tag (no new bump) + GitHub Release
   python scripts/release.py --stage ga --push            # commit + tag + origin push + GitHub Release
+  python scripts/release.py --stage ga --preflight       # pre-checks only, ahead of origin allowed (promote.py)
 """
 import argparse, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -105,18 +114,40 @@ def find_gh():
     return str(p) if p.exists() else None
 
 
+def _rsr_key(s):
+    """Order of rsr suffixes: a < b < ... < z < aa < ab < ... (shorter first, then alphabetical)."""
+    return (len(s), s)
+
+
+def _rsr_after(s):
+    """The suffix after s in _rsr_key order: a -> b, z -> aa, az -> ba, zz -> aaa."""
+    chars = list(s)
+    for i in range(len(chars) - 1, -1, -1):
+        if chars[i] != "z":
+            chars[i] = chr(ord(chars[i]) + 1)
+            return "".join(chars)
+        chars[i] = "a"
+    return "a" + "".join(chars)
+
+
+def rsr_suffixes(existing, base):
+    """The rsr suffixes (letters) already tagged for base: v<base>+rsr.<letters>."""
+    out = []
+    for t in existing:
+        m = re.match(r"^v" + re.escape(base) + r"\+rsr\.([a-z]+)$", t)
+        if m:
+            out.append(m.group(1))
+    return out
+
+
 def next_version(stage, base, existing):
     """Build the new marketplace version string for the stage."""
     cfg = STAGES[stage]
     if cfg["kind"] == "ga":
         return base
     if cfg["kind"] == "rsr":
-        letters = []
-        for t in existing:
-            m = re.match(r"^v" + re.escape(base) + r"\+rsr\.([a-z])$", t)
-            if m:
-                letters.append(m.group(1))
-        nxt = chr(ord(max(letters)) + 1) if letters else "a"
+        letters = rsr_suffixes(existing, base)
+        nxt = _rsr_after(max(letters, key=_rsr_key)) if letters else "a"
         return f"{base}+rsr.{nxt}"
     # prerelease (dev/beta/rc)
     suffix = cfg["suffix"]
@@ -158,6 +189,74 @@ def previous_seed(existing, base, suffix):
             if ob is not None and ob < bt:
                 older.append((ob, int(m.group(2)), t))
     return max(older)[2] if older else None
+
+
+def _last_plain(existing, below=None):
+    """The highest plain v<x.y.z> tag (optionally only bases <= below), else None."""
+    best = None
+    for t in existing:
+        m = re.match(r"^v(\d+(?:\.\d+)*)$", t)
+        if m:
+            bt = _base_tuple(m.group(1))
+            if bt is None or (below is not None and bt > below):
+                continue
+            if best is None or bt > best[0]:
+                best = (bt, t)
+    return best[1] if best else None
+
+
+def previous_main_release(existing, base):
+    """What main-channel users most recently received before a new rsr of base, for the unbumped-plugin check:
+    the highest v<base>+rsr.<x>, else the GA tag v<base>, else the highest plain GA tag of an older base.
+    Returns None when main has no release at all."""
+    letters = rsr_suffixes(existing, base)
+    if letters:
+        return f"v{base}+rsr.{max(letters, key=_rsr_key)}"
+    bt = _base_tuple(base)
+    return _last_plain(existing, bt) if bt is not None else None
+
+
+def notes_bases(changelog, base, stage, existing):
+    """CHANGELOG base versions whose sections go into the GitHub Release notes, in CHANGELOG order.
+
+    Normally just [base]. At ga, every section above the previous GA tag (the highest plain v<x.y.z> below base) up to
+    base is included as well: a base that was never released as GA (no tag, e.g. skipped 3.0.0) would otherwise never
+    reach main-channel users, together with its compatibility notes. Without a previous GA tag only [base] is used."""
+    bt = _base_tuple(base)
+    if STAGES[stage]["kind"] != "ga" or bt is None:
+        return [base]
+    prev = None
+    for t in existing:
+        m = re.match(r"^v(\d+(?:\.\d+)*)$", t)
+        if m:
+            ot = _base_tuple(m.group(1))
+            if ot is not None and ot < bt and (prev is None or ot > prev):
+                prev = ot
+    if prev is None:
+        return [base]
+    out = []
+    for m in re.finditer(r"^## \[(\d+(?:\.\d+)*)\]", changelog, re.M):
+        v = m.group(1)
+        vt = _base_tuple(v)
+        if vt is not None and prev < vt <= bt and v not in out:
+            out.append(v)
+    return out if base in out else [base] + out
+
+
+def release_notes(changelog, base, stage, existing):
+    """Body of the GitHub Release notes from CHANGELOG (without the install footer); "" when there is no section.
+    One section: its body as is. Several (notes_bases at ga): each under its own '## [x.y.z] ...' header line."""
+    bases = notes_bases(changelog, base, stage, existing)
+    if len(bases) == 1:
+        return changelog_section(changelog, bases[0])
+    parts = []
+    for v in bases:
+        body = changelog_section(changelog, v)
+        if not body:
+            continue
+        hm = re.search(r"^## \[" + re.escape(v) + r"\][^\n]*", changelog, re.M)
+        parts.append(f"{hm.group(0)}\n\n{body}")
+    return "\n\n".join(parts)
 
 
 def remote_tags():
@@ -239,14 +338,7 @@ def neutral_ref(stage, existing, base):
     cfg = STAGES[stage]
     if cfg["kind"] == "pre":
         return previous_seed(existing, base, cfg["suffix"]) if base else None
-    best = None
-    for t in existing:
-        m = re.match(r"^v(\d+(?:\.\d+)*)$", t)
-        if m:
-            bt = _base_tuple(m.group(1))
-            if bt is not None and (best is None or bt > best[0]):
-                best = (bt, t)
-    return best[1] if best else None
+    return _last_plain(existing)
 
 
 def _run_check(argv):
@@ -258,6 +350,44 @@ def _run_check(argv):
         return -1, f"{type(e).__name__}"
     lines = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
     return r.returncode, " / ".join(lines[-3:])
+
+
+def history_policy(stage, rc, out):
+    """Verdict for `check_neutral.py --require-terms --history origin/<branch>..HEAD`: a private term added by any commit
+    about to be pushed blocks every stage (once public it stays in the history, V092); other findings follow
+    neutral_policy."""
+    if rc == 0:
+        return "ok"
+    if "term#" in (out or ""):
+        return "error"
+    return neutral_policy(stage, rc)
+
+
+def precheck_history(stage, branch):
+    """4.7b: the lines added by the commits not yet on origin/<branch> (check_neutral --history). Returns (errors,
+    warns); skipped with a warning when origin/<branch> does not exist."""
+    errors, warns = [], []
+    if git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}", check=False).returncode != 0:
+        warns.append(f"origin/{branch} 가 없어 push 할 커밋 이력 점검(check_neutral --history)을 건너뜁니다.")
+        return errors, warns
+    rng = f"origin/{branch}..HEAD"
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_neutral.py"), "--require-terms", "--history",
+                            rng], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=PRECHECK_TIMEOUT)
+        rc, full = r.returncode, (r.stdout or "") + (r.stderr or "")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        rc, full = -1, type(e).__name__
+    verdict = history_policy(stage, rc, full)
+    if verdict != "ok":
+        tail = " / ".join(full.strip().splitlines()[-3:])
+        msg = f"check_neutral --history {rng} 종료 코드 {rc}: {tail}"
+        if verdict == "error":
+            errors.append(msg + " (push 전 커밋에서 금칙어 등을 지운 뒤 다시 실행하세요)")
+        else:
+            warns.append(msg)
+            print(f"[release] 경고: {msg}", file=sys.stderr)
+    return errors, warns
 
 
 def precheck_neutral(stage, ref):
@@ -288,7 +418,11 @@ def main():
     ap.add_argument("--stage", required=True, choices=list(STAGES.keys()), help="릴리스 채널 단계")
     ap.add_argument("--tag", action="store_true", help="로컬: 버전 커밋 + 태그")
     ap.add_argument("--push", action="store_true", help="커밋 + 태그 후 origin push (+ GitHub Release)")
+    ap.add_argument("--preflight", action="store_true",
+                    help="promote.py 전용: 승격 머지를 push 하기 전에 사전 점검만 실행(origin 동기화 검사 생략, 아무것도 바꾸지 않음)")
     a = ap.parse_args()
+    if a.preflight and (a.tag or a.push):
+        ap.error("--preflight 는 --tag/--push 와 함께 쓸 수 없습니다.")
     cfg = STAGES[a.stage]
     make = a.tag or a.push
     errors, warns = [], []
@@ -314,7 +448,9 @@ def main():
     # pending release from a new one (it would bump past it), so it stops instead of guessing.
     # Stop right here, before any version is computed or printed: every later step (planned bump, sync check) would
     # be a guess, and their messages would contradict this one.
-    on_origin, ls_err = remote_tags()
+    # --preflight (promote.py, before it pushes the promotion merge): the branch is ahead of origin on purpose and
+    # nothing is tagged or pushed, so the origin tag list and the pending/stranded/sync checks do not apply.
+    on_origin, ls_err = (set(), None) if a.preflight else remote_tags()
     if on_origin is None:
         print(f"[release] stage={a.stage}  branch={branch}  HEAD {head[:7]}")
         print(f"  ✘ origin 태그 목록을 읽지 못했습니다(git ls-remote --tags origin 실패: {ls_err}).\n"
@@ -322,7 +458,7 @@ def main():
               "네트워크와 origin 주소(git remote -v)를 확인하고 다시 실행하세요.")
         sys.exit(1)
     pending = stranded = None
-    if branch == cfg["branch"]:
+    if branch == cfg["branch"] and not a.preflight:
         # A release already made locally (--tag) but not pushed: --push resumes it instead of bumping again.
         pending = pending_release(cur, head, remote, on_origin)
         if not pending:
@@ -353,6 +489,8 @@ def main():
             msg += (f"이렇게 정리한 뒤 다시 실행하세요:\n    {opt1}\n"
                     f"    (추가한 커밋이 이미 origin/{b} 에 있어 git reset --hard {t} 로 되돌리는 방법은 쓸 수 없습니다.)")
         errors.append(msg)
+    elif a.preflight:
+        pass
     elif not remote:
         errors.append(f"origin/{cfg['branch']} 가 없습니다. 먼저 push 하세요.")
     elif remote != head and not pending:
@@ -371,6 +509,10 @@ def main():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8") if (ROOT / "CHANGELOG.md").exists() else ""
     if base and f"## [{base}]" not in changelog:
         errors.append(f"CHANGELOG.md 에 베이스 버전 섹션 '## [{base}]' 이 없습니다.")
+    elif base:
+        skipped = [v for v in notes_bases(changelog, base, a.stage, existing) if v != base]
+        if skipped:
+            warns.append(f"직전 GA 이후 GA 태그 없이 지나간 CHANGELOG 섹션 {', '.join(skipped)} 을 릴리스 노트에 함께 넣습니다.")
     if mtag and mtag in existing and not stranded:  # stranded: already explained (at ga mtag is that same tag)
         errors.append(f"{mtag} 태그가 이미 있습니다.")
 
@@ -399,8 +541,13 @@ def main():
     # Claude Code keys the plugin cache by version, so if content changes under the same version, PCs that got the previous seed
     # see it as "already latest" and keep the old content (actually happened with core 0.5.1 from 2.1.0-dev.4 -> dev.5).
     # The first seed of a base on a channel is compared with that channel's latest seed of an older base (previous_seed).
-    if cfg["kind"] == "pre" and base:
-        prev = previous_seed(existing, base, cfg["suffix"])
+    # rsr: compared with what main users last received (previous_main_release: the last rsr of the base, else its GA);
+    # without this an rsr whose plugin version stayed the same would never reach PCs that already hold the GA.
+    if cfg["kind"] in ("pre", "rsr") and base:
+        if cfg["kind"] == "pre":
+            prev = previous_seed(existing, base, cfg["suffix"])
+        else:
+            prev = previous_main_release(existing, base)
         for e in (mkt.get("plugins", []) if prev else []):
             src = e.get("source")
             if not (isinstance(src, str) and src.startswith("./")):
@@ -473,6 +620,9 @@ def main():
         e47, w47 = precheck_neutral(a.stage, neutral_ref(a.stage, existing, base))
         errors += e47
         warns += w47
+        e47b, w47b = precheck_history(a.stage, cfg["branch"])
+        errors += e47b
+        warns += w47b
     except Exception as e:
         errors.append(f"4.7 사전 점검을 실행하지 못함: {type(e).__name__}: {e}")
 
@@ -491,6 +641,9 @@ def main():
         for t, _ in plugin_tags:
             if t not in (pending or []):  # tags already made by --tag are listed in the resume line above
                 print(f"  + 플러그인 태그 {t}")
+    if a.preflight:
+        print("\n사전 점검 통과(--preflight). 아무것도 바꾸지 않았습니다.")
+        return
     if not make:
         if pending:
             print("\n미리보기입니다. push 와 GitHub Release 까지 하려면 --push.")
@@ -525,13 +678,17 @@ def main():
     git("push", "origin", mtag, *[t for t, _ in plugin_tags])
     print(f"origin/{cfg['branch']} 과 태그 push 완료.")
 
-    notes = changelog_section(changelog, base) or f"act {newv}"
+    notes = release_notes(changelog, base, a.stage, existing) or f"act {newv}"
     notes += (
         f"\n\n단계: {a.stage}\n설치를 이 버전으로 고정하려면:\n```\n"
         f"claude plugin marketplace add myjun0731/act#{mtag}\n"
         "claude plugin install allinone@act\n```\n")
-    notes_file = Path(tempfile.gettempdir()) / f"act-release-notes-{mtag}.md"
-    notes_file.write_text(notes, encoding="utf-8", newline="\n")
+    # A private file with an unpredictable name (mkstemp: O_EXCL, owner-only), never a fixed path in a shared temp dir.
+    # It is removed after the Release is created; on failure it is kept because the printed retry command uses it.
+    fd, notes_path = tempfile.mkstemp(prefix="act-release-notes-", suffix=".md")
+    with open(fd, "w", encoding="utf-8", newline="\n") as f:
+        f.write(notes)
+    notes_file = Path(notes_path)
     gh = find_gh()
     cmd = [gh or "gh", "release", "create", mtag, "--verify-tag", "--title", f"act {newv}", "--notes-file", str(notes_file)]
     if cfg["prerelease"]:
@@ -541,12 +698,17 @@ def main():
     if not gh:
         print("gh 가 없어 GitHub Release 를 만들지 못했습니다(태그는 올라갔음). gh 를 설치한 뒤 이 명령으로 만드세요:")
         print("  " + show_cmd(cmd))
+        print(f"  (노트 파일은 이 명령을 위해 남겨 둡니다. 만든 뒤 지우세요: {notes_file})")
         sys.exit(1)
-    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    try:
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    except OSError as e:
+        r = subprocess.CompletedProcess(cmd, 1, "", f"{type(e).__name__}: {e}")
     if r.returncode != 0:
         print("GitHub Release 생성 실패 (태그는 올라갔음): " + (r.stderr.strip() or r.stdout.strip()))
         print("release.py 를 다시 실행하면 다음 시드로 넘어갑니다. 이 릴리스는 이 명령으로 다시 만드세요:")
         print("  " + show_cmd(cmd))
+        print(f"  (노트 파일은 이 명령을 위해 남겨 둡니다. 만든 뒤 지우세요: {notes_file})")
         sys.exit(1)
     notes_file.unlink(missing_ok=True)
     print("GitHub Release 생성: " + r.stdout.strip())

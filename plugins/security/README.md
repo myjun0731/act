@@ -6,7 +6,7 @@
 claude plugin install security@act
 ```
 
-- allinone에 포함되지 않는 opt-in 플러그인이다. 필요할 때만 `claude plugin install security@act`로 설치한다.
+- allinone에 포함된다. allinone을 설치했다면 따로 설치하지 않아도 되고, 이 플러그인만 쓰려면 `claude plugin install security@act`로 설치한다.
 - `sdlc` 리뷰 단계의 보안 슬롯(`review.security/agent`)은 `security:security-reviewer`를 쓴다. security가 없으면 그 슬롯은 대체 에이전트로 내려가고 보안 커버리지 공백(coverageGap)으로 보고된다.
 - 규칙 원본 `rules-payload/`는 플러그인으로 배포되지 않는다. security를 user 범위로 설치한 뒤 `core:setup`을 실행하면 `<설정 폴더>/rules/security/`로 복사된다. 자세한 내용은 [rules-payload/README.md](rules-payload/README.md).
 - 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin security` 결과가 ERROR 0이어야 한다.

@@ -229,6 +229,19 @@ def save(dir_, stage, result_path, name="REPORT.md"):
     return 0, f"{TAG} saved {out} savedBy=session format={fmt} records={len(records)} sha256={_sha256(out)}"
 
 
+def _is_state_name(name):
+    """True for every spelling that opens state.json on a case-insensitive or Windows file system (STATE.json, 'state.json.', 'state.json ')."""
+    return name.rstrip(" .").casefold() == "state.json"
+
+
+def _same_file(a, b):
+    """True when both paths exist and are the same file (catches any other alias of state.json, e.g. an 8.3 short name)."""
+    try:
+        return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="save a workflow report from the session (REQ-016)")
     ap.add_argument("--dir", required=True, help=".sdlc/<slug>")
@@ -236,7 +249,8 @@ def main(argv=None):
     ap.add_argument("--result", required=True, help="wf-result file (.json or .jsonl)")
     ap.add_argument("--name", default="REPORT.md")
     a = ap.parse_args(argv)
-    if os.path.basename(a.name) != a.name or a.name in ("", ".", "..", "state.json"):
+    if os.path.basename(a.name) != a.name or a.name in ("", ".", "..") or _is_state_name(a.name) \
+            or _same_file(os.path.join(a.dir, a.name), os.path.join(a.dir, "state.json")):
         print(f"{TAG} ERROR usage --name must be a plain file name other than state.json: {a.name!r}",
               file=sys.stderr)
         return 2

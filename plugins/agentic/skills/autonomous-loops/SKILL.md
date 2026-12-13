@@ -1,14 +1,15 @@
 ---
 name: autonomous-loops
-description: "Patterns and architectures for autonomous Claude Code loops — from simple sequential pipelines to RFC-driven multi-agent DAG systems. Retained for compatibility only: when new autonomous loop guidance is needed, use continuous-agent-loop instead."
+description: Patterns and architectures for autonomous Claude Code loops, from simple sequential pipelines to RFC-driven multi-agent DAG systems, with the one decision tree for picking a pattern. Use when choosing, wiring or comparing autonomous loop patterns.
 metadata:
   origin: ECC
 ---
 
 # Autonomous Loops Skill
 
-> Compatibility note: the canonical loop skill is `continuous-agent-loop`; author new loop guidance there.
-> This skill stays available and holds the detailed pattern write-ups that `continuous-agent-loop` links to.
+> This is the canonical loop skill: the pattern write-ups and the only pattern decision tree live here.
+> `continuous-agent-loop` covers running a chosen loop in production (gates, evals, recovery) and
+> `loop-design-check` covers goals and runaway prevention; both link back here for pattern choice.
 
 Patterns, architectures, and reference implementations for running Claude Code autonomously in loops. Covers everything from simple `claude -p` pipelines to full RFC-driven multi-agent DAG orchestration.
 
@@ -144,7 +145,7 @@ These patterns compose well:
 
 2. **Continuous Claude + De-Sloppify** — Add `--review-prompt` with a de-sloppify directive to each iteration.
 
-3. **Any loop + Verification** — Use (if the dev-toolkit plugin is installed) `qa:verification-before-completion` as a gate before commits.
+3. **Any loop + Verification** — Use (if the qa plugin is installed) `qa:verification-before-completion` as a gate before commits.
 
 4. **Ralphinho's tiered approach in simpler loops** — Even in a sequential pipeline, you can route simple tasks to Haiku and complex tasks to Opus:
    ```bash

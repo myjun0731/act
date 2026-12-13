@@ -1,6 +1,7 @@
 # 5. Ralphinho / RFC-Driven DAG Orchestration — details
 
-Moved from SKILL.md. Architecture, RFC decomposition, complexity tiers, separate context windows, merge queue with eviction, data flow, worktree isolation, design principles.
+Moved from SKILL.md. This file is the single source for the Ralphinho unit spec, tiers and stages;
+`ralphinho-rfc-pipeline` is a checklist on top of it. Architecture, RFC decomposition, complexity tiers, separate context windows, merge queue with eviction, data flow, worktree isolation, design principles.
 
 ### Architecture Overview
 
@@ -44,6 +45,7 @@ interface WorkUnit {
   deps: string[];          // Dependencies (other unit IDs)
   acceptance: string[];    // Concrete acceptance criteria
   tier: "trivial" | "small" | "medium" | "large";
+  rollbackPlan?: string;   // How to back the unit out if it lands and breaks integration
 }
 ```
 

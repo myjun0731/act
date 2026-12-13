@@ -13,7 +13,25 @@ private-ip plugins/lang-toolkit/skills/laravel-security/SKILL.md max=2  # truste
 private-ip plugins/security/skills/security-review/cloud-infrastructure-security.md max=1  # internal-only VPC CIDR example
 
 # Home-path redaction and sanitizing: home paths are the input being tested or described.
-home-path plugins/agentic/skills/skill-comply/tests/test_runner.py max=8  # fixtures for the home-path redaction tests
-home-path plugins/sdlc/skills/opensource-pipeline/references/sanitizer-protocol.md max=2  # home-path detection pattern and placeholder example
+home-path plugins/agentic/skills/skill-comply/tests/test_runner.py max=11  # fixtures for the home-path redaction tests
+home-path plugins/sdlc/skills/opensource-pipeline/references/sanitizer-protocol.md max=3  # home-path detection pattern and placeholder example
 home-path plugins/sdlc/skills/opensource-pipeline/references/forker-protocol.md max=3  # generic home-directory placeholder convention
 home-path plugins/sdlc/skills/opensource-pipeline/references/packager-protocol.md max=1  # generic home-directory placeholder convention
+home-path plugins/agentic/skills/skill-comply/scripts/runner.py max=1  # docstring of the home-path redaction (placeholder user)
+home-path plugins/agentic/skills/agentic-os/SKILL.md max=1  # macOS launchd example with a placeholder user
+home-path plugins/core/skills/config-health/scripts/config_health_paths.py max=1  # docstring of the drive-path conversion (placeholder user)
+home-path plugins/runguard/hooks/rg_gate.py max=1  # comment on CI runner profile roots (placeholder user)
+
+# Hook test cases: placeholder user profiles are the input of path handling (spellings caught since the rule widened).
+home-path scripts/hook_tests/gate.jsonl max=5  # placeholder profile paths in shell-wrapper cases
+home-path scripts/hook_tests/rgcore.jsonl max=2  # placeholder USERPROFILE values
+home-path scripts/hook_tests/p3_3d_registry.jsonl max=1  # placeholder registry key with a profile path
+home-path scripts/hook_tests/tax_write.jsonl max=1  # placeholder path in a write-denied message
+home-path scripts/hook_tests/fix_core-hooks.jsonl max=1  # placeholder POSIX home in a secret-path case
+home-path scripts/hook_tests/fix_core-skills.jsonl max=1  # placeholder drive path in a path-conversion case
+home-path scripts/hook_tests/fix_rg-gate.jsonl max=1  # placeholder profile path in a shell-wrapper case
+home-path scripts/hook_tests/fix_reg-rg-gate.jsonl max=10  # placeholder home argument in gate evaluate cases
+home-path scripts/hook_tests/fix_reg2-rg-gate.jsonl max=4  # placeholder home argument in gate evaluate cases
+home-path scripts/hook_tests/fix_reg3-rg-gate.jsonl max=11  # placeholder home argument in gate evaluate cases
+home-path scripts/hook_tests/fix_reg4-rg-gate.jsonl max=31  # placeholder home argument in gate evaluate cases
+home-path scripts/hook_tests/fix_reg5-rg-gate.jsonl max=21  # placeholder home argument in gate evaluate cases

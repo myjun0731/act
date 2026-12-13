@@ -41,9 +41,23 @@ Config directory
 Output (--json): one JSON object (sort_keys, default separators), paths replaced by <TMP>/<REPO>/<HOME>. A scenario
 object has "verdict" ("pass" | "fail" | "deferred-conservative"), "recorded" (the docs/taxonomy/spikes.json entry or
 null) and "matchesRecorded" (the observed keys equal the recorded ones).
-Exit: 0 when the scenario ran (whatever the verdict), 2 on a refused config, a missing `claude` CLI or a broken run.
+Network
+  s2-optupdate, shell-update and spikes need the network (the CLI's remote configuration). Before them a TCP probe
+  (TAX_E2E_NET_PROBE host:port, default api.anthropic.com:443; the HTTPS_PROXY host when set) must connect within
+  5 s, else the run is refused with "network unreachable: ...". Every run has a time budget (TAX_E2E_BUDGET seconds,
+  default 540, under the harness timeoutSec 600): a `claude` call is cut at the budget left (at most 180 s). Only a
+  call that may use the network (a remote-configuration run, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC not set) that
+  times out refuses the run with "slow network: ...", and so does a budget such runs mostly spent (their run time is
+  at least half of the time used before a later call cut short by the budget, network traffic off or not; a network
+  run that ended fast does not count). Otherwise a call with network traffic off that times
+  out (or uses up the budget) is a CLI hang, not a slow network: the run ends with
+  {"error": "cli hang: ..."} (exit 2), which no skipWhen matches, so the harness case FAILs. The harness cases match
+  the refusals with skipWhen (SKIP, counted; --fail-on-skip fails them) instead of a 600 s timeout FAIL.
+
+Exit: 0 when the scenario ran (whatever the verdict), 2 on a refused config, a missing `claude` CLI, an unreachable or
+slow network, or a broken run.
 """
-import argparse, glob, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time
+import argparse, glob, io, json, os, re, shutil, socket, subprocess, sys, tarfile, tempfile, time
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -55,6 +69,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPIKES = os.path.join(ROOT, "docs", "taxonomy", "spikes.json")
 BASE_COMMIT = "b5af3c8064161a2d5e64d086d926481ed196c4bc"
 CALL_TIMEOUT = 180
+T0 = time.time()
+BUDGET = 540.0          # seconds per run (TAX_E2E_BUDGET); the harness cases time out at 600
+NET_PROBE = "api.anthropic.com:443"  # TAX_E2E_NET_PROBE
+NET_PROBE_TIMEOUT = 5
+NET_SCENARIOS = ("s2-optupdate", "shell-update", "spikes")
+_NET = {}
 CYCLE_LIMIT = 120
 DETAILS_PLUGINS = ("security", "dev-toolkit")
 DETAILS_RUNS = 3
@@ -136,6 +156,58 @@ def rmtree(path):
         shutil.rmtree(path, onerror=onerror)
 
 
+def _budget():
+    try:
+        return float(os.environ.get("TAX_E2E_BUDGET") or BUDGET)
+    except ValueError:
+        return BUDGET
+
+
+def _net_spent_budget(spent):
+    """True when calls that may use the network (remote-configuration runs) took the main share (at least half) of
+    the `spent` seconds of the run's budget: only then is a budget too short for a later call put down to a slow
+    network. A network run that ended fast (or none) leaves the shortfall to the calls with network traffic off."""
+    secs = _NET.get("netSecs") or 0.0
+    return secs > 0 and secs * 2 >= spent
+
+
+def call_limit(timeout=CALL_TIMEOUT, net=True):
+    """Timeout for one CLI call: the run's time budget left, at most timeout. When the budget is used up: Refused
+    ("slow network") if the call may use the network or network runs spent most of the budget, else RuntimeError
+    ("cli hang": calls with network traffic off spent it)."""
+    spent = time.time() - T0
+    left = _budget() - spent
+    if left < 1:
+        if net or _net_spent_budget(spent):
+            raise Refused("slow network: run time budget %ds used up" % _budget())
+        raise RuntimeError("cli hang: run time budget %ds used up by claude calls with network traffic off" % _budget())
+    return min(timeout, left)
+
+
+def _probe_target():
+    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    if proxy:
+        m = re.match(r"^(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]*@)?(\[[^\]]+\]|[^:/]+)(?::(\d+))?", proxy.strip(), re.I)
+        if m:
+            return m.group(1).strip("[]"), int(m.group(2) or 80)
+    target = os.environ.get("TAX_E2E_NET_PROBE") or NET_PROBE
+    host, _, port = target.rpartition(":")
+    return host, int(port)
+
+
+def net_check():
+    """Refuse fast (instead of a harness timeout) when the network the CLI's remote configuration needs is not there."""
+    if "err" not in _NET:
+        try:
+            host, port = _probe_target()
+            socket.create_connection((host, port), timeout=NET_PROBE_TIMEOUT).close()
+            _NET["err"] = None
+        except (OSError, ValueError) as e:
+            _NET["err"] = type(e).__name__
+    if _NET["err"]:
+        raise Refused("network unreachable: probe failed (%s)" % _NET["err"])
+
+
 def claude_exe():
     exe = shutil.which("claude")
     if not exe:
@@ -160,7 +232,9 @@ class Ctx(object):
         env.update({"CLAUDE_CONFIG_DIR": self.cfg, "HOME": self.home, "USERPROFILE": self.home,
                     "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1",
                     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"})
+        self.net = bool(remote_config)
         if remote_config:
+            net_check()
             env.pop("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
         self.env = env
         self.genv = dict(env, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
@@ -182,17 +256,36 @@ class Ctx(object):
         if "-p" in args or "--print" in args:
             raise Refused("model calls are not allowed")
         t0 = time.time()
+        spent = t0 - T0
+        want = kw.get("timeout", CALL_TIMEOUT)
+        limit = call_limit(want, self.net)
         try:
             p = subprocess.run([self.exe] + list(args), env=self.env, cwd=self.work, stdin=subprocess.DEVNULL,
-                               capture_output=True, timeout=kw.get("timeout", CALL_TIMEOUT))
+                               capture_output=True, timeout=limit)
         except subprocess.TimeoutExpired:
+            self._spend(t0)
             self.log.append({"args": self.clean(" ".join(args)), "exit": "timeout"})
-            return {"exit": None, "out": "", "stdout": "", "secs": round(time.time() - t0, 1)}
+            if "timeout" in kw and limit >= want:  # the scenario's own limit (S-5 cycle): an observation, not a skip
+                return {"exit": None, "out": "", "stdout": "", "secs": round(time.time() - t0, 1)}
+            if limit < want and _net_spent_budget(spent):
+                # cut by a budget that network runs mostly spent before (call_limit's rule, also when >= 1 s was left)
+                raise Refused("slow network: run time budget %ds used up after a network run (claude %s cut at %ds)"
+                              % (_budget(), " ".join(args[:2]), limit))
+            if not self.net:  # network traffic off: the CLI hung, which a "slow network" SKIP must not hide
+                raise RuntimeError("cli hang: claude %s timed out after %ds with network traffic off"
+                                   % (" ".join(args[:2]), limit))
+            raise Refused("slow network: claude %s timed out after %ds" % (" ".join(args[:2]), limit))
+        self._spend(t0)
         so = p.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
         out = so + p.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
         secs = round(time.time() - t0, 1)
         self.log.append({"args": self.clean(" ".join(args)), "exit": p.returncode})
         return {"exit": p.returncode, "out": out, "stdout": so, "secs": secs}
+
+    def _spend(self, t0):
+        """Count the seconds of a call that may use the network: the budget share _net_spent_budget weighs."""
+        if self.net:
+            _NET["netSecs"] = (_NET.get("netSecs") or 0.0) + (time.time() - t0)
 
     def git(self, cwd, *args):
         p = subprocess.run(["git"] + list(args), cwd=cwd, env=self.genv, stdin=subprocess.DEVNULL,
@@ -641,6 +734,11 @@ def _shell_deps(mk):
     return sorted(d for d in man.get("dependencies") or [] if isinstance(d, str))
 
 
+# dev-toolkit's role plugins (taxonomy mapping, AC-008-3): the shell must depend on exactly these.
+SHELL_DEPS = sorted(["agentic", "arch", "build", "core", "data-db", "docs", "infra-devops", "lang-toolkit", "qa",
+                     "research", "review", "security", "web-frontend"])
+
+
 def _shell_update_once(ctx):
     """One run: dev-toolkit of the last 2.x GA tag installed, folder replaced by the working tree, updated."""
     tag = last_ga_tag()
@@ -660,7 +758,8 @@ def _shell_update_once(ctx):
     checks = {"oldInstalled": r0["exit"] == 0 and before[0] == old_version,
               "updateExit0": r1["exit"] == 0 and r2["exit"] == 0,
               "shellVersion": inst.get(SHELL, (None,))[0] == want_version,
-              "deps13": len(deps) == 13 and not missing}
+              # the expected names, not a fixed count: the shell's dependencies equal its role plugins (SHELL_DEPS)
+              "deps13": deps == SHELL_DEPS and not missing}
     return {"checks": checks, "tag": tag, "fromVersion": old_version, "toVersion": want_version,
             "installedVersion": inst.get(SHELL, (None,))[0], "dependencies": deps, "missing": missing,
             "unresolvedReported": "unresolved" in r2["out"], "output": excerpt(ctx, r2)}
@@ -866,6 +965,8 @@ def main():
         emit(res, a.json)
         return 0
     try:
+        if a.scenario in NET_SCENARIOS:
+            net_check()
         if a.scenario == "spikes":
             res = run_spikes(a.write, a.keep)
             res["mode"] = "spikes"

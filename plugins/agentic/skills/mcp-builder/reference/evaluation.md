@@ -381,10 +381,18 @@ After creating your evaluation file, you can use the provided evaluation harness
 
 ## Setup
 
+The scripts below ship with this skill, not with your project. Set `SKILL_DIR` to the mcp-builder skill
+directory first (SKILL.md, Phase 4, gives the path) and run the commands from your project directory, so
+`evaluation.xml` and your server paths stay relative to the project:
+
+```bash
+SKILL_DIR="/path/to/mcp-builder"   # the skill directory, as given in SKILL.md
+```
+
 1. **Install Dependencies**
 
    ```bash
-   pip install -r scripts/requirements.txt
+   pip install -r "$SKILL_DIR/scripts/requirements.txt"
    ```
 
    Or install manually:
@@ -428,7 +436,7 @@ The evaluation script (`scripts/evaluation.py`) supports three transport types:
 For locally-run MCP servers (script launches the server automatically):
 
 ```bash
-python scripts/evaluation.py evaluation.xml \
+python "$SKILL_DIR/scripts/evaluation.py" evaluation.xml \
   -t stdio \
   -c python \
   -a my_mcp_server.py
@@ -436,7 +444,7 @@ python scripts/evaluation.py evaluation.xml \
 
 With environment variables:
 ```bash
-python scripts/evaluation.py evaluation.xml \
+python "$SKILL_DIR/scripts/evaluation.py" evaluation.xml \
   -t stdio \
   -c python \
   -a my_mcp_server.py \
@@ -450,7 +458,7 @@ Put the eval file first (or after `--`): `-a`, `-e` and `-H` take one or more va
 For SSE-based MCP servers (you must start the server first):
 
 ```bash
-python scripts/evaluation.py evaluation.xml \
+python "$SKILL_DIR/scripts/evaluation.py" evaluation.xml \
   -t sse \
   -u https://example.com/mcp \
   -H "Authorization: Bearer token123" "X-Custom-Header: value"
@@ -461,7 +469,7 @@ python scripts/evaluation.py evaluation.xml \
 For HTTP-based MCP servers (you must start the server first):
 
 ```bash
-python scripts/evaluation.py evaluation.xml \
+python "$SKILL_DIR/scripts/evaluation.py" evaluation.xml \
   -t http \
   -u https://example.com/mcp \
   -H "Authorization: Bearer token123"
@@ -515,7 +523,7 @@ The evaluation script generates a detailed report including:
 ### Save Report to File
 
 ```bash
-python scripts/evaluation.py evaluation.xml \
+python "$SKILL_DIR/scripts/evaluation.py" evaluation.xml \
   -t stdio \
   -c python \
   -a my_server.py \
@@ -550,14 +558,14 @@ Here's a complete example of creating and running an evaluation:
 2. **Install dependencies**:
 
 ```bash
-pip install -r scripts/requirements.txt
+pip install -r "$SKILL_DIR/scripts/requirements.txt"
 export ANTHROPIC_API_KEY=your_api_key
 ```
 
 3. **Run evaluation**:
 
 ```bash
-python scripts/evaluation.py my_evaluation.xml \
+python "$SKILL_DIR/scripts/evaluation.py" my_evaluation.xml \
   -t stdio \
   -c python \
   -a github_mcp_server.py \

@@ -63,6 +63,7 @@ from pathlib import Path
 import check_taxonomy as ct
 import taxcheck_map as tm
 import taxcheck_stage
+import taxonomy_move
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = "docs/taxonomy"
@@ -71,9 +72,9 @@ CHANGELOG = "CHANGELOG.md"
 MARKET = ".claude-plugin/marketplace.json"
 MIGRATION = "docs/taxonomy/MIGRATION-3.0.md"
 RENAMES = "docs/taxonomy/RENAMES.md"
-DEPRECATED = "plugins/core/data/deprecated-plugins.json"
+DEPRECATED = taxonomy_move.DEPRECATED_DATA                         # one definition: taxonomy_move never rewrites these
 ANCHOR_FILE = "docs/taxonomy/anchors.json"
-RESIDUE_DATA_ALLOW = ("scripts/hook_tests/tax_deprecation.jsonl", "scripts/hook_tests/tax_migrate.jsonl")
+RESIDUE_DATA_ALLOW = taxonomy_move.RESIDUE_DATA_ALLOW
 GA_VERSION = "3.0.0"                     # the market version of the B5 shell step (design 5)
 
 # check -> first bundle where the repository must pass it (design 5: B1-07 install table, B5 shell and documents)
@@ -135,6 +136,17 @@ def read_text(path):
         with open(path, encoding="utf-8", newline="") as f:
             text = f.read()
     except (OSError, UnicodeDecodeError):
+        return None
+    return text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+
+
+def read_text_any(path):
+    """Like read_text, but a file that is not UTF-8 is still read (bytes kept as surrogates): the residue tokens are
+    ASCII, so an old name in a cp949 file is found instead of the file being skipped. None only when missing."""
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
+            text = f.read()
+    except OSError:
         return None
     return text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
 
@@ -352,7 +364,6 @@ def token_rx(token):
 def _mask_moved_regions(text):
     """The generated `gen:moved-in` / `gen:moved-out` README regions blanked (line count kept): they are per-plugin
     slices of the renames table and keep the old names on purpose (taxonomy_move never rewrites them either)."""
-    import taxonomy_move
     return taxonomy_move.mask_regions(text)
 
 
@@ -368,7 +379,7 @@ def residue(paths, tokens, allow, root=None):
     for rel in sorted(paths):
         if any(fnmatch.fnmatchcase(rel, g) for g in allow):
             continue
-        text = read_text(rt / rel)
+        text = read_text_any(rt / rel)
         if text is None or not any(t in text for t in toks):
             continue
         text = _mask_moved_regions(text)
@@ -408,9 +419,10 @@ def moved_rows(rows, inv_keys, bundle=None):
 
 
 def residue_files(root):
-    """Files taxonomy_move may rewrite (its own exclusions: docs/taxonomy, .sdlc, p3 cases, wfmock golden)."""
-    import taxonomy_move
-    return [f for f in taxonomy_move.list_files(Path(root)) if not taxonomy_move.excluded(f)]
+    """Files taxonomy_move may rewrite (its own exclusions: docs/taxonomy, .sdlc, p3 cases, wfmock golden, the
+    rename data and its harness inputs, shell READMEs)."""
+    shells = taxonomy_move.shell_readmes(Path(root))
+    return [f for f in taxonomy_move.list_files(Path(root)) if not taxonomy_move.excluded(f, shells)]
 
 
 def run_residue(root, data, bundle=None):

@@ -1,4 +1,4 @@
-{"id": "schema.sentinel", "kind": "schema", "schema": "docs/prd-ecosystem/schemas/state.schema.json", "instance": "docs/prd-ecosystem/examples/state-invalid-missing-run.json", "expect": {"valid": true}, "expectFail": true}
+{"id": "schema.sentinel", "kind": "schema", "schema": "docs/prd-ecosystem/schemas/state.schema.json", "instance": "docs/prd-ecosystem/examples/state-invalid-missing-run.json", "expect": {"valid": true}, "expectFail": true, "failRegex": "^invalid, expected valid: \\$: required 'run' missing$"}
 {"id": "schema.state.example.running", "kind": "schema", "schema": "docs/prd-ecosystem/schemas/state.schema.json", "instance": "docs/prd-ecosystem/examples/state-running.json", "expect": {"valid": true}}
 {"id": "schema.state.example.escalated", "kind": "schema", "schema": "docs/prd-ecosystem/schemas/state.schema.json", "instance": "docs/prd-ecosystem/examples/state-escalated.json", "expect": {"valid": true}}
 {"id": "schema.state.example.missingrun", "kind": "schema", "schema": "docs/prd-ecosystem/schemas/state.schema.json", "instance": "docs/prd-ecosystem/examples/state-invalid-missing-run.json", "expect": {"valid": false}}

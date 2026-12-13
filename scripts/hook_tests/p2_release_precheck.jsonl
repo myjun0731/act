@@ -18,4 +18,4 @@
 {"id": "p2.release.precheck.terms.dir", "kind": "cmd", "setup": {"files": {"a.txt": "plain text\n"}}, "env": {"ACT_PRIVATE_TERMS_FILE": "<TMP>"}, "cwd": "tmp", "argv": ["python", "<REPO>/scripts/check_neutral.py", "--require-terms", "<ROOT>/a.txt"], "expect": {"exit": 2, "stdoutRegex": "^ERROR private terms file required$"}}
 {"id": "p2.release.precheck.noside", "kind": "pyfunc", "module": "hooktest_release", "func": "import_ok", "expect": {"returns": {"mainCalled": false}}}
 {"id": "p2.release.precheck.imports", "kind": "ast", "files": "scripts/hooktest_release.py", "rule": "imports_within", "value": ["importlib", "os", "subprocess", "sys", "release"], "expect": {}}
-{"id": "p2.release.precheck.sentinel", "kind": "pyfunc", "module": "hooktest_release", "func": "release47", "args": ["dev-beta", 2, 0], "expect": {"returns": {"errors": 1, "warns": 0}}, "expectFail": true}
+{"id": "p2.release.precheck.sentinel", "kind": "pyfunc", "module": "hooktest_release", "func": "release47", "args": ["dev-beta", 2, 0], "expect": {"returns": {"errors": 1, "warns": 0}}, "expectFail": true, "failRegex": "^returns\\.errors: 0 != 1(;|$)"}

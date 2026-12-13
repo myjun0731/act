@@ -168,6 +168,10 @@ After implementing your MCP server, create comprehensive evaluations to test its
 
 **Load [✅ Evaluation Guide](./reference/evaluation.md) for complete evaluation guidelines.**
 
+The evaluation harness (`scripts/evaluation.py`, `scripts/requirements.txt`) lives in this skill's directory, not in
+the user's project. Before running the guide's commands, set `SKILL_DIR="${CLAUDE_SKILL_DIR}"`; the guide's examples
+use `"$SKILL_DIR/scripts/..."` and are run from the project directory.
+
 #### 4.1 Understand Evaluation Purpose
 
 Use evaluations to test whether LLMs can effectively use your MCP server to answer realistic, complex questions.

@@ -43,9 +43,13 @@ sdlc의 ECC 내재화 W4(0.5.0)에서 들어온 요소다.
 - 공통: `tdd-workflow`·`verification-loop` → act 이름, ECC 전용 스킬(project-flow-ops·unified-memory·github-ops 등)·커맨드(`/epic-*`·`/plan-prd`·`/save-session`) 참조 삭제, 공식 플러그인 이름은 "설치돼 있으면"으로.
 - growth-log: delivery-gate 훅 섹션을 삭제했다.
 - docs-governance `scripts/audit-docs.py`: 감사 대상 저장소의 git 설정이 헬퍼를 실행하지 못하게 `-c core.fsmonitor=false --no-pager`, 한국어 Windows 콘솔에서 죽던 출력 인코딩을 `errors="replace"`로 바꿨다. 모듈 지침 역할을 `AGENTS.md` → `CLAUDE.md`로 바꾸고(루트에서 헌법 파일과 같으면 한 번만 보고), 같은 파일·링크를 두 번 검사하지 않게, `--root`가 하위 폴더여도 `git show HEAD:./<경로>`로 읽게, `python -I`로 실행해도 같은 폴더의 헬퍼 모듈을 찾게 고쳤다.
-- docs-governance `scripts/module_audit.py`: 모듈 지침 파일을 `AGENTS.md` → 중첩 `CLAUDE.md`로, 루트 지침(`CLAUDE.md`·`.claude/CLAUDE.md`)은 모듈 근거로 세지 않게 했다. `scripts/markdown_links.py`는 변경 없음.
+- docs-governance `scripts/module_audit.py`: 모듈 지침 파일을 `AGENTS.md` → 중첩 `CLAUDE.md`로, 루트 지침(`CLAUDE.md`·`.claude/CLAUDE.md`)은 모듈 근거로 세지 않게 했다. `scripts/markdown_links.py`는 옮겨 올 때는 그대로 두었고, 이후 결함 조치로 고쳤다(아래 '결함 조치 (2026-12)').
 - module-governance·docs-governance의 스크립트 호출은 `${CLAUDE_PLUGIN_ROOT}/skills/docs-governance/scripts/audit-docs.py`다. 두 스킬이 같은 플러그인으로 함께 옮겨 와서 경로는 그대로 맞는다.
 - 분류 개편 때 호출명의 플러그인 접두사가 바뀌었다(`sdlc:<이름>` → `docs:<이름>`).
+
+## 결함 조치 (2026-12)
+- docs-governance `scripts/markdown_links.py`(위 기록 이후 변경, 원본 대비 다시 씀): 인라인 링크 꼬리(대상·제목·`)`)를 CommonMark 규칙대로 한 번에 훑는 스캔 하나로 링크를 찾고 제목을 대상과 가른다(`<...>` 대상, 괄호 깊이 32까지, 백슬래시 이스케이프, 공백 틈마다 줄바꿈 하나). 각 줄은 CommonMark처럼 그 줄을 담은 인용문·목록 항목을 거쳐 읽는다. 인용문은 `>`가 있는 줄에서, 목록 항목은 내용 열까지 들여쓴 줄이나 빈 줄에서 이어지고, 컨테이너 표시와 그 들여쓰기는 같은 길이의 공백으로 지운다. 그래서 인용문 안, 목록 항목 안 인용문(`- > ...` 다음 줄 `  > ...`)에서 다음 줄로 넘어간 링크도 찾는다. 문단 경계(빈 줄, 제목·목록·구분선·setext 밑줄, 컨테이너가 새로 열리거나 게으른 이어짐 없이 닫히는 줄)를 넘는 링크는 없고, 문단 밖에서 컨테이너보다 네 칸 더 들여쓴 줄(들여쓴 코드 블록)의 링크는 세지 않는다. 블록 구조는 인라인 코드·HTML 주석을 지우기 전 텍스트로 판정한다. 제목이 잘못되어 링크가 안 되는 후보 안의 링크는 따로 찾는다. 인라인 코드·HTML 주석 안의 링크는 세지 않는다. 참조 정의는 bisect로 찾아 입력 크기에 선형으로 동작한다.
+- docs-governance `scripts/audit-docs.py`: git 출력을 UTF-8(`errors="replace"`)로 읽어 한국어 Windows 로캘에서 출력이 비지 않게 했다.
 
 ## Matt Pocock skills (context-and-decisions)
 

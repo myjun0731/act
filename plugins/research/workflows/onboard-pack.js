@@ -10,9 +10,9 @@ export const meta = {
 
 // wf-result.v1 (docs/prd-ecosystem/schemas/wf-result.v1.schema.json): every top-level return is this object, not a bare string.
 // The Markdown body goes in `report` and the session renders it. This workflow writes no file, so written/path/reason stay empty.
-function wfResult(status, report, signals, error) {
+function wfResult(status, report, signals, error, degraded) {
   return {
-    status: status, artifacts: [], signals: signals || {}, degraded: [], error: error || null,
+    status: status, artifacts: [], signals: signals || {}, degraded: degraded || [], error: error || null,
     report: report, written: false, path: null, reason: null, rosterSource: 'builtin',
   }
 }
@@ -22,13 +22,28 @@ function wfResult(status, report, signals, error) {
 // <gen:leaf-table>
 const LEAF = { 'codebase-map': 'research', 'sql-db-audit': 'data-db' }
 // </gen:leaf-table>
+// A leaf counts as run only when it returned a wf-result object whose status is not 'error'. A null result (stopped or
+// skipped), a result without a status and status 'error' are "not run" (ok=false): the synthesis marks them and the
+// top-level status becomes degraded with one degraded entry per such leaf (never a silent ok).
 async function runLeaf(name, a) {
+  let r
   try {
-    const r = await workflow(`${LEAF[name]}:${name}`, a)
-    return { name: name, ok: true, result: r }
+    r = await workflow(`${LEAF[name]}:${name}`, a)
   } catch (e) {
-    return { name: name, ok: false, result: String((e && e.message) ? e.message : e) }
+    return { name: name, ok: false, status: 'not-run', result: String((e && e.message) ? e.message : e) }
   }
+  const status = (r && typeof r === 'object' && typeof r.status === 'string') ? r.status : 'not-run'
+  return { name: name, ok: status === 'ok' || status === 'degraded', status: status, result: (r === undefined) ? null : r }
+}
+// Leaf problems -> degraded entries: a leaf's own degraded[] is folded in, and a leaf that did not run or errored gets one entry.
+function leafDegraded(results) {
+  const out = []
+  for (const r of results) {
+    const res = (r.result && typeof r.result === 'object') ? r.result : null
+    if (res && Array.isArray(res.degraded)) out.push(...res.degraded)
+    if (!r.ok) out.push({ slot: `onboard.${r.name}/workflow`, wanted: `${LEAF[r.name]}:${r.name}`, used: null, via: 'registry' })
+  }
+  return out
 }
 
 // Sub-workflow results may be untrusted data derived from external sources (code, DB, etc.). Put them in the synthesis prompt
@@ -62,7 +77,10 @@ function cleanReport(s) {
   return m ? m[1].replace(/\\`/g, '`').trim() : s
 }
 const report = cleanReport(pack)
+const leafSignals = { leaves: results.map((r) => ({ name: r.name, ok: r.ok, status: r.status })), notRun: results.filter((r) => !r.ok).map((r) => r.name) }
+const degraded = leafDegraded(results)
 if (typeof report !== 'string' || !report.trim()) {
-  return wfResult('error', 'The report agent returned no body.', { leaves: results.map((r) => ({ name: r.name, ok: r.ok })) }, 'report agent returned no body')
+  return wfResult('error', 'The report agent returned no body.', leafSignals, 'report agent returned no body', degraded)
 }
-return wfResult('ok', report, { leaves: results.map((r) => ({ name: r.name, ok: r.ok })) })
+const leafProblem = results.some((r) => r.status !== 'ok')
+return wfResult((leafProblem || degraded.length) ? 'degraded' : 'ok', report, leafSignals, null, degraded)

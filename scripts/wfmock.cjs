@@ -10,13 +10,15 @@ with a new run after applying a rename table (old plugin:name -> new plugin:name
 
 Usage
   node scripts/wfmock.cjs --workflow FILE [--args JSON|@FILE] [--replies DIR] [--missing a:b[,c:d]]...
-                          [--inline] [--record OUT --commit SHA] [--compare GOLDEN [--renames FILE]]
+                          [--inline] [--cap N] [--record OUT --commit SHA] [--compare GOLDEN [--renames FILE]]
 
   --workflow FILE   workflow script (repo-relative or absolute)
   --args            value of the `args` global: inline JSON or @file (default: undefined)
   --replies DIR     DIR/replies.json = {"rules": [RULE, ...]} (default: no rules, every reply synthesized)
   --missing NAME    agentType / workflow name that is "not installed": agent() throws
                     "agent type 'NAME' not found", workflow() throws "workflow 'NAME' not found" (repeatable, comma list)
+  --cap N           agent() calls allowed in one run, children included (default 1000); call N+1 throws
+                    "agent call limit N reached" (see Assumptions)
   --inline          run workflow('<plugin>:<name>') children from <repo>/plugins/<plugin>/workflows/<name>.js
                     instead of answering them from replies (one nesting level, as the runtime does)
   --record OUT      write the trace (golden) to OUT; --commit SHA is stored as source.commit
@@ -34,8 +36,20 @@ RULE (first unexhausted match wins; every given matcher must match; regex matche
   An agent reply is validated against its schema (type, required, enum, bounds); a mismatch is a runner error.
 
 Output: one JSON object on stdout (status, resultType, counts, result, compare). counts.maxInFlightPerPhase is the
-largest number of agent() calls of one phase that were pending at the same time (a fan-out's width). Exit 0 ok, 1 compare differs,
-2 usage/input error, 3 the workflow threw or a reply violated its schema. No timestamps or absolute paths are written.
+largest number of agent() calls of one phase that were pending at the same time (a fan-out's width); counts.maxInFlight
+is the same over the whole run (every phase and inline child together); counts.cap is the --cap in force. Exit 0 ok,
+1 compare differs, 2 usage/input error, 3 the workflow threw or a reply violated its schema. No timestamps or absolute
+paths are written.
+
+Assumptions (observed runtime behaviour, not a documented contract; re-check them when the runtime changes)
+  - A missing agentType makes agent() throw. The message wfmock uses, "agent type 'NAME' not found", follows the text
+    seen in the runtime ("Agent type 'NAME' not found. Available agents: ..."); workflows that recognise it should match
+    case-insensitively and on the "not found" part only, so both forms agree.
+  - The runtime queues agent() calls above its concurrency limit (global, about min(16, CPU count - 2)) instead of
+    failing them. wfmock runs every call at once, so maxInFlight / maxInFlightPerPhase measure the width the script
+    asks for, not what the runtime runs at the same time. A cost estimate must apply the limit and --cap itself.
+  - A run has an agent call limit (1000 by default); wfmock models it as a throw from the call over the limit, which a
+    workflow sees like any other failed agent.
 */
 const fs = require('fs')
 const path = require('path')
@@ -51,7 +65,7 @@ class ReplyError extends Error {}
 // ------------------------------------------------------------------ cli
 
 function parseArgv(argv) {
-  const o = { missing: [], inline: false, prompts: null, calls: false }
+  const o = { missing: [], inline: false, prompts: null, calls: false, cap: 1000 }
   const need = (i, k) => { if (i + 1 >= argv.length) throw new UsageError(`${k} needs a value`); return argv[i + 1] }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]
@@ -61,6 +75,11 @@ function parseArgv(argv) {
       case '--replies': o.replies = need(i, k); i++; break
       case '--missing': o.missing.push(...need(i, k).split(',').map((s) => s.trim()).filter(Boolean)); i++; break
       case '--inline': o.inline = true; break
+      case '--cap': {
+        const v = need(i, k)
+        if (!/^[1-9][0-9]*$/.test(v)) throw new UsageError('--cap needs a positive integer')
+        o.cap = parseInt(v, 10); i++; break
+      }
       case '--calls': o.calls = true; break
       case '--record': o.record = need(i, k); i++; break
       case '--commit': o.commit = need(i, k); i++; break
@@ -223,6 +242,7 @@ function makeRuntime(opt) {
   const prompts = []
   const inFlight = Object.create(null)
   const maxInFlight = Object.create(null)
+  const total = { inFlight: 0, maxInFlight: 0, agents: 0 }
   const tick = () => new Promise((r) => setImmediate(r))
   let synthCount = 0
 
@@ -259,13 +279,22 @@ function makeRuntime(opt) {
       }
       calls.push(rec)
       if (opt.prompts && opt.prompts.test(rec.label == null ? '' : rec.label)) prompts.push({ seq: rec.seq, label: rec.label, prompt: String(prompt) })
+      total.agents++
+      if (total.agents > opt.cap) {
+        rec.reply = 'cap'
+        await tick()
+        throw new Error(`agent call limit ${opt.cap} reached`)
+      }
       const ph = rec.phase == null ? '' : rec.phase
       inFlight[ph] = (inFlight[ph] || 0) + 1
       if (inFlight[ph] > (maxInFlight[ph] || 0)) maxInFlight[ph] = inFlight[ph]
+      total.inFlight++
+      if (total.inFlight > total.maxInFlight) total.maxInFlight = total.inFlight
       try {
         return await answerAgent(rec, prompt, o)
       } finally {
         inFlight[ph]--
+        total.inFlight--
       }
     }
 
@@ -351,7 +380,7 @@ function makeRuntime(opt) {
     return fn(S.agent, S.workflow, S.phase, S.log, S.parallel, S.pipeline, a, budget, makeDate(), MockMath)
   }
 
-  return { calls, phases, logs, prompts, maxInFlight, makeScope, run, synthCount: () => synthCount }
+  return { calls, phases, logs, prompts, maxInFlight, total, makeScope, run, synthCount: () => synthCount }
 }
 
 // ------------------------------------------------------------------ renames / compare
@@ -445,7 +474,7 @@ async function main() {
   try {
     wf = compile(abs(opt.workflow))
     a = loadArgs(opt.args)
-    rt = makeRuntime({ missing: opt.missing, rules: loadRules(opt.replies), inline: opt.inline, prompts: opt.prompts })
+    rt = makeRuntime({ missing: opt.missing, rules: loadRules(opt.replies), inline: opt.inline, prompts: opt.prompts, cap: opt.cap })
     if (opt.compare) golden = readJson(opt.compare, 'golden')
     pairs = opt.renames ? parseRenames(opt.renames) : new Map()
   } catch (e) {
@@ -472,6 +501,8 @@ async function main() {
       synthesized: rt.synthCount(),
       agentsPerPhase: perPhase(calls),
       maxInFlightPerPhase: Object.assign({}, rt.maxInFlight),
+      maxInFlight: rt.total.maxInFlight,
+      cap: opt.cap,
     },
     result: error ? null : (result === undefined ? null : result),
   }

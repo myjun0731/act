@@ -58,37 +58,11 @@ The payment layer exposes standard MCP tools that slot into any Claude Code or a
 
 ### Option A: agentwallet-sdk via agentpay-mcp (Base)
 
-`agentwallet-sdk` is a library with no executable, so it cannot be the MCP server command. Its MCP server is the separate `agentpay-mcp` package, which reads `AGENT_PRIVATE_KEY` and `AGENT_WALLET_ADDRESS` (and optionally `CHAIN_ID`, `8453` or `84532`) from its environment.
+`agentwallet-sdk` is a library; its MCP server is the separate `agentpay-mcp` package (pin the version, for example `agentpay-mcp@4.3.0`). It reads `AGENT_PRIVATE_KEY` and `AGENT_WALLET_ADDRESS` from its environment: pass them with `${VAR}` expansion in `.mcp.json`, never as literals in a committed file. It exposes `get_balances`, `send_payment`, `x402_pay`, `check_budget` and `get_transaction_history`.
 
-```json
-{
-  "mcpServers": {
-    "agentpay": {
-      "command": "npx",
-      "args": ["-y", "agentpay-mcp@4.3.0"],
-      "env": {
-        "AGENT_PRIVATE_KEY": "${AGENT_PRIVATE_KEY}",
-        "AGENT_WALLET_ADDRESS": "${AGENT_WALLET_ADDRESS}",
-        "CHAIN_ID": "84532"
-      }
-    }
-  }
-}
-```
+> **Note**: Spending policy is set by the **orchestrator** before delegating to the agent — not by the agent itself. Configure it via `set_spend_policy` in your orchestration layer or pre-task hook, and do not expose it to the agent as a callable tool.
 
-Values use `${VAR}` expansion, which Claude Code applies to `.mcp.json`: set `AGENT_PRIVATE_KEY` and `AGENT_WALLET_ADDRESS` (the deployed wallet's `0x` address) in the orchestrator's environment or secret store, never as literals in a committed `.mcp.json`. An unset variable is passed through as the literal `${VAR}` text with a warning in `claude mcp list`, so check that both are set before starting.
-
-### Available Tools (agent-callable)
-
-| Tool | Purpose |
-|------|---------|
-| `get_balances` | Check agent wallet token balances |
-| `send_payment` | Send payment to an address |
-| `x402_pay` | Pay a 402-gated URL |
-| `check_budget` | Query the wallet's on-chain per-tx limit and remaining period budget (plus the scope's policy config) |
-| `get_transaction_history` | Audit trail of wallet contract events |
-
-> **Note**: Spending policy is set by the **orchestrator** before delegating to the agent — not by the agent itself. This prevents agents from escalating their own spending limits. Configure policy via `set_spend_policy` in your orchestration layer or pre-task hook, and do not expose it to the agent as a callable tool.
+Server config, the unset-variable pitfall and the tool table: [references/agentpay-mcp-setup.md](references/agentpay-mcp-setup.md).
 
 ### Option B: OKX Agent Payments Protocol (X Layer)
 
@@ -141,6 +115,7 @@ Buyer client and discovery: [references/upstream-x402.md](references/upstream-x4
 - [references/upstream-x402.md](references/upstream-x402.md) — Option C buyer client, discovery. Read before writing buyer code.
 - [references/upstream-x402-seller.md](references/upstream-x402-seller.md) — facilitators, seller middleware, Solana ATA, replay guard. Read before writing seller code.
 - [references/okx-seller-guides.md](references/okx-seller-guides.md) — OKX seller guide URLs. Read before X Layer seller code.
+- [references/agentpay-mcp-setup.md](references/agentpay-mcp-setup.md) — Option A server config and tool table. Read before adding `agentpay-mcp` to `.mcp.json`.
 - [references/mcp-budget-example.md](references/mcp-budget-example.md) — budget enforcement in an MCP client. Read when wiring `agentpay-mcp` into an orchestrator.
 - [references/production-reference.md](references/production-reference.md) — package, spec, SDK and facilitator links. Read when you need a canonical link.
 

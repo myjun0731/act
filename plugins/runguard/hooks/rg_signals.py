@@ -6,8 +6,9 @@ edit_fingerprint(tool_name, tool_input, root)               -> 12 hex or None
 apply_signals(state, sigs, seq, scope=None)                 -> None; records sigs in exitCriteria(+Seq)
 
 Signals (design 2.9, AC-009-1): testsPass, buildOk, lintOk, unresolvedHigh, checkRefs, checkSkills, uiTestsPass.
-  testsPass       Workflow result: phase "test" -> bool(passed); phase "review" with testsPass False -> False;
-                  deliver shape (status + test keys) -> test.passed;
+  testsPass       Workflow result: phase "test" -> passed; phase "review" with testsPass False -> False;
+                  deliver shape (status + test keys) -> test.passed; passed must be a JSON bool (a string such as
+                  "false" or a number gives no signal);
                   no phase, bool passed + int total/failedCount (AC-011-1) -> passed and failedCount == 0
   unresolvedHigh  Workflow result: review unresolvedHigh, deliver review.unresolvedHigh (int only)
   buildOk         Workflow result: implementation buildOk, deliver implementation.buildOk (bool only);
@@ -61,8 +62,8 @@ def _dict(v):
 def workflow_signals(d):
     out = {}
     phase = d.get("phase")
-    if phase == "test" and "passed" in d:
-        out["testsPass"] = bool(d["passed"])
+    if phase == "test" and isinstance(d.get("passed"), bool):
+        out["testsPass"] = d["passed"]
     elif phase == "review":
         if d.get("testsPass") is False:
             out["testsPass"] = False
@@ -73,8 +74,8 @@ def workflow_signals(d):
             out["buildOk"] = d["buildOk"]
     elif "status" in d and "test" in d:          # deliver shape
         test, review, impl = _dict(d.get("test")), _dict(d.get("review")), _dict(d.get("implementation"))
-        if "passed" in test:
-            out["testsPass"] = bool(test["passed"])
+        if isinstance(test.get("passed"), bool):
+            out["testsPass"] = test["passed"]
         if _is_int(review.get("unresolvedHigh")):
             out["unresolvedHigh"] = review["unresolvedHigh"]
         if isinstance(impl.get("buildOk"), bool):

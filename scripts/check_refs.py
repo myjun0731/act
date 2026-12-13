@@ -17,8 +17,8 @@ Severity
 Taxonomy extensions (each finding also carries a stable "code"; kind/severity of the older checks are unchanged)
   dependencies + optionalDependencies both count as declared (bare names, or objects with no marketplace).
   WARN   undeclared       workflow('q:x') / workflow(`q:${..}`) / leaf-table entry into another local plugin q that is
-                          in neither dependencies nor optionalDependencies (agentType falls back at runtime, so it is
-                          not warned; --coupling lists every cross-plugin edge including agentType)
+                          in neither dependencies nor optionalDependencies (agentType: undeclared-agent below;
+                          --coupling lists every cross-plugin edge including agentType)
   ERROR  leaf-unresolved  an entry of a `// <gen:leaf-table>` ... `// </gen:leaf-table>` table ({leaf: plugin}) does not
                           resolve. Every entry is strict (unlike the template estimate below). leaf-table = malformed table
   ERROR  nest-depth       workflow() targets an orchestrator (workflow -> workflow -> leaf, runtime throw)
@@ -27,6 +27,16 @@ Taxonomy extensions (each finding also carries a stable "code"; kind/severity of
   ERROR  doc-token        a `plugin:name` token in SKILL.md / skill docs, agent bodies, commands or README.md names a
                           local plugin that has no such skill, agent, workflow or command (files inside a shell plugin
                           are exempt: its README carries the conversion table)
+  WARN   undeclared-agent agentType 'q:x' into another local plugin q that is in neither dependencies nor
+                          optionalDependencies (the call falls back to a generic agent when q is not installed)
+  WARN   shell-dep        dependencies / optionalDependencies name a deprecated shell
+  WARN   shell-desc       a plugin.json or marketplace entry description names a deprecated shell without a
+                          deprecation or exclusion mark in the same clause
+  WARN   doc-bare         in the same documents, a bare "`name` (plugin)" / "name(plugin)" / "plugin `name`" notation
+                          whose plugin is a deprecated shell or lacks that element (the name must be an element of
+                          some local plugin; fenced code blocks and block quotes are skipped)
+  WARN   doc-path         a relative element path (agents/x.md, skills/x/SKILL.md, commands/x.md, workflows/x.js) that
+                          resolves only inside another local plugin (outside code blocks and quotes)
 
 The prompt-wording checks (skill references, write requests) are language-agnostic: they catch Korean and English wording.
 A regression where translating or rewriting prompts silently disables a check is caught by the --self-test canary.
@@ -50,31 +60,43 @@ except Exception:
 ROOT = Path(__file__).resolve().parents[1]
 
 
+# Files that are not valid UTF-8, recorded by _read and reported as ERROR encoding (never a silent empty pass).
+# build_inventory clears it; extract_and_check reports it.
+_BAD_ENCODING = set()
+
+
 def _read(p):
+    """File text. A file that is not valid UTF-8 is still read (invalid bytes replaced, so ASCII references are
+    checked) and recorded in _BAD_ENCODING; an unreadable file is ''."""
     try:
-        return p.read_text(encoding="utf-8")
-    except Exception:
+        data = Path(p).read_bytes()
+    except OSError:
         return ""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        _BAD_ENCODING.add(Path(p))
+        return data.decode("utf-8", "replace")
 
 
-def _frontmatter_name(text):
-    m = re.match(r"---\s*\n(.*?)\n---", text, re.S)
-    if not m:
-        return None
-    nm = re.search(r"^name:\s*(.+?)\s*$", m.group(1), re.M)
-    return nm.group(1).strip().strip("'\"") if nm else None
+def _act_elements():
+    """The router's element module (plugins/core/scripts/act_elements.py): one frontmatter parser for the router and
+    this checker (BOM, inline and block lists)."""
+    sdir = str(ROOT / "plugins" / "core" / "scripts")
+    if sdir not in sys.path:
+        sys.path.insert(0, sdir)
+    import act_elements
+    return act_elements
 
 
-def _frontmatter_tools(text):
-    """The tools list in an agent's frontmatter. None when absent (= all tools)."""
-    m = re.match(r"---\s*\n(.*?)\n---", text, re.S)
-    if not m:
-        return None
-    t = re.search(r"^tools:\s*(.+?)\s*$", m.group(1), re.M)
-    if not t:
-        return None
-    raw = t.group(1).strip().strip("[]")
-    return {x.strip().strip("'\"") for x in raw.split(",") if x.strip()}
+def _agent_frontmatter(path):
+    """(name or None, tools set or None) of an agent file, read by act_elements.read_frontmatter (BOM, inline and block
+    lists). tools None = the key is absent (all tools)."""
+    fm = _act_elements().read_frontmatter(str(path))
+    nm = fm.get("name")
+    tools = fm.get("tools")
+    return (nm.strip() if isinstance(nm, str) and nm.strip() else None,
+            None if tools is None else {t for t in tools if t})
 
 
 # Wording by which a prompt asks to write a file (needs a write tool). Guards against the 0.4.0 defect (design.js writer = architect).
@@ -181,6 +203,7 @@ def _meta_name(text):
 
 def build_inventory(root):
     """Inventory only the local (source='./...') plugins of marketplace.json."""
+    _BAD_ENCODING.clear()
     mkt = json.loads((root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     plugins = {}
     skills_global = {}  # skill name -> set(plugin)
@@ -210,10 +233,11 @@ def build_inventory(root):
         ag_dir = pdir / "agents"
         if ag_dir.is_dir():
             for f in ag_dir.glob("*.md"):
-                atxt = _read(f)
-                n = _frontmatter_name(atxt) or f.stem
+                _read(f)                                   # records a non-UTF-8 agent file (ERROR encoding)
+                fm_name, fm_tools = _agent_frontmatter(f)
+                n = fm_name or f.stem
                 inv["agents"].add(n)
-                inv["agent_tools"][n] = _frontmatter_tools(atxt)
+                inv["agent_tools"][n] = fm_tools
         sk_dir = pdir / "skills"
         if sk_dir.is_dir():
             for d in sk_dir.iterdir():
@@ -404,6 +428,10 @@ def extract_and_check(root, plugins, skills_global):
                     add("ERROR", "agent", ref, rel, f"agentType '{ref}' — 알 수 없는 플러그인 '{ns}'", "unresolved")
                 elif nm not in plugins[ns]["agents"]:
                     add("ERROR", "agent", ref, rel, f"agentType '{ref}' — '{ns}'에 에이전트 '{nm}' 없음", "unresolved")
+                elif ns != pname and ns not in inv["declared"]:
+                    add("WARN", "agent", ref, rel,
+                        f"agentType '{ref}' — '{pname}'이 '{ns}'를 dependencies/optionalDependencies에 선언하지 않음"
+                        f"(단독 설치 시 일반 에이전트로 폴백)", "undeclared-agent")
 
             # 2.5) write capability: the prompt asks for a file write but the agentType agent's tools have no write tool -> ERROR
             for ref, window in _agent_type_windows(text):
@@ -451,9 +479,69 @@ def extract_and_check(root, plugins, skills_global):
         if any(d == f or d in f.parents for d in shell_dirs):
             continue  # the shell README carries the old -> new conversion table on purpose
         rel = f.relative_to(root).as_posix()
-        for ns, nm in doc_tokens(_strip_moved_regions(_read(f)), plugins):
+        body = _strip_moved_regions(_read(f))
+        for ns, nm in doc_tokens(body, plugins):
             if nm not in names[ns]:
                 add("ERROR", "doc", f"{ns}:{nm}", rel, f"문서 토큰 '{ns}:{nm}' — '{ns}'에 스킬·에이전트·워크플로·커맨드 '{nm}' 없음", "doc-token")
+        # 5b) bare "`name` (plugin)" / "plugin `name`" notation naming a shell or a plugin that lacks the element
+        prose = _doc_prose(body)
+        for nm, ns in doc_bare_refs(prose, plugins):
+            if ns in shells:
+                add("WARN", "doc", f"{nm} ({ns})", rel,
+                    f"문서 표기 '{nm} ({ns})' — '{ns}'는 폐기된 껍데기 플러그인(역할 플러그인 이름으로 적어라)", "doc-bare")
+            elif nm not in names[ns]:
+                where = ",".join(sorted(p for p, n in names.items() if nm in n and p not in shells))
+                add("WARN", "doc", f"{nm} ({ns})", rel,
+                    f"문서 표기 '{nm} ({ns})' — '{ns}'에 '{nm}' 없음('{where}'에 있다)", "doc-bare")
+        # 5c) relative element paths (agents/x.md, skills/x/SKILL.md ...) that resolve only inside another plugin
+        own = next((inv["dir"] for inv in plugins.values() if inv["dir"] in f.parents), None)
+        for path, others in doc_cross_paths(prose, f, own, root, plugins):
+            add("WARN", "doc", path, rel,
+                f"상대경로 '{path}' — 이 플러그인에 없고 '{','.join(others)}' 플러그인 폴더에만 있음(설치 후 끊긴다)",
+                "doc-path")
+
+    # 6) dependency declarations naming a deprecated shell: installing the plugin pulls the empty shell back in
+    #    (optional dependencies install transitively too), so the declaration has to name the role plugin instead.
+    for pname, inv in sorted(plugins.items()):
+        rel = (inv["dir"] / ".claude-plugin" / "plugin.json").relative_to(root).as_posix()
+        for key, names in (("dependencies", inv["deps"]), ("optionalDependencies", inv["optional"])):
+            for s in sorted(names & shells):
+                if s != pname:
+                    add("WARN", "dependency", s, rel,
+                        f"{key}에 폐기된 껍데기 플러그인 '{s}' — 설치하면 빈 껍데기가 함께 깔린다(역할 플러그인을 선언하라)",
+                        "shell-dep")
+
+    # 6b) descriptions (plugin.json and the marketplace entry) that name a deprecated shell as if it were live.
+    #     A mention marked as deprecated or excluded in the same clause ("폐기된 X", "X 제외", "excluding X") is fine.
+    descs = []
+    for pname, inv in sorted(plugins.items()):
+        if pname in shells:
+            continue
+        pj = inv["dir"] / ".claude-plugin" / "plugin.json"
+        try:
+            descs.append((pname, pj.relative_to(root).as_posix(), json.loads(_read(pj)).get("description")))
+        except ValueError:
+            pass
+    try:
+        mkt = json.loads(_read(root / ".claude-plugin" / "marketplace.json"))
+        descs += [(e.get("name"), ".claude-plugin/marketplace.json", e.get("description"))
+                  for e in mkt.get("plugins", []) if isinstance(e, dict) and e.get("name") not in shells]
+    except ValueError:
+        pass
+    for pname, rel, desc in descs:
+        for s in shell_mentions(desc, shells):
+            add("WARN", "description", s, rel,
+                f"'{pname}' description이 폐기된 껍데기 플러그인 '{s}'를 살아 있는 것처럼 언급(역할 플러그인을 적어라)",
+                "shell-desc")
+
+    # 7) files that are not valid UTF-8: their references were read with replacement characters, so say so
+    for f in sorted(_BAD_ENCODING):
+        try:
+            rel = f.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            rel = f.as_posix()
+        add("ERROR", "encoding", "utf-8", rel, "UTF-8이 아닌 파일 — 참조 검사가 깨진 글자로 읽었다(UTF-8로 저장하라)",
+            "encoding")
 
     # remove duplicate findings
     seen, uniq = set(), []
@@ -467,11 +555,12 @@ def extract_and_check(root, plugins, skills_global):
 
 def doc_files(root, plugins):
     """Documents whose plugin:name tokens are checked: plugins' skills/**/*.md, agents/*.md, commands/**/*.md,
-    every README.md under a local plugin, and the repository README.md."""
+    docs/**/*.md, workflows/*.md, every README.md under a local plugin, and the repository README.md."""
     out = set()
     for inv in plugins.values():
         d = inv["dir"]
-        for pat in ("skills/**/*.md", "agents/*.md", "commands/**/*.md", "**/README.md"):
+        for pat in ("skills/**/*.md", "agents/*.md", "commands/**/*.md", "docs/**/*.md", "workflows/*.md",
+                    "**/README.md"):
             out.update(x for x in d.glob(pat) if x.is_file())
     top = Path(root) / "README.md"
     if top.is_file():
@@ -497,6 +586,84 @@ def doc_tokens(text, plugins):
     alt = "|".join(re.escape(p) for p in sorted(plugins, key=len, reverse=True))
     pat = rf"(?<![\w./@:-])({alt}):([a-z0-9][a-z0-9-]*)(?![\w-]|\.\w)"
     return [(m.group(1), m.group(2)) for m in re.finditer(pat, text)]
+
+
+def _doc_prose(text):
+    """Document text without fenced code blocks (``` / ~~~) and block quotes (lines starting with >): examples and
+    quoted upstream text are not references of this plugin. Blank lines keep the line count."""
+    out, fence = [], None
+    for line in (text or "").splitlines():
+        s = line.lstrip()
+        if fence:
+            if s.startswith(fence):
+                fence = None
+            out.append("")
+            continue
+        if s.startswith(("```", "~~~")):
+            fence = s[:3]
+            out.append("")
+            continue
+        out.append("" if s.startswith(">") else line)
+    return "\n".join(out)
+
+
+def doc_bare_refs(text, plugins):
+    """(name, plugin) for the bare notations "`name` (plugin)", "name(plugin)" (a hyphenated name) and "plugin `name`"
+    whose plugin is a local plugin and whose name is an element (skill, agent, workflow, command) of some local plugin.
+    A name that is no element anywhere is prose and skipped (false-positive suppression)."""
+    if not plugins:
+        return []
+    known = set()
+    for inv in plugins.values():
+        known |= inv["skills"] | inv["agents"] | inv["workflows"] | inv["commands"]
+    alt = "|".join(re.escape(p) for p in sorted(plugins, key=len, reverse=True))
+    out = []
+    after = rf"(?:`([a-z0-9][a-z0-9-]*)`|(?<![\w`:/.-])([a-z0-9]+(?:-[a-z0-9]+)+)(?![\w`/.-]))[ \t]*\([ \t]*({alt})[ \t]*\)"
+    for m in re.finditer(after, text):
+        out.append((m.group(1) or m.group(2), m.group(3)))
+    before = rf"(?<![\w./@:`-])({alt})[ \t]+`([a-z0-9][a-z0-9-]*)`"
+    for m in re.finditer(before, text):
+        out.append((m.group(2), m.group(1)))
+    return [(nm, ns) for nm, ns in out if nm in known and nm != ns]
+
+
+_ELEMENT_PATH = re.compile(r"(?<![\w./-])((?:\.\./)*(?:agents|skills|commands|workflows)/[\w.-]+(?:/[\w.-]+)*\.(?:md|js))")
+
+
+def doc_cross_paths(text, f, own, root, plugins):
+    """[(path, [other plugins])] for relative element paths (agents/x.md, skills/x/SKILL.md, commands/x.md,
+    workflows/x.js) that resolve neither next to the file, nor in its own plugin, nor at the repository top, but do
+    exist in another local plugin. A path that exists nowhere (an upstream repository's layout) is not reported."""
+    out = []
+    for m in _ELEMENT_PATH.finditer(text):
+        path = m.group(1)
+        bare = re.sub(r"^(?:\.\./)+", "", path)
+        local = [f.parent / path, Path(root) / bare] + ([own / bare] if own else [])
+        if any(c.exists() for c in local):
+            continue
+        others = sorted(p for p, inv in plugins.items() if inv["dir"] != own and (inv["dir"] / bare).is_file())
+        if others:
+            out.append((path, others))
+    return out
+
+
+_DEPRECATION_MARK = re.compile(r"폐기|제외|제거|deprecat|retired|removed|exclud|except|without", re.I)
+
+
+def shell_mentions(desc, shells):
+    """Deprecated shell names that a description mentions without a deprecation or exclusion mark in the same clause
+    (the clause ends at , ; . ( ) + or a line break)."""
+    if not isinstance(desc, str) or not shells:
+        return []
+    out = []
+    for s in sorted(shells):
+        for m in re.finditer(rf"(?<![\w-]){re.escape(s)}(?![\w-])", desc):
+            left = re.split(r"[,;.()+\n]", desc[:m.start()])[-1]
+            right = re.split(r"[,;.()+\n]", desc[m.end():])[0]
+            if not (_DEPRECATION_MARK.search(left) or _DEPRECATION_MARK.search(right)):
+                out.append(s)
+                break
+    return out
 
 
 def coupling(root=ROOT):

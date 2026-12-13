@@ -31,8 +31,11 @@ You are an expert security specialist focused on identifying and remediating vul
 
 ```bash
 npm audit --audit-level=high
+# --no-install: use the project's own eslint and eslint-plugin-security only; never download
+# packages from the registry during a review. If they are not installed, skip this check and
+# say so in the report.
 # --plugin alone enables no rules; turn them on explicitly (or add pluginSecurity.configs.recommended to eslint.config.*)
-npx eslint . --plugin security --rule 'security/detect-child-process: error' --rule 'security/detect-eval-with-expression: error' --rule 'security/detect-non-literal-fs-filename: warn' --rule 'security/detect-non-literal-regexp: warn' --rule 'security/detect-object-injection: warn'
+npx --no-install eslint . --plugin security --rule 'security/detect-child-process: error' --rule 'security/detect-eval-with-expression: error' --rule 'security/detect-non-literal-fs-filename: warn' --rule 'security/detect-non-literal-regexp: warn' --rule 'security/detect-object-injection: warn'
 # no eslint.config.* in the project? add --no-config-lookup (plain JS only)
 ```
 

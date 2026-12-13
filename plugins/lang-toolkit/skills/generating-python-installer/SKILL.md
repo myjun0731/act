@@ -1,6 +1,6 @@
 ---
 name: generating-python-installer
-description: "Commercial-grade Python installer expert for Windows: Nuitka extreme compilation, dist slimming, DLL footprint analysis, and Inno Setup packaging for the smallest, fastest installers. Use when a Python app must ship as a minimal, fast-starting Windows installer; not for basic script-to-exe."
+description: "Commercial-grade Windows Python installers via Nuitka extreme compilation, dist slimming, DLL footprint analysis, and Inno Setup packaging. Use when a Python app must ship as the smallest, fastest-starting Windows installer (Nuitka extreme optimization); not for basic script-to-exe."
 metadata:
   origin: community
 ---

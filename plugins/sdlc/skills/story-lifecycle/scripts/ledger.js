@@ -509,7 +509,8 @@ function main() {
     if (cmd === 'recover') return { ok: true, rolledBack };
     if (cmd === 'allocate') return allocate(root, dir, opts.epic, Number(opts.count || 1));
     if (cmd === 'reconcile') return apply(root, dir, {});
-    if (cmd === 'apply') return apply(root, dir, JSON.parse(fs.readFileSync(opts.input, 'utf8')));
+    // a UTF-8 BOM (Windows PowerShell 5.1 Set-Content/Out-File -Encoding utf8 writes one) is not part of the JSON text
+    if (cmd === 'apply') return apply(root, dir, JSON.parse(fs.readFileSync(opts.input, 'utf8').replace(/^\uFEFF/, '')));
     throw new LedgerError(`unknown command: ${cmd}`);
   });
 }

@@ -1,6 +1,6 @@
 ---
 name: blueprint
-description: "Turn a one-line objective into a step-by-step construction plan for multi-session, multi-agent engineering projects, with one-PR-sized steps, context briefs, a dependency graph, and review gates. Use for a large feature, refactor, or roadmap spanning multiple PRs or sessions, not single-PR tasks."
+description: "Turn a one-line goal into a step-by-step plan for multi-session, multi-agent projects: one-PR-sized steps, context briefs, a dependency graph, review gates. Use for a large feature, refactor, or roadmap spanning multiple PRs or sessions; not for single-PR tasks or when the user says \"just do it\"."
 metadata:
   origin: community
 ---

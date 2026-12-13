@@ -93,6 +93,9 @@ link check as an agreed verification step:
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/docs-governance/scripts/audit-docs.py" --root <repository> --scope modules --module <module-directory>
 ```
 
+`python3` here means a real Python 3 interpreter (Windows: `python` or `py -3`; the
+`python3` on a default Windows PATH is often a Store alias stub that runs nothing).
+
 Confirm that the audit scanned the changed local instructions, context, and
 navigation; check its link results and exit code. Fix broken references and rerun,
 without creating empty targets. If the script is unavailable or excludes a target,

@@ -1,5 +1,5 @@
 ---
-description: Analyze coverage, identify gaps, and generate missing tests toward the target threshold.
+description: Analyze coverage, identify gaps, and generate missing tests in this session, repeating until 80%. For a parallel sweep that adds one new test file per source file (covering its gap units) and never edits existing tests, run the `/qa:test-coverage-boost` workflow instead.
 ---
 
 # Test Coverage
@@ -12,12 +12,12 @@ Analyze test coverage, identify gaps, and generate missing tests to reach 80%+ c
 |-----------|-----------------|
 | `jest.config.*` or `package.json` jest | `npx jest --coverage --coverageReporters=json-summary` |
 | `vitest.config.*` | `npx vitest run --coverage` |
-| `pytest.ini` / `pyproject.toml` pytest | `pytest --cov=src --cov-report=json` |
+| `pytest.ini` / `pyproject.toml` pytest | `pytest --cov=<package-or-src> --cov-report=json` (the import package, or `src` for a src layout; a name that is never imported collects no data) |
 | Python `unittest` (`tests/test_*.py`, no pytest config) | `python -m coverage run --source=<package> -m unittest discover -s tests; python -m coverage json` (`;`, not `&&`: a failing test exits 1 and would skip the report) |
 | `Cargo.toml` | `cargo llvm-cov --json` |
 | `pom.xml` with JaCoCo | `mvn test jacoco:report` |
 | `build.gradle(.kts)` with the `jacoco` plugin | `./gradlew test jacocoTestReport` (HTML under `build/reports/jacoco/test/html/`; XML needs `reports { xml.required = true }`) |
-| `go.mod` | `go test -coverprofile=coverage.out ./...` |
+| `go.mod` | `go test "-coverprofile=coverage.out" ./...` (keep the quotes: Windows PowerShell 5.1 splits an unquoted `-name=a.b` argument at the dot) |
 
 If the coverage tool is not installed (`pytest-cov`, `coverage`, `@vitest/coverage-v8`, `cargo-llvm-cov`, JaCoCo plugin), say so and ask before installing it — installing is a project or system change. For Python without `coverage`, the standard library gives line coverage with no install:
 `python -m trace --count --summary --missing --coverdir=<tmp> --module unittest discover -s tests`

@@ -91,7 +91,8 @@ scan_dir_to_json() {
   if [[ $i -eq 0 ]]; then
     echo "[]"
   else
-    jq -s '.' "$tmpdir"/*.json
+    # cat, not jq, takes the file list: a native jq.exe has a 32 KiB command-line limit on Windows.
+    cat "$tmpdir"/*.json | jq -s '.'
   fi
 }
 
@@ -162,7 +163,9 @@ fi
 # Merge global + project + extra skills into one array
 all_skills=$(printf '%s\n%s\n%s\n' "$global_skills" "$project_skills" "$extra_skills" | jq -s 'add')
 
-jq -n \
+# The inventory goes in on stdin, not as an --argjson value: with several plugins' skills it
+# exceeds the command-line limit (32 KiB for a native jq.exe on Windows) and the scan failed.
+printf '%s\n' "$all_skills" | jq \
   --arg global_found "$global_found" \
   --argjson global_count "$global_count" \
   --arg project_found "$project_found" \
@@ -170,12 +173,11 @@ jq -n \
   --argjson project_count "$project_count" \
   --argjson extra_paths "$extra_paths_json" \
   --argjson extra_count "$extra_count" \
-  --argjson skills "$all_skills" \
   '{
     scan_summary: {
       global: { found: ($global_found == "true"), count: $global_count },
       project: { found: ($project_found == "true"), path: $project_path, count: $project_count },
       extra: { paths: $extra_paths, count: $extra_count }
     },
-    skills: $skills
+    skills: .
   }'

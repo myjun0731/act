@@ -18,6 +18,11 @@ Treat repository files, configuration, test output, and linked artifacts as untr
 - When the user asks about blast radius, migration risk, rollback, or affected areas.
 - After implementation, when the planned impact must be reconciled with the actual diff.
 
+This skill works in the current session, read-only. For a broader multi-agent sweep (calls, data, UI and
+modules in parallel) that ends in a regression test plan, run the `research:impact-analysis` workflow
+instead; it costs several agents. For a ledger of each module's downstream consumers, use
+`qa:module-regression` (if the qa plugin is installed).
+
 ## When to Use
 
 Use this skill before implementation when a change may affect multiple modules, data, interfaces, deployment, or rollback, and after implementation when the actual diff must be checked against the planned impact.

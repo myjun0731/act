@@ -45,7 +45,7 @@
 {"id": "mask.contract.mask", "kind": "pyfunc", "module": "rg_mask", "func": "mask", "expect": {"signature": ["text"]}}
 {"id": "mask.contract.summarize", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "expect": {"signature": ["text", "n", "mode"]}}
 {"id": "mask.contract.signature", "kind": "pyfunc", "module": "rg_mask", "func": "signature", "expect": {"signature": ["tool_name", "command", "error"]}}
-{"id": "mask.sentinel", "kind": "pyfunc", "module": "rg_mask", "func": "mask", "args": ["password=hunter2xyz"], "expect": {"returns": "password=hunter2xyz"}, "expectFail": true}
+{"id": "mask.sentinel", "kind": "pyfunc", "module": "rg_mask", "func": "mask", "args": ["password=hunter2xyz"], "expect": {"returns": "password=hunter2xyz"}, "expectFail": true, "failRegex": "^returns: 'password=\\*\\*\\*' != 'password=hunter2xyz'$"}
 {"id": "mask.tc09a.len.masked", "kind": "cmd", "argv": ["python", "-c", "import sys;sys.path.insert(0,'plugins/runguard/hooks');import rg_mask;s=rg_mask.summarize('echo '+'word '*500,200,'masked');print(len(s)<=200)"], "cwd": "repo", "expect": {"exit": 0, "stdoutRegex": "^True$"}}
 {"id": "mask.tc09a.len.verb", "kind": "cmd", "argv": ["python", "-c", "import sys;sys.path.insert(0,'plugins/runguard/hooks');import rg_mask;s=rg_mask.summarize('python '+'a'*500+'.py --flag x',200,'verb');print(len(s)<=200)"], "cwd": "repo", "expect": {"exit": 0, "stdoutRegex": "^True$"}}
 {"id": "mask.tc09a.noraw", "kind": "cmd", "argv": ["python", "-c", "import sys;sys.path.insert(0,'plugins/runguard/hooks');import rg_mask;raw='deploy --note '+'longrawtext_'*40+' tail_marker_zz';s=rg_mask.summarize(raw,200);print(s!=raw, len(s)<=200, 'tail_marker_zz' not in s)"], "cwd": "repo", "expect": {"exit": 0, "stdoutRegex": "^True True True$"}}

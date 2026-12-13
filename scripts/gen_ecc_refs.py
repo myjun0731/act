@@ -25,6 +25,15 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "scripts" / "ecc_refs.json"
 
 
+def _git(repo, *args):
+    """stdout of a git command in repo, decoded as UTF-8 (invalid bytes replaced). Exits on failure."""
+    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    if p.returncode != 0:
+        sys.exit(f"git {' '.join(args)} 실패: {(p.stderr or '').strip()}")
+    return p.stdout or ""
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--allow-dirty"]
     allow_dirty = len(args) != len(sys.argv) - 1
@@ -33,9 +42,10 @@ def main():
     ecc = Path(args[0]).resolve()
     if not (ecc / "skills").is_dir() or not (ecc / "agents").is_dir():
         sys.exit(f"ECC 체크아웃이 아님: {ecc}")
-    sha = subprocess.run(["git", "-C", str(ecc), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    dirty = subprocess.run(["git", "-C", str(ecc), "status", "--porcelain", "--", "skills", "agents", "commands"],
-                           capture_output=True, text=True, check=True).stdout.strip()
+    sha = _git(ecc, "rev-parse", "HEAD").strip()
+    # -z: raw path names (no quoting, any core.quotepath), decoded as UTF-8 whatever the locale (cp949 on Korean Windows)
+    entries = [e for e in _git(ecc, "status", "--porcelain", "-z", "--", "skills", "agents", "commands").split("\0") if e]
+    dirty = "\n".join(entries)
     if dirty and not allow_dirty:
         sys.exit(f"ECC 체크아웃에 커밋하지 않은 변경이 있음(sha {sha[:7]}와 목록이 어긋남):\n{dirty}\n--allow-dirty 로 무시 가능")
     data = {

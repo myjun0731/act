@@ -7,7 +7,7 @@ metadata:
 
 # skill-stocktake
 
-> In this copy, script paths are written as `<skill-base-dir>/scripts/`. `<skill-base-dir>` is the base directory announced when this skill is loaded. On Windows, Git Bash and Node are required. The results cache lives in `~/.claude/managed/skill-stocktake/` so that plugin updates do not wipe it (create it first if it does not exist).
+> In this copy, script paths are written as `<skill-base-dir>/scripts/`. `<skill-base-dir>` is the base directory announced when this skill is loaded. On Windows, Git Bash and Node are required. `<config folder>` below means `$CLAUDE_CONFIG_DIR` when it is set, otherwise `~/.claude` (the folder Claude Code reads); the scripts follow the same rule. The results cache lives in `<config folder>/managed/skill-stocktake/` so that plugin updates do not wipe it (create it first if it does not exist).
 
 Slash command (`/core:skill-stocktake`) that audits all Claude skills using a quality checklist + AI holistic judgment. Supports two modes: Quick Scan for recently changed skills, and Full Stocktake for a complete review.
 
@@ -17,7 +17,7 @@ The command targets the following paths **relative to the directory where it is 
 
 | Path | Description |
 |------|-------------|
-| `~/.claude/skills/` | Global skills (all projects) |
+| `<config folder>/skills/` | Global skills (all projects) |
 | `{cwd}/.claude/skills/` | Project-level skills (if the directory exists) |
 
 **At the start of Phase 1, the command explicitly lists which paths were found and scanned.**
@@ -44,22 +44,22 @@ If the project has no `.claude/skills/` directory, only global skills are evalua
 
 The shell scripts require Bash, Node.js, and `jq` on `PATH`.
 
-**Results cache:** `~/.claude/managed/skill-stocktake/results.json`
+**Results cache:** `<config folder>/managed/skill-stocktake/results.json`
 
 ## Quick Scan Flow
 
 Re-evaluate only skills that have changed since the last run (5–10 min).
 
-1. Read `~/.claude/managed/skill-stocktake/results.json`
+1. Read `<config folder>/managed/skill-stocktake/results.json`
 2. Run: `bash <skill-base-dir>/scripts/quick-diff.sh \
-         ~/.claude/managed/skill-stocktake/results.json`
+         "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/managed/skill-stocktake/results.json"`
    (Project dir is auto-detected from `$PWD/.claude/skills`; pass it explicitly only if needed)
 3. If output is `[]`: report "No changes since last run." and stop
 4. Re-evaluate only those changed files using the same Phase 2 criteria
 5. Carry forward unchanged skills from previous results
 6. Output only the diff
 7. Run: `bash <skill-base-dir>/scripts/save-results.sh \
-         ~/.claude/managed/skill-stocktake/results.json <<< "$EVAL_RESULTS"`
+         "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/managed/skill-stocktake/results.json" <<< "$EVAL_RESULTS"`
 
 ## Full Stocktake Flow
 
@@ -72,7 +72,7 @@ Run this entire block in **one Bash invocation**. It prints the inventory for th
   set -euo pipefail
   SCAN_JSON=$(bash <skill-base-dir>/scripts/scan.sh)
   printf '%s\n' "$SCAN_JSON"
-  RESULTS_JSON=~/.claude/managed/skill-stocktake/results.json
+  RESULTS_JSON="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/managed/skill-stocktake/results.json"
 
   CACHE_STATUS=""
   if [[ -f "$RESULTS_JSON" ]]; then
@@ -120,7 +120,7 @@ Scanning:
 | Skill | 7d use | 30d use | Description |
 |-------|--------|---------|-------------|
 
-Usage counts come from the optional `~/.claude/observations.jsonl` file (overridable with `SKILL_STOCKTAKE_OBSERVATIONS`), which Claude Code does not create by default. When the file is absent, `use_7d` and `use_30d` are JSON `null`; display them as **unmeasured** in inventory and summary tables. A numeric `0` means the file exists but contains no matching Read observations in that window. Missing usage data is never evidence for retiring a skill.
+Usage counts come from the optional `<config folder>/observations.jsonl` file (overridable with `SKILL_STOCKTAKE_OBSERVATIONS`), which Claude Code does not create by default. When the file is absent, `use_7d` and `use_30d` are JSON `null`; display them as **unmeasured** in inventory and summary tables. A numeric `0` means the file exists but contains no matching Read observations in that window. Missing usage data is never evidence for retiring a skill.
 
 `--replace` writes a complete cache snapshot. A new run starts with an empty evaluation; a resumed run instead keeps a saved evaluation only when its path is still live and its saved, non-null mtime matches the fresh inventory. Changed skills and entries without an mtime require re-evaluation. It removes archived/deleted entries and refreshes the progress counts even when no new batch remains. Existing name-keyed entries are normalized using their saved `path`. Never use the empty initialization payload for a resume. Later chunks, completion updates, and Quick Scans must omit `--replace` so they merge into the current run instead of losing earlier results.
 
@@ -134,7 +134,7 @@ The subagent reads each assigned skill, applies the checklist, and returns a JSO
 
 ```bash
 bash <skill-base-dir>/scripts/save-results.sh \
-  ~/.claude/managed/skill-stocktake/results.json <<< "$CHUNK_RESULTS"
+  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/managed/skill-stocktake/results.json" <<< "$CHUNK_RESULTS"
 ```
 
 After all skills are evaluated, persist completion before proceeding to Phase 3:
@@ -142,7 +142,7 @@ After all skills are evaluated, persist completion before proceeding to Phase 3:
 ```bash
 (
   set -euo pipefail
-  RESULTS_JSON=~/.claude/managed/skill-stocktake/results.json
+  RESULTS_JSON="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/managed/skill-stocktake/results.json"
   COMPLETED_RESULTS=$(jq -e '
     if (.skills | length) == .batch_progress.total then
       {skills: {}, mode: "full", batch_progress: (.batch_progress + {
@@ -216,7 +216,7 @@ Evaluation is **holistic AI judgment** — not a numeric rubric. Guiding dimensi
 
 ## Results File Schema
 
-`~/.claude/managed/skill-stocktake/results.json`:
+`<config folder>/managed/skill-stocktake/results.json`:
 
 **`evaluated_at`**: Must be set to the actual UTC time of evaluation completion.
 Obtain via Bash: `date -u +%Y-%m-%dT%H:%M:%SZ`. Never use a date-only approximation like `T00:00:00Z`.

@@ -128,7 +128,7 @@ Use the correct opener for the current OS:
 ## PPT / PPTX Conversion
 
 For PowerPoint conversion:
-1. Prefer `python3` with `python-pptx` to extract text, images, and notes.
+1. Prefer `python3` (Windows: `python` or `py -3`) with `python-pptx` to extract text, images, and notes.
 2. If `python-pptx` is unavailable, ask whether to install it or fall back to a manual/export-based workflow.
 3. Preserve slide order, speaker notes, and extracted assets.
 4. After extraction, run the same style-selection workflow as a new presentation.
@@ -196,7 +196,7 @@ Use these maxima unless the user explicitly asks for denser slides and readabili
 ## Related Skills
 
 - (if the web-frontend plugin is installed) `web-frontend:frontend-patterns` for component and interaction patterns around the deck
-- (if the dev-toolkit plugin is installed) `qa:e2e-testing` if you need automated browser verification for the final deck
+- (if the qa plugin is installed) `qa:e2e-testing` if you need automated browser verification for the final deck
 
 ## Deliverable Checklist
 

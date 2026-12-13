@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 
 from config_health_constants import (
     AUDIT_MISSING,
@@ -129,6 +130,26 @@ def is_within(path, roots):
     return False
 
 
+_MSYS_DRIVE_RE = re.compile(r'^/(?:cygdrive/)?([A-Za-z])(?=/|$)')
+
+
+def msys_to_native(path):
+    """Map a Git Bash/MSYS drive path (``/c/Users/x``) to ``C:/Users/x`` on Windows.
+
+    Claude Code on Windows runs hook commands through Git Bash, so a user may
+    write a hook script as ``/c/...``. Python on Windows reads that as a path
+    on the current drive (``\\c\\...``), which made an existing script look
+    missing. Other platforms, and paths not shaped like a drive mount, are
+    returned unchanged.
+    """
+    if os.name != 'nt':
+        return path
+    m = _MSYS_DRIVE_RE.match(path)
+    if not m:
+        return path
+    return m.group(1).upper() + ':/' + path[m.end():].lstrip('/')
+
+
 def expand_placeholders(raw, env, single_quoted=False):
     """Expand the placeholders present in `env`, leaving the rest intact.
 
@@ -207,6 +228,9 @@ def resolve_script_path(raw, project_dir, user_home, env, roots,
     if unresolved:
         return [], AUDIT_SKIP, False
 
+    # Before the isabs test: Windows Python 3.13+ no longer treats a rooted
+    # "/c/..." path as absolute, so it would fall into the relative branch.
+    expanded = msys_to_native(expanded)
     if expanded.startswith('~'):
         override = os.environ.get('CONFIG_HEALTH_USER_HOME')
         base = override if override else os.path.expanduser('~')

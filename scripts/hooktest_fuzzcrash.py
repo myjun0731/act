@@ -6,13 +6,15 @@ Zero dependencies (Python stdlib); the runguard modules are loaded at call time 
 `patch` on rg_gate.* reaches the module object evaluated here. Nothing is swapped: both functions only call the gate.
 
   crash(n=5000)
-        {"bad": [..<=50], "n", "checked"}: P3 (AC-003-4). For each seed index 0..n-1 random.Random(index) draws a
+        {"bad": [..<=50], "n", "checked", "internalChecked"}: P3 (AC-003-4). For each seed index 0..n-1 random.Random(index) draws a
         length 1..80 and fills it from CHARSET, mixing a FRAGMENTS item in with probability 0.15 (the text is cut to
         the drawn length). The command is judged by rg_gate.evaluate(cmd, "bash", ...) and must return a dict whose
         keys are exactly {"decision", "rule"} with decision in {None, "ask", "deny"}. evaluate turns any internal
         exception into a G0 deny, which would hide a crash, so the same text also runs through rg_gate._rules (the
-        body evaluate wraps) and an exception there is a finding too.
+        body evaluate wraps) and an exception there is a finding too. _rules is read without a default: a renamed body
+        raises AttributeError here instead of silently dropping the internal check.
           bad  [index, command, reason]
+          internalChecked  commands that also went through rg_gate._rules (a case asserts it equals n)
   linear(limit=30)
         {"over": [..], "ratios": {name: float}, "capped": [..], "limit"}: P4 (AC-003-5). For each LINEAR_INPUTS shape
         the median of 3 rg_gate.evaluate times on the 200,000-character text over the median on the 20,000-character
@@ -103,8 +105,10 @@ def _contract(out):
 def crash(n=5000):
     """P3 crash fuzzing (design 2.5.4, AC-003-4); see the module docstring."""
     gate = _mod("rg_gate")
-    rules = getattr(gate, "_rules", None)
-    bad, checked = [], 0
+    rules = gate._rules  # no default: the internal check must not disappear with a rename (V218)
+    if not callable(rules):
+        raise TypeError("rg_gate._rules is not callable")
+    bad, checked, internal = [], 0, 0
     for index in range(n):
         cmd = fuzz_input(index)
         checked += 1
@@ -113,15 +117,16 @@ def crash(n=5000):
             reason = _contract(gate.evaluate(cmd, "bash", ROOT, HOME, {}))
         except BaseException as e:  # evaluate must never raise
             reason = "evaluate raised %s: %s" % (type(e).__name__, str(e)[:120])
-        if reason is None and callable(rules):
+        if reason is None:
             ctx = {"root": ROOT, "home": HOME, "allow": []}
+            internal += 1
             try:
                 rules(cmd, "bash", ctx, 2, None, None)
             except Exception as e:
                 reason = "internal %s: %s" % (type(e).__name__, str(e)[:120])
         if reason is not None and len(bad) < LIST_CAP:
             bad.append([index, cmd, reason])
-    return {"bad": bad, "n": n, "checked": checked}
+    return {"bad": bad, "n": n, "checked": checked, "internalChecked": internal}
 
 
 def _median(xs):

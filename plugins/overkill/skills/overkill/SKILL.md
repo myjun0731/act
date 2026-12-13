@@ -1,6 +1,6 @@
 ---
 name: overkill
-description: Propose advanced, maximalist alternatives to whatever solution is being discussed — techniques, data structures, frameworks, and tooling beyond the pragmatic answer, ranked by complexity. Use when the user says "overkill", "overkill this", or "make it enterprise"; not for the simplest answer.
+description: Propose advanced, maximalist alternatives to the solution at hand — techniques, data structures, and tooling past the pragmatic answer, ranked by complexity. Use when the user says "overkill", "overkill this", "make it enterprise", or "what's the advanced version"; not for simple answers.
 ---
 
 # Overkill

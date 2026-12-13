@@ -110,6 +110,8 @@ You MUST complete each phase before proceeding to the next.
    **WHEN error is deep in call stack:**
 
    See `root-cause-tracing.md` in this directory for the complete backward tracing technique.
+   To find which test leaves a stray file or state behind, run
+   `bash "${CLAUDE_SKILL_DIR}/find-polluter.sh" <path_to_check> '<test_glob>'` from the project root.
 
    **Quick version:**
    - Where does bad value originate?

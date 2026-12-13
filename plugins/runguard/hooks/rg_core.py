@@ -152,6 +152,11 @@ TEMPLATES = {
     "CL": "file was edited by another agent or session within the last 120 seconds",
     "T_SESSION_FREEZE": ("[runguard] freeze active: {n} path(s); edits outside are denied; shell writes ask "
                          "(non-interactive runs: set gate.escalateAskModes)."),
+    # The act directory name for the runguard commands, which cannot read RUNGUARD_DIR themselves (only when it is
+    # not the default), and the warning for a RUNGUARD_DIR the hooks ignored.
+    "T_SESSION_ACTDIR": "[runguard] act directory: {dir}/ (RUNGUARD_DIR); /runguard commands use this directory.",
+    "T_SESSION_DIR_INVALID": ("[runguard] RUNGUARD_DIR is not a valid relative name (letters, digits, . _ -, "
+                              "up to 3 parts separated by /); the hooks use .act/ instead."),
     # Expected plugin registry diff (act-prd-phase3 D-3-02); names only, never paths.
     "T_SESSION_REGISTRY_ITEM": "[runguard] registry {verdict} plugin:{ident}",
     "T_SESSION_REGISTRY_VERSION": "[runguard] registry version plugin:{ident} expected={ver} installed={ver2}",

@@ -63,7 +63,7 @@ You DO NOT refactor or rewrite code — you report findings only.
 - **CSRF disabled without justification**: Stateless JWT APIs may disable/omit it but must document why
   - **[QUARKUS]**: Form-based endpoints must use `quarkus-rest-csrf` (formerly `quarkus-csrf-reactive`)
 
-If any CRITICAL security issue is found, stop and escalate to `security-reviewer`.
+If you find a CRITICAL security issue, report it at the top of your findings and recommend that the caller run `security:security-reviewer` before merge (if security is installed; otherwise recommend a dedicated security review). Then continue the remaining review.
 
 ### CRITICAL -- Error Handling
 - **Swallowed exceptions**: Empty catch blocks or `catch (Exception e) {}` with no action

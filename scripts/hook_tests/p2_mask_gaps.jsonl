@@ -14,7 +14,7 @@
 {"id": "p2.mask.gaps.cookie3", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["cookie: a=S3cretPw; b=S3cretPw", 200], "expect": {"returns": "cookie: a=***; b=***"}}
 {"id": "p2.mask.gaps.urlcred1", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["git clone https\u003a//u:p@ss@host/r", 200], "expect": {"returns": "git clone https\u003a//u:***@host/r"}}
 {"id": "p2.mask.gaps.urlcred2", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["https\u003a//u:S3cretPw@host/r", 200], "expect": {"returns": "https\u003a//u:***@host/r"}}
-{"id": "p2.mask.gaps.sentinel", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["sshpass -p S3cretPw ssh h", 200], "expect": {"returns": "sshpass -p S3cretPw ssh h"}, "expectFail": true}
+{"id": "p2.mask.gaps.sentinel", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["sshpass -p S3cretPw ssh h", 200], "expect": {"returns": "sshpass -p S3cretPw ssh h"}, "expectFail": true, "failRegex": "^returns: 'sshpass -p \\*\\*\\* ssh h' != 'sshpass -p S3cretPw ssh h'$"}
 {"id": "p2.mask.gaps.kvquotedsh", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["sh -c \"API_TOKEN=s3cr3tvalue123 cmd\"", 200], "expect": {"returns": "sh -c \"API_TOKEN=*** cmd\""}}
 {"id": "p2.mask.gaps.kvquotedenv", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["docker run -e \"DB_PASSWORD=hunter2xyz\" img", 200], "expect": {"returns": "docker run -e \"DB_PASSWORD=*** img"}}
 {"id": "p2.mask.gaps.urlcred3", "kind": "pyfunc", "module": "rg_mask", "func": "summarize", "args": ["psql postgres\u003a//user:pa/ss+w0rd@host/db", 200], "expect": {"returns": "psql postgres\u003a//user:***@host/db"}}

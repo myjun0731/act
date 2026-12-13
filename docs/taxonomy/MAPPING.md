@@ -2,7 +2,7 @@
 
 생성물이다. 손으로 고치지 않는다. 원천은 `docs/taxonomy/mapping.json`, 다시 만들기는 `python scripts/gen_taxonomy.py --write --target mapping_md`.
 
-행 439개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
+행 441개, 이동하는 요소 99개. 키는 (현재, 종류, 이름)이다. 종류: S skill, A agent, W workflow, C command, 나머지는 비요소다.
 
 | 현재 | 종류 | 이름 | 제안 | 규칙 | 이유 | tags | adr |
 |---|---|---|---|---|---|---|---|
@@ -70,6 +70,7 @@
 | core | hooks | `hooks/format_on_edit.py` | core | R9 | R9: hooks asset follows R0; harness paths are fixed to core | - | - |
 | core | hooks | `hooks/guard_secrets.py` | core | R9 | R9: hooks asset follows R0; harness paths are fixed to core | - | - |
 | core | hooks | `hooks/hooks.json` | core | R9 | R9: hooks asset follows R0; harness paths are fixed to core | - | - |
+| core | hooks | `hooks/run-py.sh` | core | R9 | R9: hooks asset follows R0; harness paths are fixed to core | - | - |
 | core | hooks | `hooks/session_check.py` | core | R9 | R9: hooks asset follows R0; harness paths are fixed to core | - | - |
 | core | notice | `THIRD_PARTY_NOTICES.md` | core | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | core | settings-payload | `settings/base.json` | core | R9 | R9: settings-payload asset follows R0; harness paths are fixed to core | - | - |
@@ -369,6 +370,7 @@
 | runguard | hooks | `hooks/rg_store.py` | runguard | R9 | R9: hooks asset follows R0; harness paths are fixed to runguard | - | - |
 | runguard | hooks | `hooks/rg_tokens.py` | runguard | R9 | R9: hooks asset follows R0; harness paths are fixed to runguard | - | - |
 | runguard | hooks | `hooks/rg_wt.py` | runguard | R9 | R9: hooks asset follows R0; harness paths are fixed to runguard | - | - |
+| runguard | hooks | `hooks/run-py.sh` | runguard | R9 | R9: hooks asset follows R0; harness paths are fixed to runguard | - | - |
 | runguard | notice | `ATTRIBUTION.md` | runguard | R9 | R9: each plugin keeps its notice file; moved elements carry their entries (REQ-010) | - | - |
 | sdlc | S | `brownfield-retrospective` | sdlc | R6 | 단계 전체 회고 공정 | docs | - |
 | sdlc | S | `context-and-decisions` | docs | R3 | 문서 거버넌스·결정 기록 | - | - |

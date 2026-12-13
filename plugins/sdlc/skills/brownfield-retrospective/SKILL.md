@@ -65,8 +65,8 @@ Establish what exists now, with evidence. Do not fix anything yet.
 
 1. Recon the slice: manifest and framework fingerprint, entry points, test layout, CI checks (borrow the recon steps from `codebase-onboarding`, scoped to the perimeter).
 2. Run the reviewers that match the stack, in parallel where possible. Every finding must carry a `file:line` pointer:
-   - The language reviewer for the stack (dev-toolkit `java-reviewer`, `typescript-reviewer`, `react-reviewer`, `vue-reviewer`, `database-reviewer`; for other languages, a language-focused review pass)
-   - `security-reviewer`
+   - The language reviewer for the stack (`lang-toolkit:java-reviewer`, `lang-toolkit:typescript-reviewer`, `web-frontend:react-reviewer`, `web-frontend:vue-reviewer`, `data-db:database-reviewer`; for other languages, a language-focused review pass)
+   - `security:security-reviewer`
    - A pass for swallowed errors (the `silent-failure-hunter` agent if the pr-review-toolkit plugin is installed)
    - A type-design pass where invariants are encoded in types (the `type-design-analyzer` agent if the pr-review-toolkit plugin is installed)
    - A performance-focused review pass only if the slice is on a hot path
@@ -115,7 +115,7 @@ Register format (the table is the skill's durable output):
 
 Turn the register into a sequenced plan. Follow the project's existing task and approval authority. Keep the register as audit evidence linked to that system; do not create competing canonical task state. Confirm scope and obtain project-required approval before a rewrite, technology replacement, migration, or other material change.
 
-1. Run the dev-toolkit `architect` agent (or a planning pass) over the `P0` and `P1` rows to produce `target-design.md`: target shape for the slice, the fix sequence, and an explicit "what does not change" list to protect working behavior.
+1. Run the `arch:architect` agent (or a planning pass) over the `P0` and `P1` rows to produce `target-design.md`: target shape for the slice, the fix sequence, and an explicit "what does not change" list to protect working behavior.
 2. Backfill retro-ADRs for every undocumented decision from Phase 2. Mark them as reconstructed (`status: proposed (reconstructed)`, date of the retro, note the original decision predates the record). Separate observed history from inferred intent, and have the project owner confirm a decision before marking it accepted. Never present a backfilled ADR as if it were written at decision time.
 3. Triage every register row into one of: `fix-forward` (repair in place), `rewrite` (replace the slice), `leave-documented` (wont-fix). A `wont-fix` must record its reason in the register — a wont-fix with a reason closes the thinking gap; a silent one reopens it.
 4. Sequence the backlog: `P0` first, then interleave quick wins with larger repairs to keep momentum.

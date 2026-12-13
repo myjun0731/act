@@ -19,6 +19,8 @@ from unittest.mock import patch
 import pytest
 from scripts.runner import (
     SANDBOX_BASE,
+    SCENARIO_ENV_ALLOWLIST,
+    _npm_env,
     _parse_stream_json,
     _safe_sandbox_dir,
     _sandboxed_setup_command,
@@ -291,6 +293,12 @@ class TestSetupSandboxSkipsShellBuiltins:
         assert ["pushd", "dir"] not in called_args
         assert ["popd"] not in called_args
 
+    def test_builtins_are_listed_for_the_report(self, tmp_path):
+        """A skipped cd changes where later commands run, so run.py must be able to report it."""
+        from scripts.runner import setup_builtins
+
+        assert setup_builtins(("cd sub", "git init", "pushd dir", "popd", "echo cd")) == ("cd sub", "pushd dir", "popd")
+
     def test_tolerates_missing_executable(self, tmp_path):
         """A scenario referencing an unavailable tool must not crash setup."""
         scenario = _FakeScenario(
@@ -436,11 +444,11 @@ class TestSetupCommandConfinement:
         ("chmod +x run.sh", ["chmod", "+x", "run.sh"]),
         ("tar -czf src.tar.gz src", ["tar", "-czf", "src.tar.gz", "src"]),
         ("tar xzf src.tar.gz", ["tar", "xzf", "src.tar.gz"]),
-        ("npm init -y", ["npm", "init", "-y"]),
+        ("npm init -y", ["npm", "init", "-y", f"--userconfig={os.devnull}"]),
         (
             "npm install --save-dev jest@29 @types/node",
             ["npm", "install", "--save-dev", "jest@29", "@types/node", "--ignore-scripts",
-             f"--userconfig={os.devnull}", f"--globalconfig={os.devnull}"],
+             f"--userconfig={os.devnull}"],
         ),
     ])
     def test_normal_setup_still_runs(self, tmp_path: Path, command: str, expected: list[str]) -> None:
@@ -465,6 +473,83 @@ class TestSetupCommandConfinement:
         sandbox.mkdir()
         (sandbox / "package.json").write_text(json.dumps(manifest))
         assert _sandboxed_setup_command(["npm", "install", "jest@29"], sandbox) is None
+
+    def test_npm_init_refused_with_planted_npmrc(self, tmp_path: Path) -> None:
+        # init-module=./x.js would make `npm init -y` run a scenario-written file.
+        sandbox = tmp_path / "sandbox"
+        sandbox.mkdir()
+        (sandbox / ".npmrc").write_text("init-module=./x.js" + chr(10))
+        assert _sandboxed_setup_command(["npm", "init", "-y"], sandbox) is None
+
+    def test_npm_env_is_allowlisted(self) -> None:
+        env = _npm_env({"PATH": "/bin", "HOME": "/h", "ANTHROPIC_API_KEY": "k", "AWS_SECRET_ACCESS_KEY": "s",
+                        "npm_config_init_module": "./x.js", "HTTPS_PROXY": "http://proxy:8080"})
+        assert "ANTHROPIC_API_KEY" not in env and "AWS_SECRET_ACCESS_KEY" not in env
+        assert "npm_config_init_module" not in env
+        assert env["PATH"] == "/bin" and env["HTTPS_PROXY"] == "http://proxy:8080"
+        assert env["npm_config_git"] == os.devnull
+        # npm refuses one file as both user and global config; global gets its own empty file.
+        globalconfig = Path(env["npm_config_globalconfig"])
+        assert str(globalconfig) != os.devnull and globalconfig.read_text(encoding="utf-8") == ""
+
+    def test_proxy_and_ca_settings_reach_the_scenario_agent(self) -> None:
+        for name in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"):
+            assert name in SCENARIO_ENV_ALLOWLIST
+
+    def test_skipped_setup_commands_are_reported(self, tmp_path: Path) -> None:
+        def fake_run(args, **kwargs):
+            if args[0] == "touch":
+                raise FileNotFoundError(2, "No such file or directory")
+            return subprocess.CompletedProcess(args=args, returncode=0)
+
+        with (
+            patch("scripts.runner.subprocess.run", side_effect=fake_run),
+            patch("scripts.runner.shutil.which", return_value=None),
+            patch("scripts.runner._git", return_value=subprocess.CompletedProcess([], 0)),
+        ):
+            skipped = _setup_sandbox(tmp_path / "sandbox", _FakeScenario(
+                id="skip", setup_commands=("touch a.txt", "npm run build", "echo ok", "cd x")))
+        assert skipped == ("touch a.txt (executable not found)", "npm run build (refused by the setup allowlist)")
+
+    def test_failed_setup_command_is_reported_with_exit_code(self, tmp_path: Path) -> None:
+        def fake_run(args, **kwargs):
+            return subprocess.CompletedProcess(args=args, returncode=1 if args[0] == "npm" else 0)
+
+        with (
+            patch("scripts.runner.subprocess.run", side_effect=fake_run),
+            patch("scripts.runner._git", return_value=subprocess.CompletedProcess([], 0)),
+        ):
+            skipped = _setup_sandbox(tmp_path / "sandbox", _FakeScenario(
+                id="fail", setup_commands=("npm init -y", "echo ok")))
+        assert skipped == ("npm init -y (exit 1)",)
+
+    @pytest.mark.skipif(shutil.which("npm") is None, reason="npm not installed")
+    def test_real_npm_init_creates_package_json(self, tmp_path: Path) -> None:
+        sandbox = tmp_path / "sandbox"
+        sandbox.mkdir()
+        argv = _sandboxed_setup_command(["npm", "init", "-y"], sandbox)
+        from scripts import runner
+        assert runner._run_setup_argv(argv, sandbox, _npm_env()) is None
+        assert (sandbox / "package.json").is_file()
+
+    def test_windows_batch_file_is_resolved_with_plain_arguments_only(self, tmp_path: Path) -> None:
+        from scripts import runner
+        called: list[list[str]] = []
+
+        def fake_run(args, **kwargs):
+            if args[0] == "npm":
+                raise FileNotFoundError(2, "not found")
+            called.append(list(args))
+            return subprocess.CompletedProcess(args=args, returncode=0)
+
+        with (
+            patch("scripts.runner.os.name", "nt"),
+            patch("scripts.runner.subprocess.run", side_effect=fake_run),
+            patch("scripts.runner.shutil.which", return_value="C:/node/npm.cmd"),
+        ):
+            assert runner._run_setup_argv(["npm", "init", "-y", "--userconfig=nul"], tmp_path, {}) is None
+            assert runner._run_setup_argv(["npm", "install", "jest@>=29"], tmp_path, {}) == "argument not safe for a batch file"
+        assert called == [["C:/node/npm.cmd", "init", "-y", "--userconfig=nul"]]
 
     def test_npm_install_allowed_with_registry_manifest(self, tmp_path: Path) -> None:
         sandbox = tmp_path / "sandbox"

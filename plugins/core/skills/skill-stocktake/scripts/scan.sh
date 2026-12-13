@@ -7,7 +7,9 @@
 # script always picks up project-level skills without relying on the caller.
 #
 # Environment:
-#   SKILL_STOCKTAKE_GLOBAL_DIR   Override ~/.claude/skills (for testing only;
+#   CLAUDE_CONFIG_DIR            Claude config folder when moved; default ~/.claude. The global
+#                                skills dir and the observations file live under it.
+#   SKILL_STOCKTAKE_GLOBAL_DIR   Override <config folder>/skills (for testing only;
 #                                do not set in production — intended for bats tests)
 #   SKILL_STOCKTAKE_PROJECT_DIR  Override project dir detection (for testing only)
 
@@ -43,11 +45,13 @@ sort_nul_file() {
   mv "$sorted_file" "$input_file"
 }
 
-GLOBAL_DIR="${SKILL_STOCKTAKE_GLOBAL_DIR:-$HOME/.claude/skills}"
+# The config folder Claude Code actually reads: CLAUDE_CONFIG_DIR when set, otherwise ~/.claude.
+CLAUDE_HOME_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+GLOBAL_DIR="${SKILL_STOCKTAKE_GLOBAL_DIR:-$CLAUDE_HOME_DIR/skills}"
 CWD_SKILLS_DIR="${SKILL_STOCKTAKE_PROJECT_DIR:-${1:-$PWD/.claude/skills}}"
 # Path to JSONL file containing tool-use observations (optional; used for usage frequency counts).
 # Override via SKILL_STOCKTAKE_OBSERVATIONS env var if your setup uses a different path.
-OBSERVATIONS="${SKILL_STOCKTAKE_OBSERVATIONS:-$HOME/.claude/observations.jsonl}"
+OBSERVATIONS="${SKILL_STOCKTAKE_OBSERVATIONS:-$CLAUDE_HOME_DIR/observations.jsonl}"
 
 # Validate CWD_SKILLS_DIR looks like a .claude/skills path (defense-in-depth).
 # Only warn when the path exists — a nonexistent path poses no traversal risk.
@@ -61,6 +65,7 @@ extract_field() {
   local file="$1" field="$2"
   awk -v f="$field" '
     BEGIN { fm=0 }
+    { sub(/\r$/, "") }   # CRLF files: Linux/BSD awk keep the CR, so "---\r" would never match
     /^---$/ { fm++; next }
     fm==1 {
       n = length(f) + 2
@@ -210,17 +215,17 @@ fi
 # `<(...)` becomes a /proc/<pid>/fd/N path that jq.exe cannot open, and the whole scan failed.
 all_skills=$(printf '%s\n%s\n' "$global_skills" "$project_skills" | jq -s 'add')
 
-jq -n \
+# The inventory goes on stdin, not --argjson: a large skill set would exceed the argument size limit (ARG_MAX).
+printf '%s\n' "$all_skills" | jq \
   --arg global_found "$global_found" \
   --argjson global_count "$global_count" \
   --arg project_found "$project_found" \
   --arg project_path "$project_path" \
   --argjson project_count "$project_count" \
-  --argjson skills "$all_skills" \
   '{
     scan_summary: {
       global: { found: ($global_found == "true"), count: $global_count },
       project: { found: ($project_found == "true"), path: $project_path, count: $project_count }
     },
-    skills: $skills
+    skills: .
   }'

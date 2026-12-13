@@ -21,11 +21,11 @@
 ## 필요한 것
 - Claude Code CLI **2.1.295 이상**. 게이트 훅의 `onFailure: "block"`(게이트 스크립트가 죽으면 셸을 막는 설정)은 2.1.295부터 지원된다. 그보다 낮은 버전은 이 키를 무시하므로 게이트 스크립트가 실패하면 명령이 그대로 실행된다(fail-open).
 - StopFailure 기록(0.6.0)은 CLI 2.1.322와 2.1.331에서 확인했다. 그보다 오래된 CLI는 확인하지 않았다. 확인한 두 버전 모두 모르는 이벤트 키가 든 훅 파일도 나머지 훅을 그대로 실었으므로, StopFailure를 모르는 CLI에서도 게이트·기록 훅은 동작할 것으로 본다(미확인): "StopFailure recording was checked with Claude Code 2.1.322 and 2.1.331. Older versions were not checked; a hooks file with an unknown event key was still loaded by both checked versions."
-- Python 3.8 이상(`python` 명령). 모든 훅이 Python 표준 라이브러리 스크립트다.
+- Python 3.8 이상. 모든 훅이 Python 표준 라이브러리 스크립트다. 훅은 `hooks/run-py.sh`(POSIX sh 런처)를 거쳐 실행되고, 런처는 `python3` → `python` → `py -3` 순서로 찾은 인터프리터를 바로 실행한다(호출마다 `--version`을 미리 돌리지 않는다). 셸 안전 게이트(`--fail-closed`)만은 인터프리터가 끝나기를 기다려 종료 코드를 보고, 0·2가 아니면(PATH에 있지만 실행되지 않는 `python3` shim, 런타임 없는 `py -3`, 크래시 등) G0 사유와 함께 exit 2로 막는다(`RUNGUARD=off`/`RUNGUARD_GATE=off`면 조용히 끝난다). Windows에서는 WindowsApps 폴더 아래 후보(Microsoft Store 별칭 `python3` 스텁)를 건너뛰고 PATH의 다음 후보를 쓰며, 다른 인터프리터가 하나도 없을 때만 WindowsApps 후보를 `--version`으로 한 번 확인해 쓴다. 셸 `sh`가 PATH에 있어야 한다(Windows는 Git Bash).
 
 ## 설치 직후 점검
-1. 터미널에서 `python -c "import sys;print(sys.version)"`를 실행해 3.8 이상이 나오는지 본다. Windows Store 별칭만 있거나 `python3`만 있는 OS면 훅이 실행되지 않는다.
-2. 게이트는 `onFailure: "block"`이라 Python이 없으면 **모든 셸 명령이 막힌다.**
+1. 터미널에서 `python -c "import sys;print(sys.version)"`를 실행해 3.8 이상이 나오는지 본다(`python3` 또는 Windows의 `py -3`이어도 된다. 런처가 그 순서로 찾는다).
+2. 셋 다 없으면 게이트는 차단(종료 코드 2, `[runguard] G0 no Python 3 interpreter found ...`)하므로 **모든 셸 명령이 막힌다.** `RUNGUARD=off`나 `RUNGUARD_GATE=off`가 설정돼 있으면 막지 않는다. 기록·편집·브레이커 훅은 Python이 없으면 조용히 건너뛴다.
 
 ### Bash가 모두 차단되면
 - 화면에 `[runguard] G0 gate internal error; set RUNGUARD_GATE=off and restart to bypass`가 보이거나 셸 명령이 전부 거부되면, Claude Code 밖의 별도 터미널에서 `claude plugin disable runguard`를 실행하고 세션을 재시작한다(Bash가 막혀도 CLI는 쓸 수 있다).
@@ -40,8 +40,8 @@
 설치만 하면 게이트만 동작하고 기록·브레이커는 아무것도 쓰지 않는다.
 
 2단계 — 레포마다 `/runguard:enable` 실행. 커맨드는 아래 순서대로 진행하고 문제가 생기면 그 자리에서 멈춘다.
-1. **Python 확인.** `python --version`을 실행한다. 실패하거나 3.8 미만이면 Python 3.8 이상을 PATH에 두라고 알리고 멈춘다.
-2. **디렉터리 결정.** 프로젝트 루트는 현재 작업 디렉터리다. act 디렉터리는 루트 아래 `.act`이고, 환경변수 `RUNGUARD_DIR`을 다른 상대 이름으로 지정했으면 그 이름을 쓴다.
+1. **Python 확인.** `python3 --version`(Windows: `python --version` 또는 `py -3 --version`)을 실행한다. 모두 실패하거나 3.8 미만이면 Python 3.8 이상을 PATH에 두라고 알리고 멈춘다.
+2. **디렉터리 결정.** 훅과 같은 규칙으로 정한다. 프로젝트 루트는 `CLAUDE_PROJECT_DIR`(없으면 세션을 시작한 디렉터리)다. 하위 디렉터리로 이동해 있어도 그 디렉터리를 루트로 삼지 않는다. act 디렉터리는 루트 아래 `.act`이고, `RUNGUARD_DIR`이 허용 형식(영숫자·`._-`, `/`로 나눈 최대 3단계, `.`·`..` 단계 없음)이면 그 이름을 쓴다. 형식에 맞지 않으면 훅은 그 값을 무시하고 `.act`를 쓰므로, 커맨드는 마커를 만들지 않고 값을 고치라고 알린 뒤 멈춘다.
 3. **기존 내용 확인(덮어쓰거나 지우지 않음).**
    - act 디렉터리가 없으면 만든다.
    - 안에 `runguard.json`이 이미 있으면 읽는다. `"owner": "runguard"`면 이미 켜져 있다고 알리고 5번으로 간다. 아니면 다른 도구의 디렉터리라고 알리고 `RUNGUARD_DIR`을 다른 이름으로 지정하라고 권한 뒤 멈춘다.
@@ -54,15 +54,17 @@
 6. **보고.** 마커 위치, 기록은 다음 도구 호출부터 시작한다는 것(세션 안내 줄은 다음 세션 시작 때 보임), `RUNGUARD=off`는 runguard 훅 전체를, `RUNGUARD_GATE=off`는 셸 안전 게이트만 끈다는 것(둘 다 세션 재시작 후 반영), `runguard.json`을 지우면 기록이 다시 꺼진다는 것을 한두 줄로 알린다.
 
 ## .gitignore
-대상 레포의 `.gitignore`에 `.act/`(또는 `RUNGUARD_DIR`로 바꾼 이름)를 넣는다. `.act/`에는 실행 기록·상태·오류 로그가 쌓이며 커밋할 대상이 아니다. `/runguard:enable` 5단계가 묻고, 마커가 생긴 뒤 첫 SessionStart에서도 한 번만 아래 안내가 나온다(`meta.gitignoreHintShown`).
+대상 레포의 `.gitignore`에 `.act/`(또는 `RUNGUARD_DIR`로 바꾼 이름)를 넣는다. `.act/`에는 실행 기록·상태·오류 로그가 쌓이며 커밋할 대상이 아니다. `/runguard:enable` 5단계가 묻고, 마커가 생긴 뒤 첫 SessionStart에서도 한 번만 아래 안내가 나온다(act 디렉터리 단위 `<act>/meta.json`의 `gitignoreHintShown`. 세션 상태의 `meta.gitignoreHintShown`도 함께 기록한다). `.gitignore`에 act 디렉터리 이름(`.act`, `.act/`, `/.act/`, `.act/*` 같은 한 줄)이 이미 있으면 안내하지 않는다.
 
 ## SessionStart 안내 줄
 기록이 켜진 레포에서 세션이 시작(startup·resume·clear)되면 해당하는 줄만 표시한다. 문구는 고정이다.
 
 | 상황 | 문구 |
 |---|---|
+| `RUNGUARD_DIR`이 허용 형식이 아님(마커와 무관하게 표시) | `[runguard] RUNGUARD_DIR is not a valid relative name (letters, digits, . _ -, up to 3 parts separated by /); the hooks use .act/ instead.` |
+| act 디렉터리가 기본값 `.act`가 아님(커맨드가 이 이름을 쓴다) | `[runguard] act directory: {dir}/ (RUNGUARD_DIR); /runguard commands use this directory.` |
 | 이전 run 재개 | `[runguard] resume run {id12} status={status} phase={phase} retries={n}/{max}` |
-| 지난 세션 이후 훅 오류 | `[runguard] hook errors since last session: {n}. See {dir}/hook-errors.log` |
+| 지난 세션 이후 훅 오류(어느 세션이든 직전 SessionStart 이후, `<act>/meta.json`의 오프셋 기준) | `[runguard] hook errors since last session: {n}. See {dir}/hook-errors.log` |
 | act 디렉터리가 다른 도구 것 | `[runguard] {dir}/ exists but is not owned by runguard; recording disabled. Set RUNGUARD_DIR to use another directory.` |
 | 모르는 상태 스키마 버전 | `[runguard] unsupported state schemaVersion {n}; recording disabled.` |
 | .gitignore 안내(최초 1회) | `[runguard] add {dir}/ to .gitignore to keep run records out of commits.` |
@@ -123,7 +125,7 @@
 |---|---|---|---|
 | `breaker.mode` | observe | off\|observe\|block | observe는 판정만 기록, block은 종료를 막는다 |
 | `breaker.maxRetries` | 3 | 1~7 | 미충족 상태로 멈춘 횟수 상한. 넘으면 escalation |
-| `breaker.sameErrorThreshold` | 3 | 2~7 | 같은 오류 시그니처 반복 상한 |
+| `breaker.sameErrorThreshold` | 3 | 2~7 | 같은 오류 시그니처 반복 상한. 종료 신호가 미충족(unmet)일 때만 평가한다 |
 | `breaker.noProgressCycles` | 2 | 1~5 | 편집 없는 Stop 연속 상한 |
 | `breaker.maxConsecutiveBlocks` | 5 | 1~7 | 연속 차단 상한(런타임 상한 8 중 3회는 다른 Stop 훅 몫) |
 | `breaker.requiredSignals` | `["testsPass"]` | `testsPass`·`buildOk`·`lintOk`·`unresolvedHigh`·`checkRefs`·`checkSkills`·`uiTestsPass` 중 1~7개 | 종료 조건으로 볼 신호 |
@@ -134,7 +136,7 @@
 | `record.keepRuns` | 20 | 1~200 | 세션마다 남길 run 수 |
 | `record.keepSessions` | 20 | 1~200 | 24시간 넘게 갱신 없는 세션 디렉터리 중 남길 수 |
 | `record.maxUnits` | 200 | 10~500 | 상태에 보관하는 실행 단위 수 상한 |
-| `store.lockTimeoutMs` | 3000 | 100~6000 | 세션 락 대기 시간. 넘으면 spill 파일에 따로 쓴다(손실 없음) |
+| `store.lockTimeoutMs` | 3000 | 100~6000 | 세션 락 대기 시간(`claims.json`·`meta.json` 락에도 같은 값). 세션 락은 도착 순서대로 넘겨준다(`sessions/<sk>/.lock.q/`의 대기표). 그래서 병렬 서브에이전트가 같은 세션에 몰려도 먼저 온 훅이 뒤로 밀려 시간을 넘기지 않는다. 넘으면 그 훅의 이벤트 줄만 spill 파일에 따로 남고, 그 훅의 상태 변경(신호·재시도 수·unit 등)은 반영되지 않는다. spill은 세션마다 1 MB를 넘으면 오래된 것부터 지운다 |
 | `signals.buildCommands` | `[]` | 정규식 ≤10개, 각 ≤200자 | 빌드 성공 신호로 볼 셸 명령 |
 | `signals.lintCommands` | `[]` | 정규식 ≤10개, 각 ≤200자 | 린트 성공 신호로 볼 셸 명령 |
 | `signals.uiCommands` | `[]` | 정규식 ≤10개, 각 ≤200자 | UI 시험 성공 신호로 볼 셸 명령(목록·도움말·버전·기준선 갱신 실행은 세지 않음) |
@@ -203,7 +205,7 @@
 ### 헤드리스 실행에서 freeze
 - 편집 도구 경로(G9 거부)는 권한 모드와 상관없이 적용된다.
 - 셸 쓰기 확인(G9s)과 보호 경로 확인(G1p)은 ask라서, 기본값에서는 물어볼 사람이 없는 비대화형 실행에서 통과할 수 있다.
-- 무인 실행에서 막으려면 신뢰한 config에 그 실행의 권한 모드를 넣는다. 예: `{"gate": {"escalateAskModes": ["default"]}}`. 그 모드에서는 G8·G9s·G1p 확인이 거부로 바뀐다(강화 방향만 있다). 한 명령에 다른 규칙의 확인(G4·G5 등)이 앞에 있어도 이 세 규칙 중 하나가 있으면 그 규칙으로 판정한다.
+- 무인 실행에서 막으려면 신뢰한 config에 그 실행의 권한 모드를 넣는다. 예: `{"gate": {"escalateAskModes": ["default"]}}`. 그 모드에서는 G8·G9s·G1p 확인이 거부로 바뀐다(강화 방향만 있다). 정확한 unfreeze 명령 `rm .act/freeze.json`은 `escalateAskModes`에 `default`를 넣어도 확인(ask)으로 남는다(strict와 같은 예외). 한 명령에 다른 규칙의 확인(G4·G5 등)이 앞에 있어도 이 세 규칙 중 하나가 있으면 그 규칙으로 판정한다.
 - 권한 모드와 상관없이 freeze 중 G9s·G1p를 막으려면 `freeze.strict`를 켠다(아래 "strict 모드"). G8은 strict 대상이 아니다.
 
 ### strict 모드 (freeze.strict)
@@ -216,7 +218,7 @@
 
 ### strict 모드 풀기 (Leaving strict mode)
 strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이전트는 `.act/config.json`도 고칠 수 없다(freeze 중 act 디렉터리 안 편집은 G9가 막는다). 아래 순서대로 시도한다.
-1. `/runguard:unfreeze`를 실행한다. 정확한 명령 `rm .act/freeze.json`은 예외라 확인(ask)이 나오고, 사용자가 승인하면 freeze가 풀린다.
+1. `/runguard:unfreeze`를 실행한다. 정확한 명령 `rm .act/freeze.json`은 예외라 확인(ask)이 나오고, 사용자가 승인하면 freeze가 풀린다. `gate.escalateAskModes`가 그 실행의 권한 모드를 거부로 올려도 이 명령은 확인으로 남는다.
 2. 사용자가 자기 터미널(Claude Code 밖)에서 `.act/freeze.json`을 지운다. 게이트는 에이전트의 도구 호출만 본다. strict는 freeze가 유효할 때만 동작하므로 파일이 없어지면 효과도 끝난다.
 3. settings `env`에 `RUNGUARD_FREEZE=off`를 넣고 세션을 다시 시작한다. freeze와 strict가 함께 꺼진다.
 4. strict를 신뢰한 config에서 켰다면 그 config에서 `false`로 바꾼다. 신뢰하지 않은 project config가 켠 경우에는 false가 무시되므로 2나 3을 쓴다.
@@ -228,7 +230,7 @@ strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이�
 | 예외 명령과 작업 디렉터리 | 예외는 명령 문자열만 보고 상대 경로가 어디를 가리키는지는 보지 않는다. 훅 cwd가 루트 아래 다른 디렉터리면 같은 명령이 그 디렉터리의 `.act/freeze.json`을 지우는데도 확인(ask)으로 남는다. 거부가 아닌 확인이고 명령 원문이 그대로 보인다 |
 
 ## 편집 claims (동시 편집 관측)
-- 마커가 있는 레포에서 편집마다 `.act/claims.json`에 파일 경로 해시(16자)와 owner를 적는다. 경로 원문은 저장하지 않는다. 항목은 120초가 지나면 만료되고 최대 200개다. 비용은 편집 1회당 락 1회와 원자 쓰기 1회이고 출력은 없다.
+- 마커가 있는 레포에서 편집마다 `.act/claims.json`에 파일 경로 해시(16자)와 owner를 적는다. 경로 원문은 저장하지 않는다. Windows 경로는 대소문자, 끝의 점·공백, 장치 접두(`\\?\C:\…`)를 접고, 기존 경로의 링크·8.3 짧은 이름은 실제 경로로 풀어 같은 파일이 같은 해시가 되게 한다. 항목은 120초가 지나면 만료되고 최대 200개다. 비용은 편집 1회당 락 1회와 원자 쓰기 1회이고 출력은 없다. 락 대기는 `store.lockTimeoutMs`(기본 3000ms)이고, 그 안에 락을 못 잡은 편집 1회는 claims를 건너뛴다(`hook-errors.log`에 `ClaimsLockTimeout`).
 - 다른 owner가 120초 안에 같은 파일을 편집하면 `claim_conflict` 이벤트를 남긴다(같은 파일은 120초에 최대 1줄). `claims.mode: "ask"`면 확인(CL)도 한다.
 - owner: 서브에이전트 편집은 그 `agent_id`, 메인 세션 편집은 세션 단위(`main:<session id 앞 12자>`)다. CLI 2.1.331에서 서브에이전트의 편집 PreToolUse에 SubagentStart와 같은 `agent_id`가 있고 메인 세션 편집에는 없는 것을 관측했다(`EDIT_PRE_AGENT_ID` True). 그래서 같은 세션의 병렬 서브에이전트끼리 같은 파일을 고치는 충돌도 검출한다.
 - 끄기: `RUNGUARD_CLAIMS=off`(freeze는 그대로).
@@ -260,11 +262,24 @@ strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이�
 |---|---|---|---|
 | T1 | 선의의 에이전트가 실수로 파괴 명령을 실행한다 | 1차 목표 | G1~G7 규칙의 deny·ask |
 | T2 | 신뢰하지 않은 입력(웹 페이지·이슈·파일 내용)을 따른 에이전트가 단순한 간접 실행을 한다 | 최선 노력 | G8(off 불가), 인라인 프로그램 백스톱, 인터프리터 옵션 해석 |
-| T3 | 파서의 허점을 일부러 찾는 적대자 | 범위 밖 | 알려진 한계를 시험 케이스(xfail)로 고정한다. 샌드박스·권한 설정을 권한다 |
-| T4 | 게이트 자체의 오류·자원 고갈 | 범위 안 | 파싱 불가·내부 예외는 G0 deny, 중첩 예산 소진은 G8 ask, 입력 길이에 선형인 시간 |
+| T3 | 파서의 허점을 일부러 찾는 적대자 | 범위 밖 | 찾아서 고친 우회는 회귀 시험 케이스로, 아래 "알려진 한계"에 적은 예는 기대 판정과 함께 xfail 케이스로 고정한다. 그 밖의 우회가 없다는 보증은 아니다. 샌드박스·권한 설정을 권한다 |
+| T4 | 게이트 자체의 오류·자원 고갈 | 범위 안 | 파싱 불가·내부 예외는 G0 deny, 중첩 깊이 예산(`maxUnwrapDepth`·러너 예산) 소진은 G8 ask, 한 호출 안에서 같은 중첩 텍스트는 한 번만 평가(반복·`parallel :::` 복제가 작업량을 키우지 않음), 이렇게 묶은 뒤에도 고유 평가량이 상한(수 MB 규모 명령 기준)을 넘는 병적 입력만 G0 deny(작업 상한 때문에 판정이 약해지지 않음) |
+
+### 게이트가 알아보는 변형
+규칙마다 같은 뜻의 다른 표기도 같은 규칙으로 판정한다(우회가 없다는 보증은 아니다, 위 T3).
+
+- G1: `rm`의 긴 옵션 약어(`--rec`, `--r` 등).
+- G2: 레지스트리 키 삭제(`HKLM:`·`Registry::`·`reg delete`; 머신 하이브와 HKCU 1단계는 거부, 더 깊은 HKCU는 G2o), `robocopy /MIR`·`/PURGE`의 대상, `C:\Users`.
+- G3: `Clear-Disk`·`Initialize-Disk`·`Remove-Partition`, 치명 경로에 대한 `takeown /R`·`icacls /T`.
+- G4·G5: git 긴 옵션 약어(`--forc`, `--har` 등), 같은 뜻의 pathspec(`./`, `:/`, `:(top)`, `*`), `branch --delete --force`, `checkout -B`, `switch -C`·`-f`·`--discard-changes`.
+- G8: `git -c alias.*=`와 `git config alias.<이름>`의 값, `xargs`·`find -exec`·`parallel`이 넘기는 절대 경로 대상이나 `sh -c` 삭제.
+- G9s(freeze 중): 링크를 만드는 `ln -s`·`cmd /c mklink`·`New-Item -ItemType SymbolicLink|Junction|HardLink`는 링크 위치와 함께 링크 대상도 쓰기 대상으로 본다(상대 대상은 링크가 놓일 폴더 기준). 범위 안에 범위 밖이나 act 디렉터리를 가리키는 링크를 만들어 freeze를 우회하는 것을 막는다.
+- 풀어서 보는 래퍼: `su -c`, `pkexec`, `builtin`, `watch`, `parallel`의 `:::` 입력, Git Bash의 `cmd //c` 꼴.
 
 ## 알려진 한계
-- **게이트는 심층 방어이지 샌드박스가 아니다.** 인라인 프로그램(`python -c`·`node -e`·`perl -e`·`ruby -e`)의 파괴 API·SQL과 실행 호출 인자는 확인(ask)으로 올리지만, 변수·문자열 조립·인코딩으로 만든 이름(`getattr(os, 'sys' + 'tem')` 등), 모듈 객체를 다른 이름에 담은 호출(`const f = require('fs'); f.rm(..)`, `import * as f from 'fs'`), 백스톱 대상이 아닌 실행기(`bun -e`, `deno eval`), 스크립트 파일 안의 명령(`python clean.py`, `./x.sh`), 다운로드한 뒤 별도 명령으로 실행하는 경우, 심볼릭 링크를 거친 치명 경로(`rm -rf ./link-to-root/`)는 막지 못한다. 아래 위협 모델의 T3(의도적 적대자)는 범위 밖이다.
+- **게이트는 심층 방어이지 샌드박스가 아니다.** 인라인 프로그램(`python -c`·`node -e`·`perl -e`·`ruby -e`)의 파괴 API·SQL과 실행 호출 인자는 확인(ask)으로 올리지만, 변수·문자열 조립·인코딩으로 만든 이름(`getattr(os, 'sys' + 'tem')` 등), 모듈 객체를 다른 이름에 담은 호출(`const f = require('fs'); f.rm(..)`, `import * as f from 'fs'`), 백스톱 대상이 아닌 실행기(`bun -e`, `deno eval`), 스크립트 파일 안의 명령(`python clean.py`, `./x.sh`), 다운로드한 뒤 별도 명령으로 실행하는 경우, 심볼릭 링크를 거친 치명 경로(`rm -rf ./link-to-root/`)는 막지 못한다. 이 예들은 xfail 시험 케이스로 고정해 두었다. 아래 위협 모델의 T3(의도적 적대자)는 범위 밖이다.
+- **브레이커는 종료 신호가 있어야 판정한다.** 기본 `breaker.requiredSignals`는 `["testsPass"]`이고 이 신호는 워크플로 결과에서만 나온다. 그래서 sdlc 워크플로 없이 셸에서 같은 테스트를 반복 실패하는 일반 세션에서는 판정이 `unknown`으로 끝나고, 재시도 상한·같은 오류 반복(`sameErrorThreshold`)·진전 없음은 평가하지 않는다(설계: ADR-010, 오류 시그니처는 기록만 된다). 셸 명령으로 판정하게 하려면 `signals.buildCommands`·`signals.lintCommands`·`signals.uiCommands`에 명령을 적고 그 신호를 `breaker.requiredSignals`에 넣는다.
+- 상태 교체와 이벤트 추가 사이에서 훅 프로세스가 죽으면 그 seq의 이벤트 줄이 그 순간에는 빠진다(상태가 판정의 기준이고 이벤트는 감사 기록, ADR-002). 기록마다 쓰려는 줄을 상태 교체 전에 `sessions/<sk>/pending.json`에 먼저 남기므로, 다음 기록이 이 구멍을 발견하면 `hook-errors.log`에 `SeqGap` 1줄을 남기고 빠진 줄을 자기 줄보다 먼저 이벤트 파일에 다시 붙인다. 새 run의 첫 기록에서 죽어 이벤트 파일이 아예 없는 경우도 같다. `pending.json`을 쓰지 못했거나 이전 버전 훅이 남긴 구멍처럼 `pending.json`에 없는 줄은 되살리지 못하고 `SeqGap`만 남는다.
 - Phase 1에서는 sdlc 워크플로 결과에서 종료 신호를 뽑지 않는다(Workflow 도구 응답은 접수 응답뿐이라 unit을 `launched`로만 기록): "sdlc workflow signals are not wired in Phase 1". 0.3.0부터는 알림 프롬프트의 inline `<result>`가 JSON 객체일 때만 신호를 읽고, 결과가 잘리거나 JSON이 아니면 unit은 기존 규칙대로 나중에 abandoned로 닫힌다.
 - worktree 격리 서브에이전트도 본 세션의 프로젝트 경로를 물려받아 본 레포의 act 디렉터리에 기록한다: "worktree subagents record into the main repository's .act/". 마커가 있는 루트의 act 디렉터리가 아니면 어디에도 쓰지 않는다.
 - 브레이커는 현재 턴에 갱신된 신호만 판정한다. 그래서 편집만 하고 검사를 다시 돌리지 않은 턴은 이전 턴의 실패 신호로 차단하지 않는다(`stale` 기록만 남긴다). 브레이커는 자율 반복 루프를 끊으려는 장치이고, 검사를 다시 돌리라고 강제하지는 않는다.
@@ -273,9 +288,11 @@ strict 중에는 freeze를 푸는 셸 명령이 대부분 거부된다. 에이�
 - 비Windows OS의 정식 검증은 Phase 2 항목이다.
 
 ### freeze·claims·worktree 한계
+링크·정션을 거친 경로: 편집 훅은 대상의 기존 경로 성분을 파일 시스템에서 풀어(심볼릭 링크·정션·8.3 짧은 이름) 실제로 쓰일 위치로도 freeze를 판정한다. frozen 경로 안의 링크가 act 디렉터리나 범위 밖을 가리키면 그 편집은 거부된다. 셸 게이트는 파일 시스템을 읽지 않으므로 링크를 만드는 명령(`ln -s`, `mklink /J`, `New-Item -ItemType SymbolicLink`)과 링크를 거친 셸 쓰기는 링크 이름 기준으로만 판정한다
+
 | 한계 | 내용 |
 |---|---|
-| G9s 표 밖의 쓰기 명령 | `rsync`, `dd of=`, `curl -o`·`wget -O`, `tar -x`·`unzip`, `patch`, `git checkout`·`git restore`·`git apply`, `perl -i`, `awk -i inplace`, 인라인 인터프리터의 파일 쓰기(`python -c` 등), `robocopy`, `Rename-Item`, `xargs`를 거친 쓰기는 freeze 중에도 판정하지 않는다(시험 케이스 `p2.freeze.limit.*`로 고정). cmd의 `copy`·`move`는 PowerShell 별칭과 같은 규칙으로 확인(G9s)한다 |
+| G9s 표 밖의 쓰기 명령 | `rsync`, `dd of=`, `curl -o`·`wget -O`, `tar -x`·`unzip`, `patch`, `git checkout`·`git restore`·`git apply`, `perl -i`, `awk -i inplace`, 인라인 인터프리터의 파일 쓰기(`python -c` 등), `robocopy`, `Rename-Item`, `xargs`를 거친 쓰기는 freeze 중에도 판정하지 않는다(시험 케이스 `p2.freeze.limit.*`·`fix.rg-store.limit.*`로 고정). cmd의 `copy`·`move`는 PowerShell 별칭과 같은 규칙으로 확인(G9s)한다. cmd의 `del`·`erase`·`rd`도 G9s로 확인한다(스위치 `/f`·`/q`·`/s`와 Git Bash의 `//f` 꼴은 대상에서 뺀다). `robocopy`는 G9s 쓰기 판정에서는 여전히 한계지만, `/MIR`·`/PURGE`의 대상 삭제는 G2·G2o로 판정한다 |
 | 8.3 짧은 이름 | 0.6.0부터 Windows 경로에서 성분 하나가 8.3 짧은 이름 꼴(`CLAUDE~1`, `PROGRA~2\x`, `DOCUME~1.TXT`처럼 이름 1~6자 + `~` + 숫자 1~6자리 + 확장자 0~3자, 대소문자 무관)이면 실제 대상을 알 수 없는 경로로 보고 확인(ask)한다. 재귀 삭제는 G1p, freeze 중 셸 쓰기는 G9s, freeze 중 편집은 G9 확인이다. 게이트는 파일 시스템을 읽지 않는 어휘 분석이라 짧은 이름을 긴 이름으로 풀지 않고, 거부가 아닌 확인에 그친다(strict 모드에서는 G1p·G9s가 거부). Win32가 떼는 끝의 점·공백(`"CLAUDE~1 "`, `CLAUDE~1..`)은 떼고 본다. 장치 접두(`\\?\C:\…`, `\\.\C:\…`, Git Bash의 `//?/C:/…`)도 떼고 판정하고, 드라이브나 UNC 공유를 가리키지 않는 장치 경로(`\\?\GLOBALROOT\…`)는 freeze 중 G9s 확인이다. `~/.config`, `a~b`, `file.txt~`, `x~1234567`(숫자 7자리)은 짧은 이름으로 보지 않는다. 비Windows 경로의 판정은 바뀌지 않는다 |
 | 비대화형 실행의 확인 | 기본값에서 G9s·G1p 확인(ask)은 비대화형 실행에서 통과할 수 있다. 막으려면 `gate.escalateAskModes`를 설정하거나("헤드리스 실행에서 freeze") freeze 중이면 `freeze.strict`(기본 `false`)를 켠다("strict 모드") |
 | claims owner | 서브에이전트 편집의 owner는 편집 PreToolUse의 `agent_id`다(`EDIT_PRE_AGENT_ID` True). 런타임이 이 값을 주지 않으면 서브에이전트 편집도 세션 단위 owner로 묶여, 같은 세션의 병렬 서브에이전트 사이 충돌은 검출하지 않고 다른 세션과의 충돌만 검출한다 |

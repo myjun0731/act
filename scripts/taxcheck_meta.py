@@ -7,14 +7,15 @@ mapping.json, stage.json, spikes.json}, docs/skill-intake/tier-map.json, plugins
 meta checks (in this order; --only / --skip take these names)
   noalias   plugin.json has no aliases, replaces or deprecated key (AC-008-6)                       alias-key
   cycle     the hard dependency graph (`dependencies` inside this marketplace) has no cycle (AC-011-3)  dep-cycle dep-unknown
-  allinone  allinone does not depend on a shell (AC-011-3); its official dependencies are the 8 of     allinone-shell
+  allinone  allinone does not install a shell (AC-011-3), directly or through the transitive closure of
+            dependencies + optionalDependencies (both install); its official dependencies are the 8 of     allinone-shell
             taxonomy.json (AC-007-2); its local set is the AC-007-1 formula from B5, a subset before   allinone-official
             (the other plugins join allinone with the B5 shell step)                                    allinone-set allinone-unknown
   mkt       marketplace sources = directories holding a plugin.json, names match (AC-101-1); every     mkt-source-missing mkt-source-extra
             description non-empty, a deprecated plugin's starts with `[deprecated → ` from B5 (AC-101-2) mkt-name mkt-desc
   tiermap   tier-map keys and `-` counts unchanged; each other plugin value = the plugin where mapping  tiermap-count tiermap-dash
             puts that skill at the stage (AC-101-3). A key without a mapping skill row is a WARN        tiermap-plugin (WARN tiermap-unmapped)
-  shell     dev-toolkit element directories present before B5, gone from B5 (taxcheck_stage table)     shell
+  shell     dev-toolkit elements (act_elements kinds; ignored leftovers do not count) present before B5, gone from B5 (taxcheck_stage table)     shell
   sdlcdeps  sdlc optionalDependencies count and the hard dev-toolkit dependency (taxcheck_stage table)  sdlc-deps
 versions --since REV [--bump [--kind patch|minor|major]] [--market]
   The release.py same-version rule (`release.py:404-425`) on the working tree: a plugin whose directory differs from
@@ -39,6 +40,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import check_taxonomy as ct
@@ -153,13 +155,25 @@ def local_deps(pj, key="dependencies"):
     return out
 
 
+ELEMENT_KINDS = ("skill", "agent", "workflow", "command")
+
+
+def _scanner():
+    """plugins/core/scripts/act_elements of this repository: the one element enumerator (D-T-07, AC-028-2)."""
+    sdir = str(ROOT / "plugins" / "core" / "scripts")
+    if sdir not in sys.path:
+        sys.path.insert(0, sdir)
+    import act_elements
+    return act_elements
+
+
 def has_elements(root, plugin):
+    """True when the plugin directory holds a real element (skills/<n>/SKILL.md, agents/*.md, workflows/*.js,
+    commands/*.md) as act_elements enumerates them. Leftovers such as an ignored __pycache__ do not count."""
     pdir = Path(root) / "plugins" / plugin
-    for d in ELEMENT_DIRS:
-        p = pdir / d
-        if p.is_dir() and any(x for x in os.listdir(p) if not x.startswith(".")):
-            return True
-    return False
+    if not any((pdir / d).is_dir() for d in ELEMENT_DIRS):
+        return False
+    return any(e["kind"] in ELEMENT_KINDS for e in _scanner().scan_plugin_dir(str(pdir), plugin))
 
 
 class Ctx:
@@ -254,6 +268,29 @@ def hard_graph(plugins):
     return {n: local_deps(pj) for n, pj in plugins.items()}
 
 
+def install_paths(plugins, start, targets):
+    """{target: [start, ..., target]} for each target reached from start over dependencies + optionalDependencies
+    (local names), shortest path first (breadth-first, sorted neighbours)."""
+    graph = {n: sorted(set(local_deps(pj)) | set(local_deps(pj, "optionalDependencies"))) for n, pj in plugins.items()}
+    prev, queue, seen = {}, [start], {start}
+    while queue:
+        n = queue.pop(0)
+        for m in graph.get(n, ()):
+            if m not in seen:
+                seen.add(m)
+                prev[m] = n
+                queue.append(m)
+    out = {}
+    for t in targets:
+        if t in seen and t != start:
+            path, cur = [t], t
+            while cur != start:
+                cur = prev[cur]
+                path.append(cur)
+            out[t] = path[::-1]
+    return out
+
+
 def check_cycle(ctx):
     out = []
     graph = hard_graph(ctx.plugins)
@@ -277,6 +314,12 @@ def check_allinone(ctx):
                       if isinstance(d, dict) and d.get("marketplace") not in (None, MARKET_NAME) and d.get("name"))
     for s in sorted(set(local) & ctx.shells()):
         out.append(ct.error("allinone-shell", f"allinone depends on the shell {s} (AC-011-3)"))
+    # Installing allinone installs dependencies and optionalDependencies transitively (S-1), so a shell reached
+    # through a member (allinone -> data-db -> dev-toolkit) is installed as well.
+    for s, path in sorted(install_paths(ctx.plugins, ALLINONE, ctx.shells()).items()):
+        if s not in local:
+            out.append(ct.error("allinone-shell", f"allinone installs the shell {s} through {' -> '.join(path)} "
+                                                  f"(dependencies and optionalDependencies install transitively)"))
     want_off = sorted(o["name"] for o in ctx.tax.get("official") or [] if isinstance(o, dict) and o.get("name"))
     if official != want_off:
         out.append(ct.error("allinone-official", f"official dependencies {official} != taxonomy.json {want_off}"))
@@ -641,8 +684,9 @@ def hooks(base, root=ROOT):
         except OSError:
             continue  # the deletion is already a D line
         a, b = hook_refs(old.stdout.decode("utf-8", "replace")), hook_refs(now)
-        if a != b:
-            out.append(ct.error("hook-path", f"{rel} script paths {a} -> {b} (AC-038-2)"))
+        missing = sorted(set(a) - set(b))  # adding a reference (e.g. the hooks/run-py.sh launcher) is allowed
+        if missing:
+            out.append(ct.error("hook-path", f"{rel} script paths removed {missing} (AC-038-2)"))
     return out
 
 

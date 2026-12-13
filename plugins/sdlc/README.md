@@ -57,18 +57,20 @@ sdlc는 제네릭 뼈대를 항상 도는 기본층으로 두고, 역할 플러�
 
 | 단계 | 전문가(agentType) | 소프트 스킬(있으면 적용) |
 |---|---|---|
-| review — 유형별 | `java-reviewer` · `sql-pro` · `typescript/react/vue-reviewer` · `database-architect` | — |
-| review — 보안 상시 | `security-reviewer` (유형 무관, 전 변경 1회) | — |
+| review — 유형별 | `java-reviewer` · `database-reviewer`(SQL·마이그레이션·스키마) · `typescript/react/vue-reviewer` | — |
+| review — 보안 상시 | `security-reviewer` (유형 무관, 리뷰 범위 전체 1회 + 바뀐 의존 파일 목록) | — |
 | test — 작성 | `test-automator` | `test-driven-development` · `springboot-tdd` |
 | implement — 빌드 수정 | `build-error-resolver` | `test-driven-development` · `systematic-debugging` |
 | design — 접근안(읽기 전용) | `architect` (미설치·오류 시 제네릭) | — |
 | design — 작성 | 제네릭(general-purpose, 쓰기 도구 필요 — 읽기 전용 에이전트 지정 금지) | `api-design` · `hexagonal-architecture` · `contract-first` · `architecture-decision-records` |
 | analyze — 작성 | — | `codebase-onboarding` |
 
-review는 두 층으로 나뉜다. 제네릭 리뷰는 `4차원 × 변경 파일 전체`로 보고 역할 플러그인 리뷰는 `파일 유형별 특화`로 보는데, 이 두 축을 억지로 맞추지 않고 역할을 갈랐다.
+review는 두 층으로 나뉜다. 제네릭 리뷰는 `4차원 × 리뷰 범위의 변경 파일 전체`로 보고 역할 플러그인 리뷰는 `파일 유형별 특화`로 보는데, 이 두 축을 억지로 맞추지 않고 역할을 갈랐다.
 - 1계층(제네릭, 항상 실행): 설계 준수, 요구 추적(분석서 REQ/AC 대조), 정확성, 성능, 유지보수. 설계서와 AC를 아는 층이라 이 일은 여기서만 한다.
 - 2계층(덧붙임, 선택): 변경 파일을 유형별로 나눠 유형별 전문 리뷰어가 정확성·보안·성능을 코드 관용구 수준까지 파고든다.
-- 보안 상시 레인: `security-reviewer`가 유형과 상관없이 전체 변경을 1회 본다(OWASP·인젝션·권한·시크릿). 겹치지 않도록 제네릭 쪽의 security 차원은 뺐다.
+- 보안 상시 레인: `security-reviewer`가 유형과 상관없이 리뷰 범위 전체를 1회 본다(OWASP·인젝션·권한·시크릿). 겹치지 않도록 제네릭 쪽의 security 차원은 뺐다.
+- 리뷰 범위에서 빠지는 파일: 생성·벤더 파일(lockfile, `node_modules/`·`bower_components/` 같은 의존 폴더, 저장소 루트 `vendor/`, `*.min.js`·`*.min.css`, 확장자 `.map`)은 어느 레인도 코드 리뷰하지 않는다. 결과에는 개수(`excludedFiles`)와 경로(`excludedPaths`, 최대 50개)만 남는다. 이 가운데 lockfile·의존 폴더·루트 `vendor/`는 보안 레인에 이름 목록으로 넘겨 확인하게 하고, 이런 의존 파일만 바뀌었으면 보안 레인만 돈다. `*.min.js`·`*.min.css`·`.map`은 보안 레인에도 넘기지 않는다. 그래서 이런 파일만 바뀐 변경은 리뷰 없이 `unresolvedHigh` 0("No changes to review — only minified bundles or source maps changed")으로 끝나고 게이트를 통과한다. 빌드 단계 없이 `*.min.js`를 직접 고쳐 커밋하는 프로젝트라면 그 파일은 따로 검토해야 한다. 중첩된 `vendor/`(예: 앱에 퍼블리시해 고친 프레임워크 뷰)는 사용자 코드로 보고 범위에 남긴다.
+- 반박 검증 상한: 한 번 실행에서 새로 띄우는 반박 검증은 48건(`VERIFY_CAP`)을 넘지 않게 센다. 이 수에는 critical·high 검증도 들어간다(같은 지적의 판정을 재사용한 사본은 세지 않는다). 그래서 critical·high 검증이 먼저 많이 돌면 medium·low는 48건보다 적게 검증된다(예: 서로 다른 high 40건이 먼저 검증되면 medium·low는 8건까지). 수가 48건에 이른 뒤의 medium·low 지적은 버리지 않고 "미검증"(⚠)으로 남겨 자동 수정하지 않는다. critical·high는 게이트를 정하므로 수가 48건을 넘어도 모두 검증한다.
 - 두 층과 보안 레인의 지적은 모두 같은 흐름(반박 검증 → 중복 제거 → 수정 → 재테스트)을 탄다.
 
 전문 디스패치는 모두 try/catch로 감싸서, 설치돼 있지 않거나 오류가 나면 제네릭으로 끝까지 간다. `plugin.json`의 `dependencies`는 빈 배열이고, 역할 플러그인은 위 11개를 `optionalDependencies`로만 선언한다. 에이전트가 돌려준 키로 인덱싱하는 객체는 `Object.create(null)`로 만들어 프로토타입 오염을 막는다. 반박 검증이 실패한 지적은 버리지 않고 "미검증 보존"으로 남긴다.
@@ -131,16 +133,11 @@ args.quality = {
 ## 스킬·에이전트 목록
 
 <!-- inventory:begin -->
-### 스킬 (19)
+### 스킬 (11)
 
 | 스킬 | 설명 |
 |---|---|
 | `brownfield-retrospective` | Run a structured engineering process retroactively on an existing project slice — audit, reconstruct decisions, build a four-axis gap register, then … |
-| `context-and-decisions` | Govern stable domain context with a narrowly scoped CONTEXT.md, and route hard-to-reverse decisions to the architecture-decision-records skill. |
-| `docs-governance` | Route broad documentation-governance requests to existing act skills and run an opt-in, read-only audit of mapped doc roles, links, ADR indexes, and … |
-| `growth-log` | Write growth log entries that extract reusable patterns from completed work (root cause, transferable rule, recognizable signal) instead of diary-sty… |
-| `issue-review` | Review a GitHub issue the way a code review checks a PR — fetch it with gh, check it against the codebase, find duplicates, assign severity, and draf… |
-| `module-governance` | Establish or maintain a business module's local agent instructions, domain-context links, and interface ownership. |
 | `opensource-pipeline` | Open-source pipeline: fork, sanitize, and package private projects for safe public release via forker, sanitizer, and packager stages. |
 | `orch-add-feature` | Orchestrate building a brand-new feature end to end — research, plan, TDD implementation, review, and gated commit — by delegating each phase to the … |
 | `orch-build-mvp` | Orchestrate bootstrapping a working MVP from a design or spec document — plan thin vertical slices, scaffold the first slice, then run a generator-ev… |
@@ -149,9 +146,6 @@ args.quality = {
 | `orch-pipeline` | Shared orchestration engine behind the orch-* skill family — the gated Research-Plan-TDD-Review-Commit pipeline mapped onto act's sdlc stages. |
 | `orch-refine-code` | Orchestrate a behavior-preserving refactor — confirm tests are green, restructure without changing behavior, keep tests green, review, and gated comm… |
 | `pipeline` | SDLC pipeline protocol that chains analysis → design → implementation → test → review → report as sdlc dynamic workflow units, with judge-panel quali… |
-| `product-capability` | Translate PRD intent, roadmap asks, or product discussions into an implementation-ready capability plan that exposes constraints, invariants, interfa… |
-| `production-audit` | Local-evidence production readiness audit for shipped apps, pre-launch reviews, post-merge checks, and "what breaks in prod?" questions without sendi… |
 | `retro` | User-invoked, read-only retrospective of one finished sdlc run (one `.sdlc/<slug>/` folder, plus optional runguard events) that reports what went wel… |
-| `search-first` | Research-before-coding workflow: search npm/PyPI, MCP servers, skills, and GitHub for existing tools before writing custom code, then adopt, extend, … |
 | `story-lifecycle` | Manage a file-based epic → story → sprint development loop without an external project management tool. |
 <!-- inventory:end -->

@@ -1,14 +1,6 @@
 ---
 name: prompt-caching-strategy
-description: >-
-  Optimize LLM prompt caching hit rate to reduce API costs and improve latency.
-  Analyzes prompt structure, identifies cacheable vs non-cacheable content,
-  and recommends restructuring to maximize cache reuse.
-  TRIGGER when: user says "prompt cache", "cache hit rate", "reduce LLM cost",
-  "optimize token usage", "cheaper LLM calls", or asks about prompt caching
-  strategies for OpenAI/Anthropic/other providers.
-  DO NOT TRIGGER when: user just wants to optimize a single prompt's quality
-  (improve the prompt directly instead), or asks about general caching infrastructure.
+description: Restructure LLM prompts so provider prompt caching (Anthropic, OpenAI and others) hits more often, cutting API cost and latency. Use for 'prompt cache', 'cache hit rate', 'reduce LLM cost', 'cheaper LLM calls', 'optimize token usage'. Not for one prompt's quality or general caching infrastructure.
 metadata:
   origin: community
   author: cyberspace-cs

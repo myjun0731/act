@@ -22,11 +22,33 @@ Case directory (path determinism)
   Every case gets a fresh <CASE> with root/, home/ and tmp/ side by side. <ROOT> = CLAUDE_PROJECT_DIR = default stdin cwd,
   <HOME> = HOME/USERPROFILE, <TMP> = TMPDIR/TEMP/TMP (so a child's tempfile.gettempdir() is <TMP>). CLAUDE_PLUGIN_ROOT
   defaults to <REPO>/plugins/runguard. Tokens <ROOT> <HOME> <TMP> <REPO> <CASE> <SK> are replaced with real paths
-  (regex fields get the escaped path).
+  (regex fields get the escaped path). <VER:name> is the "version" of plugins/<name>/.claude-plugin/plugin.json, so a
+  case compares with the manifest instead of a copied literal (an unknown plugin is a harness error).
 
 Sentinel
   A case with "expectFail": true passes only when its comparison really fails; if the comparison passes the case fails
-  with "sentinel not tripped". Every group file keeps a <group>.sentinel case.
+  with "sentinel not tripped". An execution error (a HarnessError, a crashed kind, a pyfunc that raised where it was
+  expected to return) is never a trip. A sentinel needs "failRegex": the failure description must match it
+  (re.search), so a sentinel cannot be tripped by an unrelated failure; an expectFail case without failRegex is FAIL
+  ("sentinel needs failRegex"); a failRegex that does not compile fails its case before it runs (the run goes on)
+  and covers no kind. A sentinel whose child process did not run cleanly is FAIL, not a trip, whatever the
+  description: a Python traceback on stderr, exit 127 or 9009 (command not found), a shell "not found"/"not
+  recognized" message, or a bare "SKIP <reason>" stdout line (a self-skip; add skipWhen for it so it is counted as
+  SKIP). The text kinds (grep, ast, dag) read failRegex themselves: there a case with failRegex alone is the sentinel
+  form (its comparison must fail with that description); expectFail on a text kind is FAIL. Every case kind used by
+  the loaded case files needs at least one valid sentinel among them: a kind without one is reported as a failure
+  line ("no sentinel for kind ..."); with --cases it is only a warning unless --strict-sentinels is given.
+
+Known failures (xfail)
+  "xfail": "<reason>" marks a known limit. It needs "failRegex": the case is XFAIL only when its comparison fails and
+  the failure description matches failRegex (the pinned current behaviour); any other failure is FAIL, and a missing
+  failRegex is FAIL. A comparison that passes is XPASS, which fails the run (the limit is gone: drop the xfail).
+
+Skip
+  "skipWhen": "<regex>" names the condition under which the case cannot run here (no node, no symlink support, no
+  claude CLI). cmd: searched (re.M) in stdout; pyfunc: searched in "raised <Exception>: <message>" when the function
+  raised. A match makes the case SKIP: not a pass, listed and counted in the last line. --fail-on-skip turns every
+  SKIP into a failure (release stages that must not lose coverage).
 
 Usage
   python scripts/test_hooks.py                       # all cases in scripts/hook_tests/*.jsonl
@@ -34,7 +56,9 @@ Usage
   python scripts/test_hooks.py --cases path.jsonl    # another case file (repeatable)
   python scripts/test_hooks.py --list | --list-ids
   python scripts/test_hooks.py --self-test [--kinds core|text|ext|all]
-Last line: [hooktest] PASS n/n (xfail k) os=<platform> python=<ver>, or [hooktest] FAIL f/n ...; exit 1 on any failure.
+  python scripts/test_hooks.py --fail-on-skip         # a SKIP case counts as a failure
+Last line: [hooktest] PASS n/n (xfail k) (skip s) os=<platform> python=<ver>, or [hooktest] FAIL f/n ...; exit 1 on any
+failure (FAIL, XPASS, a kind without a sentinel, or SKIP with --fail-on-skip).
 """
 import argparse, contextlib, copy, glob, hashlib, importlib, inspect, json, os, platform, re, shutil, subprocess, sys
 import tempfile, time, traceback
@@ -55,21 +79,60 @@ BUNDLES = {
     "text": ("grep", "ast", "dag"),
     "ext": ("schema", "pyfunc", "fault", "concurrent", "bench"),
 }
+TEXT_META_KINDS = frozenset(BUNDLES["text"])  # kinds that implement failRegex themselves (hooktest_text._wrap)
 BUNDLE_MODULE = {"core": None, "text": "hooktest_text", "ext": "hooktest_ext"}
 HOOK_TIMEOUT = 15      # hook timeout 10 + 5
 CMD_TIMEOUT = 120
 MARKER_TS = "2026-01-01T00:00:00Z"
 SCRUB_ENV = ("CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_ENV_FILE", "PYTHONPATH",
              "PYTHONSTARTUP")
+# Dropped from the environment of hook scripts (run_hook): a hook must see the platform encoding (cp949 on a Korean
+# Windows console), as under Claude Code, whatever the shell that started the harness exports (V085). A hook spec
+# that needs them sets them in its own "env". cmd/pyfunc drivers keep the caller's values.
+HOOK_SCRUB_ENV = ("PYTHONIOENCODING", "PYTHONUTF8")
 HOOK_EXPECT_KEYS = {"exit", "stdoutEmpty", "stdoutJson", "stdoutRegex", "stdoutNotContains", "stderrRegex", "files",
                     "actNotContains", "treeDiffOnlyUnder"}
 FILE_EXPECT_KEYS = {"lines", "keys", "jsonPath", "sha1Unchanged", "absent", "exists", "globCount"}
 CMD_EXPECT_KEYS = {"exit", "stdoutRegex", "stdoutContains", "stdoutNotContains", "stderrRegex"}
 TOKENS = ("<ROOT>", "<HOME>", "<TMP>", "<REPO>", "<CASE>", "<SK>")
+VER_TOKEN = re.compile(r"<VER:([a-z0-9][a-z0-9-]*)>")
 
 
 class HarnessError(Exception):
     """Execution error (not a comparison failure): never counts as a tripped sentinel."""
+
+
+class SkipCase(Exception):
+    """The case cannot run in this environment (its skipWhen matched): reported as SKIP, never as PASS."""
+
+
+_VERSIONS = {}
+
+
+def plugin_version(name):
+    """version of plugins/<name>/.claude-plugin/plugin.json (<VER:name> token); HarnessError when unreadable."""
+    if name not in _VERSIONS:
+        p = ROOT / "plugins" / name / ".claude-plugin" / "plugin.json"
+        try:
+            v = json.loads(p.read_text(encoding="utf-8")).get("version")
+        except (OSError, ValueError, AttributeError) as e:
+            raise HarnessError(f"<VER:{name}>: cannot read plugin.json ({type(e).__name__})")
+        if not isinstance(v, str) or not v:
+            raise HarnessError(f"<VER:{name}>: plugin.json has no version")
+        _VERSIONS[name] = v
+    return _VERSIONS[name]
+
+
+def skip_check(case, text):
+    """Raise SkipCase when the case's skipWhen regex is found in text (cmd stdout, pyfunc raise description)."""
+    pat = case.get("skipWhen")
+    if pat is None:
+        return
+    if not isinstance(pat, str) or not pat:
+        raise HarnessError("skipWhen must be a non-empty regex string")
+    m = re.search(pat, text or "", re.M)
+    if m:
+        raise SkipCase(m.group(0).strip()[:120] or pat)
 
 
 # ---------------------------------------------------------------- helpers
@@ -177,6 +240,9 @@ def _make_ctx(case_dir, setup, case_env=None):
             for t in TOKENS:
                 if t in obj:
                     obj = obj.replace(t, re.escape(values[t]) if regex else values[t])
+            if "<VER:" in obj:
+                obj = VER_TOKEN.sub(lambda m: re.escape(plugin_version(m.group(1))) if regex
+                                    else plugin_version(m.group(1)), obj)
             return obj
         if isinstance(obj, list):
             return [subst(x, regex) for x in obj]
@@ -354,6 +420,27 @@ def _stdin_bytes(spec, ctx, fill):
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
 
+_RUN_FAULTS = []  # execution faults of the child processes of the current case (reset by run_case)
+_FAULT_STDERR = re.compile(r"^Traceback \(most recent call last\):$|: command not found$|"
+                           r"is not recognized as an internal or external command|^/bin/sh: .*: not found$", re.M)
+_FAULT_SKIP = re.compile(r"^SKIP [\w.-]+[ \t]*$", re.M)
+
+
+def _note_fault(argv, res):
+    """Record why a child did not run cleanly (sentinels never count such a run as a trip, see run_case)."""
+    name = Path(argv[1]).name if len(argv) > 1 and argv[0] == sys.executable and not argv[1].startswith("-") \
+        else Path(argv[0]).name
+    if res["exit"] in (127, 9009):
+        _RUN_FAULTS.append(f"{name}: exit {res['exit']} (command not found)")
+    m = _FAULT_STDERR.search(res["stderr"])
+    if m:
+        last = res["stderr"].strip().splitlines()[-1][:160]
+        _RUN_FAULTS.append(f"{name}: {m.group(0).strip()} ({last})")
+    m = _FAULT_SKIP.search(res["stdout"])
+    if m:
+        _RUN_FAULTS.append(f"{name}: child skipped itself ({m.group(0).strip()})")
+
+
 def _run(argv, cwd, env, stdin, timeout):
     try:
         p = subprocess.run(argv, cwd=cwd, env=env, input=stdin, capture_output=True, timeout=timeout, shell=False)
@@ -362,8 +449,10 @@ def _run(argv, cwd, env, stdin, timeout):
     except OSError as e:
         raise HarnessError(f"cannot run {argv[0]}: {e}")
     # Windows text-mode children write \r\n; normalize so ^...$ patterns behave the same on every OS
-    return {"exit": p.returncode, "stdout": p.stdout.decode("utf-8", "replace").replace("\r\n", "\n"),
-            "stderr": p.stderr.decode("utf-8", "replace").replace("\r\n", "\n")}
+    res = {"exit": p.returncode, "stdout": p.stdout.decode("utf-8", "replace").replace("\r\n", "\n"),
+           "stderr": p.stderr.decode("utf-8", "replace").replace("\r\n", "\n")}
+    _note_fault(argv, res)
+    return res
 
 
 def run_hook(spec, ctx):
@@ -377,8 +466,11 @@ def run_hook(spec, ctx):
         raise HarnessError(f"hook script not found: {script}")
     args = [str(a) for a in ctx["subst"](spec.get("args") or [])]
     stdin = _stdin_bytes(spec, ctx, fill=True)
-    return _run([sys.executable, path] + args, ctx["root"], _env_for(ctx, spec.get("env")), stdin,
-                spec.get("timeoutSec", HOOK_TIMEOUT))
+    env = _env_for(ctx, spec.get("env"))
+    for k in HOOK_SCRUB_ENV:
+        if k not in (spec.get("env") or {}):
+            env.pop(k, None)
+    return _run([sys.executable, path] + args, ctx["root"], env, stdin, spec.get("timeoutSec", HOOK_TIMEOUT))
 
 
 # ---------------------------------------------------------------- expectations
@@ -574,6 +666,7 @@ def kind_cmd(case, ctx):
     cwd = str(ROOT) if where == "repo" else ctx["tmp"]
     res = _run(argv, cwd, _env_for(ctx, case.get("env")), _stdin_bytes(case, ctx, fill=False),
                case.get("timeoutSec", CMD_TIMEOUT))
+    skip_check(case, res["stdout"])
     expect = case.get("expect") or {}
     unknown = set(expect) - CMD_EXPECT_KEYS
     if unknown:
@@ -592,6 +685,9 @@ def kind_cmd(case, ctx):
             errs.append(f"stdout contains {s!r}")
     if "stderrRegex" in expect and not re.search(ctx["subst"](expect["stderrRegex"], regex=True), res["stderr"], re.M):
         errs.append(f"stderr !~ {expect['stderrRegex']}")
+    if any(e.startswith(("stdout lacks ", "stdout contains ")) for e in errs) and \
+            not any(e.startswith("stdout !~ ") for e in errs):
+        errs.append(f"stdout: {out[-300:]!r}")  # what the run printed, so a failRegex can pin it
     if errs and res["stderr"].strip():
         errs.append(f"stderr: {res['stderr'].strip()[-300:]!r}")
     return (not errs, "; ".join(errs))
@@ -628,28 +724,85 @@ def load_kinds():
 
 # ---------------------------------------------------------------- running cases
 
+def _is_skip(e):
+    """SkipCase from this module or the same-named class of an extension module loaded without the core."""
+    return isinstance(e, SkipCase) or type(e).__name__ == "SkipCase"
+
+
+def _fail_regex(case):
+    """The case's failRegex (None when absent). A non-string, empty or uncompilable value is a HarnessError, so a typo
+    fails that one case (before it runs) instead of raising out of run_case and stopping the whole run."""
+    pat = case.get("failRegex")
+    if pat is not None and (not isinstance(pat, str) or not pat):
+        raise HarnessError("failRegex must be a non-empty regex string")
+    if pat is not None:
+        try:
+            re.compile(pat)
+        except re.error as e:
+            raise HarnessError(f"failRegex {pat!r} does not compile: {e}")
+    return pat
+
+
+def _valid_regex(pat):
+    if not isinstance(pat, str) or not pat:
+        return False
+    try:
+        re.compile(pat)
+    except re.error:
+        return False
+    return True
+
+
 def run_case(case):
-    """Return (status, message). status: PASS, FAIL, XFAIL, XPASS."""
+    """Return (status, message). status: PASS, FAIL, XFAIL, XPASS, SKIP (XPASS fails the run, see run_all)."""
     kind = case.get("kind")
     fn = KINDS.get(kind)
     xfail = case.get("xfail")
+    sentinel = case.get("expectFail") is True
     if fn is None:
         return ("FAIL", f"kind unavailable: {kind}")
+    _RUN_FAULTS.clear()
     try:
+        if kind in TEXT_META_KINDS:
+            if "failRegex" in case and (xfail or sentinel):
+                return ("FAIL", f"{kind} reads failRegex itself: use failRegex alone, without xfail or expectFail")
+            if sentinel:
+                return ("FAIL", f"{kind} sentinel form is failRegex alone: replace expectFail with failRegex")
+            if xfail:
+                return ("FAIL", f"xfail is not available for the {kind} kind (pin the failure with failRegex)")
+            pat = None
+        else:
+            pat = _fail_regex(case)
+        if xfail and pat is None:
+            return ("FAIL", "xfail needs failRegex (the expected failure description)")
+        if sentinel and pat is None:
+            return ("FAIL", "sentinel needs failRegex (the expected failure description)")
         with new_case(case.get("id", "case"), case.get("setup"), case.get("env")) as ctx:
             ok, msg = fn(case, ctx)
     except HarnessError as e:
         return ("FAIL", f"error: {e}")
     except Exception as e:
+        if _is_skip(e):
+            return ("SKIP", str(e))
         tb = traceback.extract_tb(e.__traceback__)[-1]
         return ("FAIL", f"error: {type(e).__name__}: {e} ({Path(tb.filename).name}:{tb.lineno})")
     if not isinstance(ok, bool) or not isinstance(msg, str):
         return ("FAIL", f"kind {kind} broke the contract (must return (bool, str))")
-    if case.get("expectFail") is True:
-        return ("PASS", f"sentinel tripped: {msg}") if not ok else ("FAIL", "sentinel not tripped")
+    if sentinel:
+        if ok:
+            return ("FAIL", "sentinel not tripped")
+        if _RUN_FAULTS:
+            return ("FAIL", f"sentinel did not run cleanly (not a trip): {'; '.join(_RUN_FAULTS[:3])}")
+        if pat is not None and not re.search(pat, msg):
+            return ("FAIL", f"sentinel tripped by another failure (failRegex {pat!r}): {msg}")
+        return ("PASS", f"sentinel tripped: {msg}")
     if ok:
         return ("XPASS", str(xfail)) if xfail else ("PASS", "")
-    return ("XFAIL", f"{xfail}: {msg}") if xfail else ("FAIL", msg)
+    if not xfail:
+        return ("FAIL", msg)
+    if not re.search(pat, msg):
+        return ("FAIL", f"xfail case failed another way (failRegex {pat!r}): {msg}")
+    return ("XFAIL", f"{xfail}: {msg}")
 
 
 def load_cases(files):
@@ -691,19 +844,35 @@ def tail():
     return f"os={sys.platform} python={platform.python_version()}"
 
 
-def run_all(cases):
-    fails = xfails = 0
+def kinds_without_sentinel(cases):
+    """Case kinds used by cases that no valid sentinel of the same kind covers (sorted). A sentinel is an
+    "expectFail": true case with failRegex, or for the text kinds a case with failRegex alone (they invert the
+    comparison themselves). A failRegex that is empty or does not compile covers nothing."""
+    used = {c.get("kind") for c in cases}
+    covered = {c.get("kind") for c in cases if _valid_regex(c.get("failRegex")) and (
+        (c.get("kind") in TEXT_META_KINDS and c.get("expectFail") is not True)
+        or (c.get("kind") not in TEXT_META_KINDS and c.get("expectFail") is True))}
+    return sorted(k for k in used - covered if isinstance(k, str))
+
+
+def run_all(cases, fail_on_skip=False, unsentineled=()):
+    fails = xfails = skips = 0
+    for k in unsentineled:
+        fails += 1
+        print(f"FAIL  [sentinel] no sentinel for kind {k}: add an \"expectFail\": true case with failRegex of this kind")
     for c in cases:
         t0 = time.time()
         status, msg = run_case(c)
         ms = int((time.time() - t0) * 1000)
-        if status == "FAIL":
+        if status in ("FAIL", "XPASS") or (status == "SKIP" and fail_on_skip):
             fails += 1
         if status == "XFAIL":
             xfails += 1
+        if status == "SKIP":
+            skips += 1
         line = f"{status:5} {c['id']} ({ms}ms)"
         if status == "XPASS":
-            line += f" WARN xfail case passed: {msg}"
+            line += f": xfail case passed, the known limit is gone (drop the xfail): {msg}"
         elif msg and status != "PASS":
             line += f": {msg}"
         print(line)
@@ -712,9 +881,9 @@ def run_all(cases):
         print(f"[hooktest] FAIL 0/0 no cases selected {tail()}")
         return 1
     if fails:
-        print(f"[hooktest] FAIL {fails}/{n} (xfail {xfails}) {tail()}")
+        print(f"[hooktest] FAIL {fails}/{n} (xfail {xfails}) (skip {skips}) {tail()}")
         return 1
-    print(f"[hooktest] PASS {n}/{n} (xfail {xfails}) {tail()}")
+    print(f"[hooktest] PASS {n}/{n} (xfail {xfails}) (skip {skips}) {tail()}")
     return 0
 
 
@@ -789,9 +958,15 @@ CORE_SELF_TEST = [
      "selfExpect": "FAIL"},
     {"id": "self.kind.unknown", "kind": "nosuchkind", "selfExpect": "FAIL:kind unavailable"},
     {"id": "self.sentinel.tripped", "kind": "cmd", "argv": ["python", "-c", "pass"], "expect": {"exit": 1},
-     "expectFail": True},
+     "expectFail": True, "failRegex": "^exit 0 != 1$"},
     {"id": "self.sentinel.nottripped", "kind": "cmd", "argv": ["python", "-c", "pass"], "expect": {"exit": 0},
-     "expectFail": True, "selfExpect": "FAIL:sentinel not tripped"},
+     "expectFail": True, "failRegex": "exit", "selfExpect": "FAIL:sentinel not tripped"},
+    {"id": "self.sentinel.noregex", "kind": "cmd", "argv": ["python", "-c", "pass"], "expect": {"exit": 1},
+     "expectFail": True, "selfExpect": "FAIL:sentinel needs failRegex"},
+    {"id": "self.sentinel.crashed", "kind": "cmd", "argv": ["python", "-c", "raise SystemError('x')"],
+     "expect": {"exit": 0}, "expectFail": True, "failRegex": "exit", "selfExpect": "FAIL:did not run cleanly"},
+    {"id": "self.sentinel.selfskip", "kind": "cmd", "argv": ["python", "-c", "print('SKIP node-missing')"],
+     "expect": {"stdoutRegex": "^ok$"}, "expectFail": True, "failRegex": "stdout", "selfExpect": "FAIL:did not run cleanly"},
     {"id": "self.expect.unknownkey", "kind": "cmd", "argv": ["python", "-c", "pass"], "expect": {"exitt": 0},
      "selfExpect": "FAIL:unknown expect keys"},
 ]
@@ -857,6 +1032,9 @@ def main():
     ap.add_argument("--list-ids", action="store_true", help="every case id")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--kinds", choices=["core", "text", "ext", "all"], default="all")
+    ap.add_argument("--fail-on-skip", action="store_true", help="a SKIP case counts as a failure")
+    ap.add_argument("--strict-sentinels", action="store_true",
+                    help="with --cases, a kind without a sentinel fails the run (always on for the default files)")
     a = ap.parse_args()
     if a.self_test:
         sys.exit(self_test(a.kinds))
@@ -866,6 +1044,10 @@ def main():
         for e in errors:
             print(f"[hooktest] ERROR {e}")
         sys.exit(2)
+    bare = kinds_without_sentinel(cases)
+    if bare and a.cases and not a.strict_sentinels:
+        print(f"[hooktest] WARN no sentinel for kind {','.join(bare)} in the given case files", file=sys.stderr)
+        bare = []
     cases = select(cases, a.k)
     if a.list_ids:
         for c in cases:
@@ -881,7 +1063,7 @@ def main():
         print(f"[hooktest] groups={len(groups)} cases={len(cases)}")
         sys.exit(0)
     load_kinds()
-    sys.exit(run_all(cases))
+    sys.exit(run_all(cases, a.fail_on_skip, bare))
 
 
 if __name__ == "__main__":

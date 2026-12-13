@@ -604,6 +604,10 @@ def _run_session(raw, env):
     root, act, astate, cfg = _owned_setup(rg_core, rg_log, hook_input, env, now)
     lines = {}
 
+    _act_any, dir_warn = rg_core.resolve_act_dir(root, env)
+    if dir_warn == rg_core.W_DIR_INVALID:
+        lines["T_SESSION_DIR_INVALID"] = rg_core.render("T_SESSION_DIR_INVALID", {})
+
     if astate == "foreign":
         lines["T_SESSION_FOREIGN"] = rg_core.render("T_SESSION_FOREIGN", {"dir": _dir_slot(act, root)})
     elif astate == "unknown_version":
@@ -614,6 +618,9 @@ def _run_session(raw, env):
             rg_log.notice(act, HOOK, "NoSessionId", now)
         else:
             _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines)
+        slot = _dir_slot(act, root)
+        if slot != rg_core.ACT_DEFAULT:
+            lines["T_SESSION_ACTDIR"] = rg_core.render("T_SESSION_ACTDIR", {"dir": slot})
         if _ctx.get("untrusted"):
             lines["T_SESSION_UNTRUSTED"] = rg_core.render("T_SESSION_UNTRUSTED", {"n": _ctx["untrusted"]})
         requested = rg_core.switches(env).get("breaker") or _dict(cfg.get("breaker")).get("mode", "observe")
@@ -629,7 +636,7 @@ def _run_session(raw, env):
     if not os.path.isfile(os.path.join(plugin_root, "hooks", "gate.py")):
         lines["T_SESSION_GATE_MISSING"] = rg_core.render("T_SESSION_GATE_MISSING", {})
 
-    order = ("T_SESSION_RESUME", "T_SESSION_MIGRATED", "T_SESSION_WOULDBLOCK", "T_SESSION_ERRORS", "T_SESSION_FREEZE",
+    order = ("T_SESSION_DIR_INVALID", "T_SESSION_ACTDIR", "T_SESSION_RESUME", "T_SESSION_MIGRATED", "T_SESSION_WOULDBLOCK", "T_SESSION_ERRORS", "T_SESSION_FREEZE",
              "T_SESSION_FOREIGN", "T_SESSION_VERSION",
              "T_SESSION_GITIGNORE", "T_SESSION_UNTRUSTED", "T_SESSION_BLOCKMODE", "T_SESSION_GATE_MISSING",
              "T_SESSION_REGISTRY")
@@ -710,6 +717,62 @@ def _session_registry(rg_core, rg_log, act, root, env, hook_input, now, lines):
         rg_log.error(act, HOOK, "Registry" + type(e).__name__, now)
 
 
+GITIGNORE_MAX = 262144
+
+
+def _gitignored(root, dir_slot):
+    """<root>/.gitignore has a plain line naming the act directory (or its first part): ".act", ".act/", "/.act/",
+    ".act/*" and so on. Patterns with wildcards elsewhere are not evaluated (the hint is then still shown)."""
+    try:
+        with open(os.path.join(root, ".gitignore"), "rb") as f:
+            text = f.read(GITIGNORE_MAX).decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return False
+    want = {dir_slot.strip("/"), dir_slot.split("/")[0]}
+    for ln in text.splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith(("#", "!")):
+            continue
+        for suffix in ("/**", "/*"):
+            if ln.endswith(suffix):
+                ln = ln[:-len(suffix)]
+        if ln.strip("/") in want:
+            return True
+    return False
+
+
+def _act_meta(rg_core, rg_log, act, root, cfg, dir_slot, now, seed=None):
+    """Act-wide SessionStart bookkeeping in <act>/meta.json (V039): {"count": hook errors since the previous
+    SessionStart of any session, "hint": the .gitignore hint was never shown for this act directory}. None when the
+    document cannot be updated (the caller then keeps the per-session values).
+    seed: this session's state meta. While meta.json lacks a value (first SessionStart after an upgrade from the
+    per-session bookkeeping), the session's errorsLogOffset / gitignoreHintShown stand in for it, so errors and the
+    hint already reported in this session are not reported again."""
+    import rg_store
+    seed = seed if isinstance(seed, dict) else {}
+
+    def mutate(doc):
+        d = dict(doc)
+        off = d.get("errorsLogOffset")
+        if not _is_int(off):
+            off = seed.get("errorsLogOffset")
+        count, size = rg_log.errors_since(act, off if _is_int(off) else 0)
+        shown = d.get("gitignoreHintShown")
+        if shown is None:
+            shown = seed.get("gitignoreHintShown")
+        hint = shown is not True
+        d.update({"v": 1, "errorsLogOffset": size, "gitignoreHintShown": True})
+        return d, {"count": count, "hint": hint}
+
+    lock_ms = rg_core.get_typed(cfg.get("store") if isinstance(cfg, dict) else None, "lockTimeoutMs", int) or 3000
+    try:
+        res = rg_store.update_doc(act, "meta.json", mutate, now, timeout_ms=lock_ms)
+    except Exception:
+        return None
+    out = res.get("result") if isinstance(res, dict) and res.get("ok") is True else None
+    return out if isinstance(out, dict) else None
+
+
 def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines):
     """SessionStart run lifecycle + resume / errors / gitignore lines, computed under the session lock."""
     import rg_store
@@ -720,6 +783,8 @@ def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines
     prev_id = prev_run.get("id") if isinstance(prev_run.get("id"), str) else None
     dir_slot = _dir_slot(act, root)
     found = {}
+    shared = _act_meta(rg_core, rg_log, act, root, cfg, dir_slot, now,
+                       prev.get("meta") if isinstance(prev, dict) else None)
 
     def mutate(state, seq):
         run = _dict(state.get("run"))
@@ -736,12 +801,15 @@ def _session_commit(rg_core, rg_log, act, root, cfg, hook_input, sid, now, lines
             found["T_SESSION_WOULDBLOCK"] = rg_core.render("T_SESSION_WOULDBLOCK", {"n": blocked})
         offset = meta.get("errorsLogOffset")
         count, size = rg_log.errors_since(act, offset if _is_int(offset) else 0)
+        hint = meta.get("gitignoreHintShown") is not True
+        if shared is not None:          # act-wide values (V039); the session copy is kept for older readers
+            count, hint = shared["count"], shared["hint"]
         if count >= 1:
             found["T_SESSION_ERRORS"] = rg_core.render("T_SESSION_ERRORS", {"n": count, "dir": dir_slot})
         meta["errorsLogOffset"] = size
-        if meta.get("gitignoreHintShown") is not True:
+        if hint and not _gitignored(root, dir_slot):
             found["T_SESSION_GITIGNORE"] = rg_core.render("T_SESSION_GITIGNORE", {"dir": dir_slot})
-            meta["gitignoreHintShown"] = True
+        meta["gitignoreHintShown"] = True
         return state
 
     import rg_events

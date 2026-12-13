@@ -18,6 +18,7 @@ the worst class wins.
 import ntpath
 import posixpath
 import re
+import shlex
 
 import rg_shparse
 
@@ -367,7 +368,15 @@ _DESTRUCTIVE = {"rm", "rmdir", "unlink", "shred", "remove-item", "rd", "del", "e
                 "format-volume", "diskpart"}
 _XARGS_TARGETS = {"rm", "rmdir", "unlink", "shred", "del", "erase", "rd", "remove-item"}
 _CMD_DELETE = {"rd", "rmdir", "del", "erase"}
-_G3_VERBS = {"diskpart", "shutdown", "reboot", "format-volume", "stop-computer", "restart-computer"}
+_G3_VERBS = {"diskpart", "shutdown", "reboot", "format-volume", "stop-computer", "restart-computer", "clear-disk",
+             "initialize-disk", "remove-partition"}
+# Exact paths that are critical even when they are not an ancestor of home or root in the given context
+_CRIT_EXACT_NT = ("c:\\users",)
+_CRIT_EXACT_POSIX = ("/home", "/Users", "/root")
+# Registry provider paths (HKLM:\x, Registry::HKEY_..\x) and reg.exe key names (HKLM\x)
+_REG_PS_RE = re.compile(r"^(?:microsoft\.powershell\.core\\)?(?:registry::)(.*)$|^(hk[a-z]{1,3}):(.*)$", re.I)
+_REG_HIVES = {"hklm": "m", "hkey_local_machine": "m", "hkcr": "m", "hkey_classes_root": "m", "hku": "m",
+              "hkey_users": "m", "hkcc": "m", "hkey_current_config": "m", "hkcu": "u", "hkey_current_user": "u"}
 
 _VAR_RE = re.compile(r"\$[A-Za-z_{(]|%[A-Za-z_][A-Za-z0-9_]*%|`")
 _HOME_RE = re.compile(r"\$\{HOME\}|\$HOME\b|%USERPROFILE%|\$env:USERPROFILE\b|\$env:HOME\b", re.I)
@@ -473,8 +482,9 @@ def _short_in_root(n, nt, ctx):
 
 def _fs_root(n, nt):
     if nt:
-        return re.match(r"^[a-z]:\\$", n) is not None or re.match(r"^\\\\[^\\]+(\\[^\\]+)?\\?$", n) is not None
-    return n == "/"
+        return re.match(r"^[a-z]:\\$", n) is not None or re.match(r"^\\\\[^\\]+(\\[^\\]+)?\\?$", n) is not None \
+            or n in _CRIT_EXACT_NT
+    return n == "/" or n in _CRIT_EXACT_POSIX
 
 
 def _resolve(path, root):
@@ -789,10 +799,76 @@ def _cwd_guard(n, nt, ctx):
     return False
 
 
-def _targets_class(targets, ctx):
+def _reg_class(t, ps, literal=False):
+    """"crit" | "out" for a registry key path, None when t is not one. ps=True reads PowerShell provider paths
+    (HKLM:\\x, Registry::HKEY_LOCAL_MACHINE\\x); ps=False reads reg.exe key names (HKLM\\x, \\\\host\\HKLM\\x).
+    A machine-wide hive is critical at any depth; HKCU itself and its first-level keys (HKCU\\Software) are critical,
+    deeper HKCU keys are "out" (ask). A trailing PowerShell wildcard component that matches every name (only * and ?,
+    at least one *: *, **, ?*, *?) names all keys under its parent, so it counts as that parent (HKCU:\\Software\\*,
+    \\?*, \\*\\* are critical like HKCU:\\Software). A partial pattern (MyApp*, [A-Z]*, *.*) keeps its depth. A
+    -LiteralPath value (literal=True) and a reg.exe key name (ps=False; reg.exe does not expand wildcards) are
+    literal key names and are never read as wildcards."""
+    if not isinstance(t, str):
+        return None
+    if ps:
+        m = _REG_PS_RE.match(t)
+        if m is None:
+            return None
+        if m.group(2) is not None:
+            hive, rest = m.group(2), m.group(3)
+        else:
+            hive, _, rest = m.group(1).replace("/", "\\").partition("\\")
+    else:
+        key = t.replace("/", "\\")
+        if key.startswith("\\\\"):
+            key = key[2:].partition("\\")[2]  # \\host\\HKLM\\x
+        hive, _, rest = key.partition("\\")
+    kind = _REG_HIVES.get(hive.lower())
+    if kind is None:
+        return "crit" if ps else None  # an unknown hive behind a registry provider prefix: fail toward deny
+    # fold "." and ".." as the provider resolves them (HKCU:\Software\.. is HKCU:\); a ".." above the hive cannot be
+    # placed, so it is critical like the hive itself
+    parts = []
+    for c in re.split(r"[\\/]", rest or ""):
+        if c in ("", "."):
+            continue
+        if c == "..":
+            if not parts:
+                return "crit"
+            parts.pop()
+            continue
+        parts.append(c)
+    while ps and not literal and parts and _REG_ALL_RE.fullmatch(parts[-1]):
+        # a trailing component that matches every key name (*, ?*, *?, **) empties its parent, so it counts as that
+        # parent (HKCU:\Software\?* clears Software, as _drive_rel_crit); repeated for Software\*\* (every
+        # grandchild empties every child). A partial pattern (MyApp*, [A-Z]*, *.*) selects some keys: its own depth
+        parts.pop()
+    if kind == "m" or len(parts) <= 1:
+        return "crit"
+    return "out"
+
+
+_REG_ALL_RE = re.compile(r"[*?]*\*[*?]*")  # a PowerShell wildcard component that matches every name
+
+
+def _drive_rel_crit(x):
+    """A drive-relative path (C:., C:.., C:..\\.., C:x\\..\\.., C:*) that names its drive's current directory or an
+    ancestor of it, or empties that directory: critical whatever the unknown current directory is (it may be the
+    project root)."""
+    n = ntpath.normpath(x[2:].replace("/", "\\") or ".")
+    parts = n.split("\\")
+    if parts[-1] in ("*", ".*"):
+        parts = parts[:-1]
+    return all(p in ("", ".", "..") for p in parts)
+
+
+def _targets_class(targets, ctx, win=False, literal=()):
     """("crit" | "out" | "prot" | None, opaque) for delete targets: crit = any C1/C4 (or a guarded session directory,
     _cwd_guard), out = any C5, prot = an in-root protected path (_protected_class) or an nt in-root path with an 8.3
-    short name below the root (_short_in_root, it may alias one); worst is crit > out > prot.
+    short name below the root (_short_in_root, it may alias one); worst is crit > out > prot. For a cmd/PowerShell
+    delete (win=True) a registry provider path classifies by _reg_class. A drive-relative path (C:dir) is opaque with
+    an nt root or for a cmd/PowerShell delete, except that C:. / C:.. (its drive's current directory or an ancestor,
+    _drive_rel_crit) is crit. literal lists the targets given as -LiteralPath (no wildcard expansion; _reg_class).
 
     ctx["bases"] lists the possible working directories after earlier cd/pushd segments (None = unknown); a relative
     target is classified against each and the worst class wins. When it is None the working directory is the root.
@@ -808,6 +884,20 @@ def _targets_class(targets, ctx):
             continue
         if _is_nt(ctx["root"] or ""):
             x = _undevice(x)[0]  # \\?\C:\a is C:\a (3C-04 sec.3c.04); an unplaceable device path stays C5
+        # registry provider paths exist only for a cmd/PowerShell delete: in bash hkcu:x/.. is a plain relative path
+        reg = _reg_class(x, ps=True, literal=t in literal) if win else None
+        if reg is not None:
+            worst = "crit" if reg == "crit" else (worst if worst == "crit" else "out")
+            continue
+        if (win or _is_nt(ctx["root"] or "")) and re.match(r"^[A-Za-z]:(?![\\/])", x) and len(x) > 2:
+            # drive-relative (C:dir, also what Git Bash leaves of an unquoted C:\dir): relative to that drive's
+            # current directory, which is unknown. win: a cmd/PowerShell delete, where a posix root does not apply.
+            # C:. / C:.. / C:..\.. are that directory or an ancestor of it whatever it is: critical
+            if _drive_rel_crit(x):
+                worst = "crit"
+            else:
+                opaque = True
+            continue
         if bases is not None and _cwd_relative(x):
             cands = []
             for b in bases:
@@ -921,6 +1011,16 @@ def _short_flags(a):
     return a.startswith("-") and not a.startswith("--") and len(a) > 1
 
 
+def _long_is(a, *fulls):
+    """a is a long option that GNU getopt_long / git parse-options would read as one of fulls: the full name or an
+    abbreviation of it ("--rec" for "--recursive", "--forc" for "--force"), with or without "=value". An abbreviation
+    shared with another option is ambiguous to the tool (an error there), so matching it here only asks more often."""
+    if not isinstance(a, str) or not a.startswith("--") or len(a) < 3:
+        return False
+    name = a.split("=", 1)[0]
+    return len(name) >= 3 and any(f.startswith(name) for f in fulls)
+
+
 def _rm_rule(args, ctx):
     recursive, targets, opts = False, [], True
     for a in args:
@@ -928,7 +1028,7 @@ def _rm_rule(args, ctx):
             opts = False
             continue
         if opts and a.startswith("-") and len(a) > 1:
-            if a in ("--recursive",) or (_short_flags(a) and ("r" in a[1:] or "R" in a[1:])):
+            if _long_is(a, "--recursive") or (_short_flags(a) and ("r" in a[1:] or "R" in a[1:])):
                 recursive = True
             continue
         targets.append(a)
@@ -983,6 +1083,9 @@ def _remove_item_rule(segs, idx, ctx):
     params = seg.get("params") or {}
     targets = [v for k, v in params.items() if k in ("path", "literalpath") and isinstance(v, str)]
     targets += [a for a in seg.get("args") or []]
+    # -LiteralPath values are not wildcard patterns (a value also given as -Path or a positional stays a pattern)
+    lit = {v for k, v in params.items() if k == "literalpath" and isinstance(v, str)}
+    lit -= {v for k, v in params.items() if k == "path" and isinstance(v, str)} | set(seg.get("args") or [])
     recurse = _truthy(params.get("recurse", False))
     if not targets and seg.get("pipeFrom") is not None:
         # Piped input (Get-ChildItem X -Recurse | Remove-Item): the targets come from the upstream command at run
@@ -993,12 +1096,12 @@ def _remove_item_rule(segs, idx, ctx):
         return None
     if not recurse:
         return None
-    return _g2(targets, ctx)
+    return _g2(targets, ctx, lit)
 
 
-def _g2(targets, ctx):
+def _g2(targets, ctx, literal=()):
     targets, computed = _split_computed(targets)
-    worst, opaque = _targets_class(targets, ctx)
+    worst, opaque = _targets_class(targets, ctx, win=True, literal=literal)
     opaque = opaque or computed
     if worst == "crit":
         return "G2"
@@ -1011,10 +1114,49 @@ def _g2(targets, ctx):
     return None
 
 
+def _cmd_args(args):
+    """(lower-case switches, operands) of a cmd-style argument list; "//s" (Git Bash spelling) counts as "/s"."""
+    sw, ops = [], []
+    for a in args:
+        f = rg_shparse._cmd_switch(a)
+        if _CMD_SWITCH_RE.match(f):
+            sw.append(f.lower())
+        else:
+            ops.append(a)
+    return sw, ops
+
+
 def _cmd_delete_rule(args, ctx):
-    if not any(a.lower() == "/s" for a in args):
+    sw, ops = _cmd_args(args)
+    if "/s" not in sw:
         return None
-    return _g2([a for a in args if not _CMD_SWITCH_RE.match(a)], ctx)
+    return _g2(ops, ctx)
+
+
+def _windows_rule(verb, args, ctx):
+    """Windows tools that delete or take over a tree: robocopy /MIR|/PURGE (deletes destination files missing from
+    the source), reg delete KEY, takeown /R and icacls /T on a critical path."""
+    if verb == "robocopy":
+        sw = [rg_shparse._cmd_switch(a).lower() for a in args]
+        if not any(x in ("/mir", "/purge") for x in sw):
+            return None
+        ops = [a for a, x in zip(args, sw) if not x.startswith("/")]
+        return _g2(ops[1:2], ctx) if len(ops) >= 2 else "G8"
+    if verb == "reg":
+        if not args or args[0].lower() != "delete":
+            return None
+        key = args[1] if len(args) > 1 else ""
+        if _VAR_RE.search(key):
+            return "G8"
+        cls = _reg_class(key, ps=False)
+        return "G2" if cls == "crit" else "G2o" if cls == "out" else None
+    if verb in ("takeown", "icacls"):
+        sw, ops = _cmd_args(args)
+        if ("/r" if verb == "takeown" else "/t") not in sw:
+            return None
+        worst, _opaque = _targets_class([o for o in ops if ":" not in o[2:]] if verb == "icacls" else ops, ctx)
+        return "G3" if worst == "crit" else None
+    return None
 
 
 def _g3(verb, args):
@@ -1027,10 +1169,107 @@ def _g3(verb, args):
     return None
 
 
-def _git_rule(args):
+def _whole_tree(p):
+    """A git pathspec that names the whole working tree (or more): ".", "./", "*", ":/", ":(top)", "..", also with
+    pathspec magic and trailing "/" or "/*"."""
+    if not isinstance(p, str) or p == "" or (p.startswith("-") and p != "-"):
+        return False
+    s = p.replace("\\", "/")
+    if s.startswith(":("):
+        close = s.find(")")
+        if close < 0:
+            return False
+        magic = s[2:close].lower()
+        if "exclude" in magic:
+            return False
+        s = s[close + 1:]
+    elif s.startswith(":/"):
+        s = s[2:]
+    elif s.startswith(":") and len(s) > 1 and s[1] in "!^":
+        return False
+    s = s.rstrip("/")
+    for tail in ("/*", "/**"):
+        if s.endswith(tail):
+            s = s[:-len(tail)]
+    if s in ("", "*", "**", ".*"):
+        return True
+    n = posixpath.normpath(s)
+    # "..", "../..": a directory above the working directory. "../src/a.py" names one path below such a directory;
+    # whether it is the project root (../proj) is decided against the working directory by _covers_tree
+    return n == "." or all(c == ".." for c in n.split("/"))
+
+
+def _git_alias_cfg(name):
+    return isinstance(name, str) and name.lower().startswith("alias.")
+
+
+_GIT_PATH_VALUED = {"checkout": ("-b", "-B", "--orphan"), "restore": ("-s", "--source")}
+# Short options that take a value, per subcommand: in a bundle the letters after one are its value (-sSTABLE)
+_GIT_SHORT_VALUED = {"restore": "s", "checkout": "bB", "switch": "cC", "clean": "e", "branch": "u"}
+
+
+def _git_paths(sub, rest, dd):
+    """(paths, explicit) of git checkout / restore: the words after "--" (explicit) or else the non-option words,
+    skipping the values of the options in _GIT_PATH_VALUED."""
+    if dd < len(rest):
+        return rest[dd + 1:], True
+    valued = _GIT_PATH_VALUED.get(sub, ())
+    out, k = [], 0
+    while k < dd:
+        a = rest[k]
+        if a in valued:
+            k += 2
+            continue
+        if not a.startswith("-") or a == "-":
+            out.append(a)
+        k += 1
+    return out, False
+
+
+def _covers_tree(p, ctx):
+    """p (a git pathspec) names the project root or the working directory or a directory above them: an absolute
+    path such as /w/proj, /w/proj/ or /w, or a relative one such as ../proj (from the root) or ../../proj (from
+    /w/proj/a/b). A relative pathspec is read from each possible working directory (ctx["bases"] after cd segments,
+    else the hook cwd, else the root); with an unknown one a pathspec holding ".." counts."""
+    root = ctx.get("root") if isinstance(ctx, dict) else None
+    if not root or not isinstance(p, str) or not p or p.startswith((":", "-")):
+        return False
+    try:
+        if _cwd_relative(p):
+            bases = ctx.get("bases")
+            if bases is None:
+                bases = [ctx.get("cwd") or root]
+            cands = []
+            for b in bases:
+                if b is None:
+                    if ".." in re.split(r"[\\/]", p):
+                        return True
+                    continue
+                cands.append(_resolve(p, _resolve(b, root)[0]))
+        else:
+            cands = [_resolve(p, root)]
+        for n, nt in cands:
+            for anchor in (root, ctx.get("cwd")):
+                if isinstance(anchor, str) and anchor:
+                    an, ant = _resolve(anchor, root)
+                    if ant == nt and _under(an, n, nt):
+                        return True
+    except (TypeError, ValueError):
+        return True
+    return False
+
+
+def _git_rule(args, ctx=None):
+    """Rule for git ARGS. ctx gives the project root / working directory: an absolute pathspec naming them, or a
+    directory above them, is the whole tree."""
     k = 0
     while k < len(args):
         a = args[k]
+        if a == "-c" and k + 1 < len(args) and _git_alias_cfg(args[k + 1]):
+            return "G8"  # git -c alias.x=..: the subcommand name no longer says what runs
+        if a.startswith("--config-env") and _git_alias_cfg(a.partition("=")[2] if "=" in a else
+                                                          (args[k + 1] if k + 1 < len(args) else "")):
+            return "G8"
         if a in _GIT_VALUED:
             k += 2
             continue
@@ -1041,32 +1280,76 @@ def _git_rule(args):
     if k >= len(args):
         return None
     sub, rest = args[k], args[k + 1:]
+    dd = rest.index("--") if "--" in rest else len(rest)
+    opts, after = rest[:dd], rest[dd + 1:]
+
+    valued = _GIT_SHORT_VALUED.get(sub, "")
+
+    def flags(a):
+        # letters of a short-option bundle up to the first option that takes a value: the rest is that value
+        # (git restore -sSTABLE is --source=STABLE, not -S)
+        out = ""
+        for c in a[1:]:
+            out += c
+            if c in valued:
+                break
+        return out
+
+    def short(letters, items=None):
+        return any(_short_flags(a) and any(c in flags(a) for c in letters)
+                   for a in (opts if items is None else items))
+
+    def long_(*fulls):
+        return any(_long_is(a, *fulls) for a in opts)
+
     if sub == "push":
         for a in rest:
-            if a in ("--force", "-f", "--force-if-includes", "--delete", "-d", "--mirror", "--prune") or \
-                    a.startswith("--force-with-lease"):
+            if a in ("-f", "-d") or _long_is(a, "--force", "--force-with-lease", "--force-if-includes", "--delete",
+                                             "--mirror", "--prune"):
                 return "G4"
             if _short_flags(a) and ("f" in a[1:] or "d" in a[1:]):
                 return "G4"
             if not a.startswith("-") and (a.startswith("+") or (a.startswith(":") and len(a) > 1)):
                 return "G4"
         return None
-    if sub == "reset" and "--hard" in rest:
+    if sub == "reset" and long_("--hard"):
         return "G5"
-    if sub == "clean" and any(a == "--force" or (_short_flags(a) and "f" in a[1:]) for a in rest):
+    if sub == "clean" and (long_("--force") or short("f")):
         return "G5"
+    def opaque_path(paths):
+        # a pathspec that starts with $VAR / $(..) / `..` ("$PWD", "$(pwd)") is decided at run time and may name the
+        # whole tree (an absolute path); src/$f stays inside the directory it names
+        return any(a.startswith(("$", "`")) for a in paths)
+
     if sub == "checkout":
-        paths = rest[rest.index("--") + 1:] if "--" in rest else rest
-        if "." in paths or any(a in ("--force", "-f") or (_short_flags(a) and "f" in a[1:]) for a in rest
-                              if "--" not in rest or rest.index(a) < rest.index("--")):
+        paths, explicit = _git_paths(sub, rest, dd)
+        if any(_whole_tree(a) or _covers_tree(a, ctx) for a in paths) or long_("--force") or short("fB"):
             return "G5"
-    if sub == "restore" and "." in rest:
-        staged = any(a in ("--staged", "-S") for a in rest)
-        worktree = any(a in ("--worktree", "-W") for a in rest)
-        if worktree or not staged:
-            return "G5"
-    if sub == "branch" and any(_short_flags(a) and "D" in a[1:] for a in rest):
+        if long_("--pathspec-from-file"):
+            return "G5"  # the pathspec list is in a file or on stdin: it may name the whole tree
+        if explicit and opaque_path(paths):
+            return "G8"
+    if sub == "switch" and (long_("--force", "--discard-changes", "--force-create") or short("fC")):
         return "G5"
+    if sub == "restore":
+        paths, explicit = _git_paths(sub, rest, dd)
+        staged = long_("--staged") or short("S")
+        worktree = long_("--worktree") or short("W")
+        if worktree or not staged:
+            if any(_whole_tree(a) or _covers_tree(a, ctx) for a in paths) or long_("--pathspec-from-file"):
+                return "G5"
+            if opaque_path(paths):
+                return "G8"
+    if sub == "branch":
+        if short("D"):
+            return "G5"
+        if (long_("--delete") or short("d")) and (long_("--force") or short("f")):
+            return "G5"
+    if sub == "config":
+        ops = [a for a in rest if not a.startswith("-")]
+        for j, a in enumerate(ops):
+            if _git_alias_cfg(a) and j + 1 < len(ops):
+                return "G8"  # defines an alias: a later "git <alias>" hides what runs
     return None
 
 
@@ -1085,6 +1368,252 @@ def _is_decode(seg):
     if v == "base64" and any(a in ("-d", "-D", "--decode") or (_short_flags(a) and "d" in a[1:]) for a in args):
         return True
     return v == "certutil" and any(a.lower() in ("-decode", "/decode", "-decodehex", "/decodehex") for a in args)
+
+
+_RUNNER_SEP = (":::", "::::", ":::+", "::::+")
+_PARALLEL_VALUED = {"-j", "--jobs", "-P", "--max-procs", "-S", "--sshlogin", "-a", "--arg-file", "-d", "--delimiter",
+                    "-E", "-L", "-l", "-n", "-N", "--max-args", "--max-replace-args", "-I", "--replace", "--colsep",
+                    "-C", "--timeout", "--delay", "--joblog", "--results", "--tmpdir", "--memfree", "--load",
+                    "--workdir", "--wd", "--env", "--tag-string", "--retries", "--halt"}
+_XARGS_VALUED = {"-a", "--arg-file", "-d", "--delimiter", "-E", "-e", "-L", "-l", "-n", "--max-args", "-P",
+                 "--max-procs", "-s", "--max-chars", "--process-slot-var"}
+
+
+# A parameter expansion in an argument ($x, ${x}, $1, $@ ..). The parser output carries no per-argument variable
+# flag (its contract is fixed, p2.diff.parse), so a single-quoted '$x' matches too: the conservative side.
+_ARG_VAR_RE = re.compile(r"\$[A-Za-z0-9_{@*#?!$-]")
+
+
+class _Dyn(str):
+    """An argv token the outer shell fills in at run time: a $var expansion (_ARG_VAR_RE). Its value is unknown when
+    the gate judges the command, so a runner (xargs, find -exec, parallel) that takes it as its command name runs a
+    command the gate cannot name. _segment_rule marks such runner arguments; _argv_deletes_eval reads the marks."""
+    __slots__ = ()
+
+
+class _DynSub(_Dyn):
+    """A _Dyn token carrying $(...) or backticks (the parser's subst)."""
+    __slots__ = ()
+
+
+def _dyn_word(t):
+    """One runner argv token as shell text for the dynamic-name check (_argv_deletes_eval): a literal token
+    single-quoted (shlex.quote); a _Dyn token double-quoted so it stays an expansion and one word, as the outer shell
+    passes it (a variable token with ", \\ and backticks escaped; a substitution token as written, $(...) bodies keep
+    their own quoting). A substitution token that cannot be wrapped faithfully (a " outside $(...), a trailing
+    backslash) becomes a bare unknown expansion: still dynamic when it names the command."""
+    if not isinstance(t, _Dyn):
+        return shlex.quote(t)
+    if not isinstance(t, _DynSub):
+        return '"%s"' % t.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`")
+    return '"%s"' % t if '"' not in t and not t.endswith("\\") else '"$__rg_dynamic"'
+
+
+def _argv_deletes(tokens, budget=3, ctx=None):
+    """The argv tokens (a command run by xargs, find -exec or parallel) delete files: the command, after the
+    parser strips wrappers (sudo, env, ..) and unwraps sh -c / bash -c bodies, has a delete verb (any path spelling:
+    /bin/rm, rm.exe), a dynamic verb, find -delete or another runner that deletes.
+    With ctx the command is also evaluated with the full rule set (git push -f / reset --hard / clean -f, inline
+    python / perl programs that delete, ..): any rule it hits counts, since the runner adds operands the gate
+    cannot see.
+
+    budget bounds the runner nesting (find -exec find -exec ..): it passes to the inner evaluation through
+    ctx["runnerBudget"], which _segment_rule reads, so each level is evaluated once and the cost stays linear. A
+    runner nested past the budget counts as deleting (the gate cannot see the innermost command). The parallel :::
+    input lines _rules evaluates spend the same budget. With ctx the answer is memoized per (tokens, budget) for the
+    evaluate call (_memo), and the work counts toward EVAL_WORK_CAP (_spend; past it the call ends as G0 deny).
+    The inner evaluation runs with freeze off: the runner fills in operands ({}) the gate cannot place, so a write
+    verb inside it is not judged as a frozen-path write (only deletion counts here)."""
+    if not tokens:
+        return False
+    if budget <= 0:
+        return True
+    if not isinstance(ctx, dict):
+        return _argv_deletes_eval(tokens, budget, None)
+    if ctx.get("overflow"):
+        return True
+    key = ("argv", tuple((t, isinstance(t, _Dyn)) for t in tokens if isinstance(t, str)), budget)
+    memo = _memo(ctx)
+    if key not in memo:
+        memo[key] = _argv_deletes_eval(tokens, budget, ctx)
+    return memo[key]
+
+
+def _argv_deletes_eval(tokens, budget, ctx):
+    """_argv_deletes without the memo (tokens non-empty, budget > 0)."""
+    text = " ".join(shlex.quote(t) for t in tokens if isinstance(t, str))
+    parsed = _parse(ctx, text, "bash", 2, False, True)
+    if "depth_exceeded" in (parsed.get("signals") or []) or (isinstance(ctx, dict) and ctx.get("overflow")):
+        return True
+    if any(isinstance(t, _Dyn) for t in tokens):
+        # The outer shell expands $(...) / $var words before the runner starts. Judged as literals above and below
+        # (as before), they cannot name a delete verb; written as the expansions they are, a command the runner
+        # takes its name from is a dynamic verb, the G8 the gate gives $(echo rm) -rf ~ as a plain command
+        # (ADR-047, fifth check: xargs $(echo rm) -rf and find -exec $CMD {} hid the verb). Only the command names
+        # are read here: substitution bodies are judged where the outer command is, not a second time.
+        dyn = _parse(ctx, " ".join(_dyn_word(t) for t in tokens if isinstance(t, str)), "bash", 2, False, True)
+        if any(seg.get("verbDynamic") for seg in dyn.get("segments") or []):
+            return True
+    for seg in parsed.get("segments") or []:
+        v = (seg.get("verb") or "").lower()
+        a = seg.get("args") or []
+        if seg.get("verbDynamic") or v in _XARGS_TARGETS:
+            return True
+        if isinstance(ctx, dict):
+            continue  # nested find / xargs / parallel are judged once, by _rules below
+        if v == "find" and _find_deletes(a, budget - 1, ctx):
+            return True
+        if v in ("xargs", "parallel") and _runner_deletes(v, a, budget - 1, ctx):
+            return True
+    if isinstance(ctx, dict):
+        saved = {k: ctx.get(k) for k in ("bases", "freeze", "runnerBudget")}
+        try:
+            ctx["freeze"] = None
+            ctx["runnerBudget"] = budget - 1
+            hits = _rules(text, "bash", ctx, 2, budget - 1, None)
+        finally:
+            ctx.update(saved)
+        if any(r is not None and r != "G10" for r in hits):  # G10 (snapshot update) is not destructive
+            return True
+    return False
+
+
+RUNNER_BUDGET = 3  # runner nesting levels the gate follows (xargs / find -exec / parallel, _argv_deletes)
+# Nested evaluation work one evaluate call may spend (ADR-047, fourth regression check): the characters of every
+# distinct nested text the gate parses (substitution bodies, parallel ::: lines, inline-program commands, runner
+# commands; _parse caches each parse) plus EVAL_SEG_WEIGHT per segment it judges there (parse and rule cost are
+# linear in both; a unit is roughly 0.15-0.4 us, so the cap is well under a second of work). Identical nested texts
+# are evaluated once per call (_memo), so repeated substitutions and the parallel ::: copies of one command cost their
+# unique text only, and the cap does not limit what is judged: the depth budgets (maxUnwrapDepth, the runner budget)
+# do that. Only a command whose unique nested work is past the cap ends as G0 deny (fail-closed). That is
+# pathological and rare input: about 2 MB of distinct nested text, a parallel ::: line copying a body of more than a
+# thousand segments per input, or runners nested ten deep (118 KB); no ordinary command comes near it. So the cap
+# never weakens a verdict and the call stays far inside the hook timeout. The top-level text does not count (its cost
+# is linear in the command length, as before the cap existed).
+EVAL_WORK_CAP = 2000000
+EVAL_SEG_WEIGHT = 100
+
+
+def _runner_budget(ctx):
+    """The runner nesting budget left at this point of the evaluation (ctx["runnerBudget"], RUNNER_BUDGET at the
+    top level)."""
+    rb = ctx.get("runnerBudget") if isinstance(ctx, dict) else None
+    return RUNNER_BUDGET if rb is None else rb
+
+
+def _memo(ctx):
+    """The per-evaluate-call memo of nested results (_rules, _argv_deletes), kept in ctx["memo"]."""
+    m = ctx.get("memo")
+    if m is None:
+        m = ctx["memo"] = {}
+    return m
+
+
+def _parse(ctx, text, kind, depth, ex, nested):
+    """rg_shparse.parse (parse_ex when ex) of text, cached for the evaluate call in ctx["parses"]: the same nested
+    text is often judged under several budgets (a runner command by _argv_deletes and as a parallel ::: line), and
+    parsing is a pure function of these arguments. The result is shared: callers do not modify it. A nested text
+    (nested=True) spends its length on a cache miss (_spend; the caller checks ctx["overflow"])."""
+    if not isinstance(ctx, dict):
+        return rg_shparse.parse_ex(text, kind, depth) if ex else rg_shparse.parse(text, kind, depth)
+    cache = ctx.get("parses")
+    if cache is None:
+        cache = ctx["parses"] = {}
+    key = (text, kind, depth, ex)
+    hit = cache.get(key)
+    if hit is None:
+        if nested:
+            _spend(ctx, text)
+        hit = cache[key] = rg_shparse.parse_ex(text, kind, depth) if ex else rg_shparse.parse(text, kind, depth)
+    return hit
+
+
+def _hkey(x):
+    """A hashable form of a bases list (lists become tuples, recursively) for a memo key."""
+    if isinstance(x, (list, tuple)):
+        return tuple(_hkey(y) for y in x)
+    return x
+
+
+def _spend(ctx, text, segs=0):
+    """Count nested work in ctx["work"] (shared by the whole evaluate call): len(text) for a text parsed (once per
+    distinct text, _parse) plus EVAL_SEG_WEIGHT per segment judged (once per distinct _rules call, _memo). True once
+    past EVAL_WORK_CAP; ctx["overflow"] is then set and evaluate returns G0 deny (fail-closed)."""
+    if not isinstance(ctx, dict):
+        return False
+    ctx["work"] = ctx.get("work", 0) + (len(text) if isinstance(text, str) else 0) + EVAL_SEG_WEIGHT * segs
+    if ctx["work"] > EVAL_WORK_CAP:
+        ctx["overflow"] = True
+    return bool(ctx.get("overflow"))
+
+
+def _runner_cmd(verb, args):
+    """(command tokens, literal inputs | None) of xargs / parallel: the options are skipped; for parallel the
+    inputs after ::: are returned when present (None = inputs come from stdin)."""
+    valued = _PARALLEL_VALUED if verb == "parallel" else _XARGS_VALUED
+    sep = next((k for k, a in enumerate(args) if a in _RUNNER_SEP), len(args)) if verb == "parallel" else len(args)
+    head, k = args[:sep], 0
+    while k < len(head):
+        a = head[k]
+        if a == "--":
+            k += 1
+            break
+        if not a.startswith("-") or a == "-":
+            break
+        k += 2 if a in valued else 1
+    inputs = None
+    if verb == "parallel" and sep < len(args) and args[sep] in (":::", ":::+"):
+        inputs = [a for a in args[sep + 1:] if a not in _RUNNER_SEP]
+    return head[k:], inputs
+
+
+def _runner_deletes(verb, args, budget=3, ctx=None):
+    cmd, _inputs = _runner_cmd(verb, args)
+    # any token before the ::: inputs that names a delete verb also counts (an option value the table does not know
+    # shifts the command start; matching late is the conservative side)
+    head = args[:next((k for k, a in enumerate(args) if a in _RUNNER_SEP), len(args))] if verb == "parallel" else args
+    if any(rg_shparse._verb_name(a, "bash").lower() in _XARGS_TARGETS for a in head):
+        return True
+    return _argv_deletes(cmd, budget, ctx)
+
+
+def _find_deletes(args, budget=3, ctx=None):
+    for k, a in enumerate(args):
+        if a == "-delete":
+            return True
+        if a in ("-exec", "-execdir", "-ok", "-okdir"):
+            end = next((j for j in range(k + 1, len(args)) if args[j] in (";", "+")), len(args))
+            if _argv_deletes(args[k + 1:end], budget, ctx):
+                return True
+    return False
+
+
+def _runner_texts(seg):
+    """Command lines GNU parallel runs for literal ::: inputs (at most 8): "{}" replaced by the input, otherwise the
+    input appended. They are evaluated like plain segments, so parallel rm -rf ::: /etc is judged as rm -rf /etc.
+
+    GNU parallel joins the command words with spaces and runs the line with a shell, so parallel 'rm -rf {}' and
+    parallel -- 'rm -rf' are rm commands: the space-joined line is evaluated next to the word-quoted one. Without a
+    command each input is itself the command line (parallel ::: 'rm -rf /etc')."""
+    if seg.get("verbDynamic") or (seg.get("verb") or "").lower() != "parallel":
+        return []
+    args = [a for a in seg.get("args") or [] if isinstance(a, str)]
+    cmd, inputs = _runner_cmd("parallel", args)
+    if not inputs:
+        return []
+    out = []
+    for x in inputs[:8]:
+        if not cmd:
+            texts = [x]
+        else:
+            argv = [t.replace("{}", x) for t in cmd] if any("{}" in t for t in cmd) else cmd + [x]
+            line = " ".join(cmd)
+            line = line.replace("{}", shlex.quote(x)) if "{}" in line else line + " " + shlex.quote(x)
+            texts = [" ".join(shlex.quote(t) for t in argv), line]
+        for t in texts:
+            if t not in out:
+                out.append(t)
+    return out
 
 
 def _segment_rule(segs, idx, ctx):
@@ -1158,12 +1687,15 @@ def _segment_rule(segs, idx, ctx):
         return "G8"
     if (verb in _DESTRUCTIVE or verb.startswith("mkfs")) and subst:
         return "G8"
-    if verb == "xargs" and any(a.lower() in _XARGS_TARGETS for a in args):
-        return "G8"
-    if verb == "find" and any(a == "-delete" or (a in ("-exec", "-execdir", "-ok", "-okdir") and k + 1 < len(args)
-                                                 and args[k + 1].lower() in _XARGS_TARGETS)
-                              for k, a in enumerate(args)):
-        return "G8"
+    rb = _runner_budget(ctx)
+    if verb in ("xargs", "parallel", "find"):
+        # words the shell expands before the runner starts keep their run-time meaning (_Dyn, _dyn_word)
+        dyn = set(subst) | {k for k, a in enumerate(args) if _ARG_VAR_RE.search(a)}
+        rargs = [((_DynSub if k in subst else _Dyn)(a) if k in dyn else a) for k, a in enumerate(args)]
+        if verb in ("xargs", "parallel") and _runner_deletes(verb, rargs, rb, ctx):
+            return "G8"
+        if verb == "find" and _find_deletes(rargs, rb, ctx):
+            return "G8"
 
     # destructive rules
     if verb == "rm":
@@ -1172,11 +1704,15 @@ def _segment_rule(segs, idx, ctx):
         return _remove_item_rule(segs, idx, ctx)
     if verb in _CMD_DELETE:
         return _cmd_delete_rule(args, ctx)
+    if verb in ("robocopy", "reg", "takeown", "icacls"):
+        win = _windows_rule(verb, args, ctx)
+        if win:
+            return win
     g3 = _g3(verb, args)
     if g3:
         return g3
     if verb == "git":
-        return _git_rule(args)
+        return _git_rule(args, ctx)
     if verb in _SQL_CLIENTS:
         if any(_SQL_RE.search(a) for a in args) or (seg.get("heredoc") and _SQL_RE.search(seg["heredoc"])):
             return "G6"
@@ -1187,12 +1723,17 @@ def _segment_rule(segs, idx, ctx):
 
 # Write verbs checked while freeze is active (design 2.6, D-2c-05): verb -> how its write targets are found.
 # "all" every operand, "sed" in-place files, "dest" cp destination, "install", "mv" every operand, "ln",
-# "ps" PowerShell -Path/-LiteralPath/-FilePath and positionals, "pscopy" -Destination, "psmove" path and destination.
+# "ps" PowerShell -Path/-LiteralPath/-FilePath and positionals, "pscopy" -Destination, "psmove" path and destination,
+# "cmd" cmd.exe del/erase/rd operands (switches skipped, recursive or not).
 # Commands not listed here (rsync, dd of=, curl -o, tar -x, git checkout, ..) are known limits (p2.freeze.limit.*).
 _G9S_VERBS = {"tee": "all", "sed": "sed", "cp": "dest", "install": "install", "mv": "mv", "ln": "ln",
               "touch": "all", "truncate": "all", "rm": "all", "unlink": "all", "rmdir": "all", "shred": "all",
               "set-content": "ps", "add-content": "ps", "out-file": "ps", "clear-content": "ps", "new-item": "ps",
-              "remove-item": "ps", "copy-item": "pscopy", "move-item": "psmove"}
+              "remove-item": "ps", "copy-item": "pscopy", "move-item": "psmove", "del": "cmd", "erase": "cmd",
+              "rd": "cmd", "mklink": "cmd"}
+# Link-creating forms whose link TARGET is a write target too while freeze is active (V032): a link inside the frozen
+# paths that points outside them (or at the act directory) would let a later in-scope edit write through it.
+_G9S_PS_LINK_TYPES = ("symboliclink", "junction", "hardlink")
 # PowerShell aliases of the table cmdlets the parser keeps as plain words (review-16 sec.11); "copy"/"move" are also
 # cmd built-ins with the same operand order.
 _G9S_PS_ALIAS = {"sc": "set-content", "ac": "add-content", "clc": "clear-content", "ni": "new-item",
@@ -1225,7 +1766,7 @@ _G9S_PS_PARAMS = {
 _G9S_PS_PARAMS["add-content"] = _G9S_PS_PARAMS["set-content"]
 _G9S_PS_PALIAS = {"lp": "literalpath", "pspath": "literalpath", "fp": "filepath", "ea": "erroraction",
                   "wa": "warningaction", "ev": "errorvariable", "ov": "outvariable", "wi": "whatif", "cf": "confirm",
-                  "vb": "verbose", "db": "debug", "type": "itemtype"}
+                  "vb": "verbose", "db": "debug", "type": "itemtype", "target": "value"}
 
 
 def _g9s_ps_kind(verb, name):
@@ -1244,6 +1785,55 @@ def _g9s_ps_kind(verb, name):
     if len(cands) == 1:
         return table[cands[0]], cands[0]
     return None, name
+
+
+def _link_dir(link):
+    """Folder of a link path ("." for a bare name)."""
+    t = link.replace("\\", "/").rstrip("/")
+    return t.rsplit("/", 1)[0] if "/" in t else "."
+
+
+def _link_targets(targets, dirs, as_written=True):
+    """Link targets for the G9s check. An absolute target as written; a relative one joined to each candidate link
+    folder (a symbolic link resolves a relative target from its own folder), and also as written (from the working
+    directory) when as_written is set (Windows PowerShell 5.1 New-Item resolves it there)."""
+    out = []
+    for t in targets:
+        if not t:
+            continue
+        if re.match(r"^([\\/~]|[A-Za-z]:)", t):
+            out.append(t)
+            continue
+        joined = [d.rstrip("\\/") + "/" + t for d in dirs if d and d != "."]
+        out += joined + ([t] if as_written or not joined else [])
+    return out
+
+
+def _g9s_ps_values(verb, params, args, names):
+    """Values of the named canonical parameters of a table cmdlet, one list per name (parser params first, then
+    -Name value / -Name:value words). A value the parser computed stays as a non-string (caller decides)."""
+    got = {n: [] for n in names}
+    for k, v in (params or {}).items():
+        canon = _g9s_ps_kind(verb, k)[1] if isinstance(k, str) else None
+        if canon in got:
+            got[canon].append(v)
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if len(a) > 1 and a[0] == "-" and re.match(r"^-[A-Za-z][A-Za-z0-9]*(:.*)?$", a):
+            raw, sep, val = a[1:].partition(":")
+            kind, canon = _g9s_ps_kind(verb, raw)
+            if sep:
+                v = val
+            elif kind != "switch" and i < len(args):
+                v = args[i]
+                i += 1
+            else:
+                continue
+            if canon in got:
+                got[canon].append(v)
+    return tuple(got[n] for n in names)
 
 
 def _g9s_ps_split(verb, params, args):
@@ -1339,6 +1929,8 @@ def _g9s_targets(seg):
     if how is None:
         return out, opaque
     args = [a for a in seg.get("args") or [] if isinstance(a, str)]
+    if how == "cmd":  # cmd del / erase / rd / mklink: every operand (mklink: link and target), switches skipped
+        return out + _cmd_args(args)[1], opaque
     if how.startswith("ps"):
         params = seg.get("params") if isinstance(seg.get("params"), dict) else {}
         named, dests, names, words = _g9s_ps_split(verb, params, args)
@@ -1352,6 +1944,12 @@ def _g9s_targets(seg):
                 out += dests
         if names:  # New-Item -Name joins the name to -Path (or to the working directory)
             out += [b.rstrip("\\/") + "/" + x for b in (named or ["."]) for x in names]
+        if verb == "new-item":  # New-Item -ItemType SymbolicLink|Junction|HardLink -Value|-Target <target>
+            itype, link_targets = _g9s_ps_values(verb, params, args, ("itemtype", "value"))
+            if any(isinstance(t, str) and t.lower() in _G9S_PS_LINK_TYPES for t in itype):
+                link_dirs = [_link_dir(x) for x in named + pos[:1]] or ["."]
+                out += _link_targets([t for t in link_targets if isinstance(t, str)], link_dirs)
+                opaque = opaque or any(not isinstance(t, str) for t in link_targets)
         return out, opaque or computed
     valued = {"cp": "tS", "mv": "tS", "install": "tmogS", "ln": "tS", "touch": "dtr", "truncate": "sr",
               "shred": "ns", "sed": "efl"}.get(verb, "")
@@ -1402,6 +2000,11 @@ def _g9s_targets(seg):
         out.append(ops[0].replace("\\", "/").rstrip("/").split("/")[-1])
     else:
         out += ops[-1:]
+    if how == "ln" and ("s" in flags or "--symbolic" in flags):
+        # ln -s TARGET.. LINK|DIR: the link targets are checked too (V032), relative ones also from the link's folder
+        srcs = ops if tdir else (ops[:-1] if len(ops) > 1 else ops)
+        dirs = tdir or ([_link_dir(ops[-1]), ops[-1]] if len(ops) > 1 else ["."])
+        out += _link_targets(srcs, dirs, as_written=False)
     return out, opaque
 
 
@@ -1601,32 +2204,48 @@ _SIGNAL_G8 = ("nonascii_verb", "heredoc_interp", "definition", "depth_exceeded",
 _PROC_SUBST_RE = re.compile(r"(?<![$<>\\])[<>]\((?!\()")
 
 
+def _body_at(text, i, olen):
+    """(body, end) of the group whose opener (olen characters, e.g. "$(") starts at text[i]: the text up to the
+    matching ")" by parenthesis depth outside quotes, and the index just past it. An unterminated body runs to the
+    end of the text. The scan reads only the group itself (ADR-047, fifth regression check: callers walk a long
+    command group by group, so the whole walk stays linear in the command length)."""
+    n = len(text)
+    j, depth, quote = i + olen, 1, None
+    while j < n and depth:
+        c = text[j]
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "'\"":
+            quote = c
+        elif c == "`":
+            j += 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        j += 1
+    return (text[i + olen:j - 1] if not depth else text[i + olen:j]), j
+
+
 def _balanced_bodies(text, opens):
     """Bodies of the substitutions starting with any prefix in opens (e.g. "$(") in a PowerShell word, matched by
-    parenthesis depth outside quotes. An unterminated body runs to the end of the text."""
+    parenthesis depth outside quotes. An unterminated body runs to the end of the text. Each opener is found with
+    str.find and its next position is reused until the walk passes it, so the cost is linear in the text."""
     out, i, n = [], 0, len(text)
+    nxt = {o: -2 for o in opens}
     while i < n:
-        hit = next((o for o in opens if text.startswith(o, i)), None)
+        best, hit = n, None
+        for o in opens:
+            p = nxt[o]
+            if p != -1 and p < i:
+                p = nxt[o] = text.find(o, i)
+            if p != -1 and p < best:  # equal positions cannot happen for distinct openers ending in "("
+                best, hit = p, o
         if hit is None:
-            i += 1
-            continue
-        j, depth, quote = i + len(hit), 1, None
-        while j < n and depth:
-            c = text[j]
-            if quote:
-                if c == quote:
-                    quote = None
-            elif c in "'\"":
-                quote = c
-            elif c == "`":
-                j += 1
-            elif c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-            j += 1
-        out.append(text[i + len(hit):j - 1] if not depth else text[i + len(hit):j])
-        i = j
+            break
+        body, i = _body_at(text, best, len(hit))
+        out.append(body)
     return [b for b in out if b.strip()]
 
 
@@ -1639,11 +2258,36 @@ def _subst_texts(arg, kind):
     return _balanced_bodies(arg, ("$(", "@("))
 
 
+def _first_body(text, i, opener, memo):
+    """The first non-blank body of the group chain starting at text[i] (which starts with opener): the group at i,
+    then the group at the next opener after its end, and so on; None when every group to the end is blank. This is
+    _balanced_bodies(text[i:], (opener,))[:1] without the copy and without matching the rest of the text: only the
+    groups up to the first non-blank one are read, and memo (one dict per opener and call) records each chain
+    position's answer so runs of blank groups such as "() () ()" are read once, not once per start."""
+    chain, s, found = [], i, None
+    while s != -1:
+        if s in memo:
+            found = memo[s]
+            break
+        chain.append(s)
+        body, end = _body_at(text, s, len(opener))
+        if body.strip():
+            found = body
+            break
+        s = text.find(opener, end)
+    for p in chain:
+        memo[p] = found
+    return found
+
+
 def _ps_group_texts(text):
     """Top-level PowerShell (...), $(...) and @(...) bodies of a command line, outside quotes ($(...) also inside
     double quotes). The parser splits a group into separate tokens and binds its -Switches to the outer cmdlet, so
-    groups are taken from the raw text; nested groups are found when the body itself is evaluated."""
+    groups are taken from the raw text; nested groups are found when the body itself is evaluated.
+    Each group is matched once from its opener (_first_body), so the walk is linear in the command length; matching
+    the whole remaining text at every group made thousands of $(...) groups quadratic (ADR-047, fifth check)."""
     out, i, n = [], 0, len(text)
+    memo_dq, memo_par = {}, {}
     while i < n:
         c = text[i]
         if c == "`":
@@ -1660,17 +2304,19 @@ def _ps_group_texts(text):
                     j += 2
                     continue
                 if text.startswith("$(", j):
-                    body = _balanced_bodies(text[j:], ("$(",))[:1]
-                    out.extend(body)
-                    j += len(body[0]) + 3 if body else 2
+                    body = _first_body(text, j, "$(", memo_dq)
+                    if body is not None:
+                        out.append(body)
+                    j += len(body) + 3 if body is not None else 2
                     continue
                 j += 1
             i = j + 1
             continue
         if c == "(":
-            body = _balanced_bodies(text[i:], ("(",))[:1]
-            out.extend(body)
-            i += len(body[0]) + 2 if body else 1
+            body = _first_body(text, i, "(", memo_par)
+            if body is not None:
+                out.append(body)
+            i += len(body) + 2 if body is not None else 1
             continue
         i += 1
     return out
@@ -2064,12 +2710,36 @@ def _exec_args(fam, prog):
 
 def _rules(command, kind, ctx, depth, budget, bases):
     """Rule ids for one command text. Substitution bodies and case arms are evaluated recursively (budget bounds the
-    nesting; running out is G8). bases is the working-directory list the text starts in (None = root)."""
-    parsed = rg_shparse.parse_ex(command, kind, depth) if ctx.get("freeze") else rg_shparse.parse(command, kind, depth)
+    nesting; running out is G8). bases is the working-directory list the text starts in (None = root).
+    A nested call (budget not None) is memoized for the evaluate call by every input its result depends on (text,
+    shell kind, depth, budget, bases, runner budget, freeze on/off), so an identical nested text is evaluated once and
+    repeated or copied substitutions cannot grow the work exponentially; the distinct work counts toward
+    EVAL_WORK_CAP (_spend), past which the call ends as G0 deny."""
+    if budget is None:
+        return _rules_eval(command, kind, ctx, depth, budget, bases)
+    if ctx.get("overflow"):
+        return ["G0"]
+    key = ("rules", command, kind, depth, budget, _hkey(bases), ctx.get("runnerBudget"), ctx.get("freeze") is None)
+    memo = _memo(ctx)
+    hit = memo.get(key)
+    if hit is not None:
+        return list(hit)
+    out = _rules_eval(command, kind, ctx, depth, budget, bases)
+    if ctx.get("overflow"):
+        return ["G0"]
+    memo[key] = tuple(out)
+    return out
+
+
+def _rules_eval(command, kind, ctx, depth, budget, bases):
+    """_rules without the memo."""
+    parsed = _parse(ctx, command, kind, depth, bool(ctx.get("freeze")), budget is not None)
     signals = parsed.get("signals") or []
     if "unparsable" in signals:
         return ["G0"] if budget is None else ["G8"]
     segs = list(parsed.get("segments") or [])
+    if budget is not None and _spend(ctx, None, len(segs)):  # judging a segment costs too
+        return ["G0"]
     if kind == "bash":
         in_case = False
         for i, s in enumerate(segs):
@@ -2094,11 +2764,22 @@ def _rules(command, kind, ctx, depth, budget, bases):
             rules.extend(_g9s(segs[i], ctx))
         sub_kind = "pwsh" if kind == "pwsh" else "bash"
         cur = ctx["bases"]
-        for body in _nested_texts(segs[i], sub_kind):
-            if left <= 0:
+        # a parallel ::: input line runs inside the runner: it spends one level of the runner budget, like the
+        # command _argv_deletes evaluates, so nested parallel fan-out stays bounded; it is not a substitution, so it
+        # keeps the substitution depth (maxUnwrapDepth) of its segment (parallel echo $(echo $(date)) ::: a stays None)
+        bodies = [(b, False) for b in _nested_texts(segs[i], sub_kind)] + [(b, True) for b in _runner_texts(segs[i])]
+        for body, in_runner in bodies:
+            rb = _runner_budget(ctx)
+            if (rb <= 0) if in_runner else (left <= 0):
                 rules.append("G8")
                 break
-            rules.extend(_rules(body, sub_kind, ctx, depth, left - 1, cur))
+            saved_rb = ctx.get("runnerBudget")
+            if in_runner:
+                ctx["runnerBudget"] = rb - 1
+            try:
+                rules.extend(_rules(body, sub_kind, ctx, depth, left if in_runner else left - 1, cur))
+            finally:
+                ctx["runnerBudget"] = saved_rb
         fam = _interp_family((segs[i].get("verb") or "").lower())
         if fam in ("python", "node", "perl", "ruby") and not segs[i].get("verbDynamic"):
             # inline program backstop: when option parsing is ambiguous every argument is a program candidate
@@ -2127,6 +2808,8 @@ def _rules(command, kind, ctx, depth, budget, bases):
             rules.extend(_rules(body, kind, ctx, depth, left - 1, bases))
     if any(s in signals for s in _SIGNAL_G8):
         rules.append("G8")
+    if "git_config_env" in signals and any((s.get("verb") or "").lower() == "git" for s in segs):
+        rules.append("G8")  # GIT_CONFIG_COUNT/KEY_n/VALUE_n or GIT_CONFIG_PARAMETERS may define an alias
     return rules
 
 
@@ -2157,7 +2840,7 @@ def evaluate(command, shell, root, home, cfg_gate):
         bases0 = [ctx["cwd"]] if ctx["cwd"] else None
         ctx["freeze"] = _freeze_ctx(cfg.get("freeze"), ctx["root"])  # R6: None keeps G9s off
         rules = _rules(command, _shell_kind(shell), ctx, depth, None, bases0)
-        if "G0" in rules:
+        if "G0" in rules or ctx.get("overflow"):
             return {"decision": "deny", "rule": "G0"}
         best = {"decision": None, "rule": None}
         for r in rules:

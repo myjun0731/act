@@ -1,4 +1,4 @@
-{"id": "store.sentinel", "kind": "pyfunc", "module": "rg_store", "func": "session_dir", "args": ["/a", "s1"], "expect": {"returns": "deliberately-wrong"}, "expectFail": true}
+{"id": "store.sentinel", "kind": "pyfunc", "module": "rg_store", "func": "session_dir", "args": ["/a", "s1"], "expect": {"returns": "deliberately-wrong"}, "expectFail": true, "failRegex": "^returns: '.*640d87e741e6aa4c' != 'deliberately-wrong'$"}
 {"id": "store.contract.session_dir", "kind": "pyfunc", "module": "rg_store", "func": "session_dir", "expect": {"signature": ["act_path", "session_id"]}}
 {"id": "store.contract.lock", "kind": "pyfunc", "module": "rg_store", "func": "lock", "expect": {"signature": ["lock_path", "timeout_ms", "blocking"]}}
 {"id": "store.contract.commit", "kind": "pyfunc", "module": "rg_store", "func": "commit", "expect": {"signature": ["act_path", "cfg", "ctx", "event", "mutate", "now", "extra"]}}

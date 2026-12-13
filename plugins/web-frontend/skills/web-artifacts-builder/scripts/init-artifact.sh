@@ -68,7 +68,11 @@ echo "🧹 Cleaning up Vite template..."
 # Drop the template's favicon link whatever it is called (vite.svg in older create-vite, favicon.svg now):
 # Parcel cannot resolve the root-relative /public path and the bundle step fails on it.
 sed_inplace '/<link rel="icon"/d' index.html
-sed_inplace 's/<title>.*<\/title>/<title>'"$PROJECT_NAME"'<\/title>/' index.html
+# The name goes into a sed replacement: escape the characters sed treats specially there
+# ("/" ends the expression, "&" inserts the match, "\" escapes), or "apps/demo" aborts and
+# "a&b" corrupts the title.
+TITLE_SED=$(printf '%s' "$PROJECT_NAME" | sed -e 's/[\/&]/\\&/g')
+sed_inplace 's/<title>.*<\/title>/<title>'"$TITLE_SED"'<\/title>/' index.html
 
 echo "📦 Installing base dependencies..."
 pnpm install

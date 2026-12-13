@@ -7,31 +7,20 @@ metadata:
 
 # Continuous Agent Loop
 
-This is the canonical loop skill. `autonomous-loops` is kept for compatibility and holds the detailed pattern write-ups.
+This skill covers running a loop in production: quality gates, evals, failure modes and recovery.
 
-## Loop Selection Flow
+## Loop Selection
 
-```text
-Start
-  |
-  +-- Need strict CI/PR control? -- yes --> continuous-pr
-  |
-  +-- Need RFC decomposition? -- yes --> rfc-dag
-  |
-  +-- Need exploratory parallel generation? -- yes --> infinite
-  |
-  +-- default --> sequential
-```
-
-Pattern details are sections of `autonomous-loops`: sequential = 1. Sequential Pipeline, infinite = 2. Infinite
-Agentic Loop, continuous-pr = 3. Continuous Claude PR Loop, rfc-dag = 5. Ralphinho / RFC-Driven DAG Orchestration
-(see also `ralphinho-rfc-pipeline`).
+Pick the pattern with the decision matrix in `autonomous-loops` ("Choosing the Right Pattern"). It is the
+only selection tree; this skill does not keep a second one. Its patterns: 1. Sequential Pipeline, 2. Infinite
+Agentic Loop, 3. Continuous Claude PR Loop, 5. Ralphinho / RFC-Driven DAG Orchestration (unit spec and tiers in
+`autonomous-loops` references/ralphinho-dag.md; `ralphinho-rfc-pipeline` is the checklist on top of it).
 
 ## Combined Pattern
 
 Recommended production stack:
-1. RFC decomposition (`ralphinho-rfc-pipeline`)
-2. quality gates ((if the dev-toolkit plugin is installed) `review:plankton-code-quality` + build/test/lint checks)
+1. the pattern chosen in `autonomous-loops` (for an RFC-sized feature, Ralphinho via `ralphinho-rfc-pipeline`)
+2. quality gates ((if the review plugin is installed) `review:plankton-code-quality` + build/test/lint checks)
 3. eval loop (`eval-harness`)
 4. session persistence (checkpoint files in the repo that survive context compaction)
 5. observation masking for runs of dozens of tool calls (`agent-harness-construction`, Observation Lifecycle)

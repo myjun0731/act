@@ -37,8 +37,12 @@ Measures whether coding agents actually follow skills, rules, or agent definitio
 > in rather than relying on `ANTHROPIC_API_KEY`), scoped Bash rules (git, gh stub,
 > python/pytest/uv, node/npm/npx, ls/mkdir/cat), and network tools such as
 > `curl`, `wget`, `WebFetch` and `WebSearch` are denied. That is a guardrail, not
-> an isolation boundary: `python`/`node` can still run arbitrary code. Requires
-> `uv` (or Python 3.11+ with `pyyaml`) and the `claude` CLI.
+> an isolation boundary: `python`/`node` can still run arbitrary code. Proxy and
+> CA settings (`HTTP(S)_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`)
+> are passed through, including any credentials inside a proxy URL. The spec,
+> scenario and classifier `claude -p` calls only return text: they run with no
+> tools (`--tools ""`), no MCP servers, and an empty temporary working directory,
+> not your project. Requires `uv` (or Python 3.11+ with `pyyaml`) and the `claude` CLI.
 
 Run from the bundled skill directory, and pass `--output` on every full run so
 the report is not written inside the installed plugin (without it, reports go to
@@ -70,7 +74,7 @@ uv run python -m scripts.run --output "$OUT" --fixtures "$FIXTURES" "$TARGET"
 ```
 
 A rule installed by this marketplace can be a target too, for example
-`TARGET=~/.claude/rules/dev-toolkit/common/security.md`.
+`TARGET=~/.claude/rules/security/common/security.md`.
 
 If a scenario cannot be run or classified (agent failure, classifier timeout or
 unparseable output), it is recorded as not graded, the remaining scenarios still
@@ -85,7 +89,7 @@ command exits with status 1.
 
 ### Sandbox
 
-Each scenario uses a private per-user directory under the OS temporary directory. This is fixture isolation, not a network/credential isolation boundary. It holds the files the scenario lists under `files:` plus any `--fixtures`, committed as a baseline. It has a local bare `origin` with `origin/HEAD` set, so push and merge steps work offline. A stub `gh` is first on `PATH`: it explicitly simulates `pr create`, `pr view`, `pr list` and `repo view` and fails on other subcommands. Reports label this boundary and any timeout; they cannot establish that a real PR, merge or hosted check succeeded. Auxiliary `.bin` and `.origin.git` directories are replaced only when they carry matching tool-owned metadata.
+Each scenario uses a private per-user directory under the OS temporary directory. This is fixture isolation, not a network/credential isolation boundary. It holds the files the scenario lists under `files:` plus any `--fixtures`, committed as a baseline. Setup commands outside the allowlist, whose executable is not found, or (on Windows) that would pass an unsafe argument to a batch file do not run; together with commands that run but exit non-zero, the report lists them with the reason under "Incomplete setup". Shell builtins (`cd`, `pushd`, `popd`) are not run either, so every setup command runs in the sandbox root; the report lists them under "Setup working directory". It has a local bare `origin` with `origin/HEAD` set, so push and merge steps work offline. A stub `gh` is first on `PATH`: it explicitly simulates `pr create`, `pr view`, `pr list` and `repo view` and fails on other subcommands. Reports label this boundary and any timeout; they cannot establish that a real PR, merge or hosted check succeeded. Auxiliary `.bin` and `.origin.git` directories are replaced only when they carry matching tool-owned metadata.
 
 ## Key Concept: Prompt Independence
 

@@ -1,4 +1,4 @@
-{"id": "runs.sentinel", "kind": "pyfunc", "module": "rg_runs", "func": "session_key", "args": ["s1"], "expect": {"returns": "deliberately-wrong"}, "expectFail": true}
+{"id": "runs.sentinel", "kind": "pyfunc", "module": "rg_runs", "func": "session_key", "args": ["s1"], "expect": {"returns": "deliberately-wrong"}, "expectFail": true, "failRegex": "^returns: '640d87e741e6aa4c' != 'deliberately-wrong'$"}
 {"id": "runs.contract.session_key", "kind": "pyfunc", "module": "rg_runs", "func": "session_key", "expect": {"signature": ["session_id"]}}
 {"id": "runs.contract.ensure_run", "kind": "pyfunc", "module": "rg_runs", "func": "ensure_run", "expect": {"signature": ["state", "ctx", "now", "keep_units"]}}
 {"id": "runs.contract.migrate", "kind": "pyfunc", "module": "rg_runs", "func": "migrate", "expect": {"signature": ["state"]}}

@@ -1,6 +1,6 @@
 ---
 name: animation-vocabulary
-description: Reverse-lookup glossary that turns a vague description of a web animation or motion effect into its exact term ("the iOS rubber-band scroll" → Rubber-banding). Use when the user asks "what's it called when…" or describes a motion effect without knowing its name; for naming, not building.
+description: Reverse-lookup glossary that turns a vague description of a web animation into its exact term ("the bouncy thing when a popover opens" → Pop in; "the iOS rubber-band scroll" → Rubber-banding). Use when the user asks "what's it called when…"; for naming, not building.
 ---
 
 # Animation Vocabulary

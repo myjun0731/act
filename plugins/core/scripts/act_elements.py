@@ -285,6 +285,14 @@ def workflow_meta(path):
                 i += 2 if body[i] == "\\" else 1
             i += 1
             continue
+        if body.startswith("//", i):             # comments: a quote inside one is not a string (V199)
+            j = body.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if body.startswith("/*", i):
+            j = body.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
         if c in "{[(":
             depth += 1
         elif c in "}])":

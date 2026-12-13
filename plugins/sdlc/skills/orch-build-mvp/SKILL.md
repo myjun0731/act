@@ -50,7 +50,8 @@ engine in [`orch-pipeline`](../orch-pipeline/SKILL.md).
 
 ```
 orch-build-mvp: civicpulse/docs/SDD-v0.6.md
-→ read SDD → slice list (vertical) → scaffold slice 1  [GATE 1: approve]
+→ read SDD → slice list (vertical)  [GATE 1: approve the slice plan]
+→ scaffold slice 1 (sdlc:implement on that slice only)
 → gan-style-harness generator → evaluator loop scores vs spec → sdlc:test → sdlc:review
 → commit feat:  [GATE 2: confirm] → next slice
 ```

@@ -1,6 +1,6 @@
 ---
 name: code-tour
-description: Create CodeTour `.tour` files — persona-targeted, step-by-step walkthroughs with real file and line anchors. Use when the user asks for a code tour, onboarding walkthrough, architecture or PR tour, RCA tour, or an explanation of how a subsystem works.
+description: Create CodeTour `.tour` files — persona-targeted, step-by-step walkthroughs with real file and line anchors. Use when the user asks for a code tour, onboarding walkthrough, architecture or PR tour, RCA tour, or "explain how this works" for a subsystem.
 metadata:
   origin: ECC
 ---
@@ -36,7 +36,7 @@ Examples:
 | Instead of code-tour | Use |
 | --- | --- |
 | A one-off explanation in chat is enough | answer directly |
-| The user wants prose docs, not a `.tour` artifact | the `doc-updater` agent (dev-toolkit) or direct repo docs editing |
+| The user wants prose docs, not a `.tour` artifact | the `docs:doc-updater` agent or direct repo docs editing |
 | The task is implementation or refactoring | do the implementation work |
 | The task is broad codebase onboarding without a tour artifact | `codebase-onboarding` |
 

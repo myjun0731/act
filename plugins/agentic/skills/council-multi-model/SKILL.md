@@ -107,7 +107,13 @@ Choose `openai`, `anthropic`, or `unknown` for `--host-provider`. The adapter:
   see "Codex version pin" below;
 - disables shell, file-execution, browser, app, plugin, multi-agent, image, and
   workspace-dependency tools, plus web search and inherited MCP servers;
-- suppresses model-visible skill instructions and shell environment inheritance;
+- suppresses model-visible skill instructions and shell environment inheritance:
+  only `PATH`, `HOME`, `USERPROFILE`, `CODEX_HOME`, the temp-directory variables
+  and the Windows process basics reach Codex. API keys in the environment
+  (`OPENAI_API_KEY`, `CODEX_API_KEY`) are deliberately not passed, so Codex must
+  be signed in with `codex login` (credentials under `CODEX_HOME`, default
+  `~/.codex`). Key-only setups get **external review absent** with an
+  authentication error;
 - uses an ephemeral, read-only session with approval escalation disabled as
   defense in depth, not as the file-isolation boundary;
 - limits prompt size and terminates the call after a bounded timeout;
@@ -179,4 +185,4 @@ truth. Do not create a running review log.
 
 - `council` - required base workflow.
 - `santa-method` - verification rather than decision critique.
-- (if the dev-toolkit plugin is installed) `arch:architecture-decision-records` - preserve a durable decision when warranted.
+- (if the arch plugin is installed) `arch:architecture-decision-records` - preserve a durable decision when warranted.

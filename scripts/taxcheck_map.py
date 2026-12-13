@@ -14,7 +14,8 @@ Rules (analysis 3.1, ADR-T1). Priority RULE_ORDER = R0>R1>R8>R4>R6>R2>R7>R3; R5 
 verify checks (in this order; --only / --skip take these names)
   schema     taxonomy.json against taxonomy.schema.json; mapping row shape (proposed is one string, R5)   schema
   fields     ruleId in R0..R9, no empty field (AC-002-2)                                                    map-field
-  keys       mapping keys at their expected plugin = inventory keys (AC-002-1), no duplicate key (R5)        map-missing map-extra map-dup
+  keys       mapping keys at their expected plugin = inventory keys (AC-002-1), no duplicate key (R5), no   map-missing map-extra map-dup
+             two rows with the same destination (proposed, kind, name)                                     map-dup-dest
   oracle     oracle-3.2.tsv (310 rows, 99 moved) + addendum = mapping 4-tuples; a difference needs an adr    oracle-count oracle-diff oracle-format
   order      taxonomy.json ruleOrder and r2Order = RULE_ORDER and R2_ORDER (AC-004-4)                        rule-order
   roles      qa, security, build, review exist with layer role|object (AC-003-2)                             role-missing
@@ -628,6 +629,15 @@ def check_keys(ctx):
     for k, n in sorted(seen.items()):
         if n > 1:
             out.append(ct.error("map-dup", f"{key_str(k)} has {n} rows (R5: one row per element)"))
+    # two rows that land on the same destination element would make taxonomy_move nest one inside the other
+    dest = {}
+    for r in ctx.good_rows:
+        if not r.get("removed"):
+            dest.setdefault((r.get("proposed"), r.get("kind"), r.get("name")), []).append(r.get("current"))
+    for k, curs in sorted(dest.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
+        if len(curs) > 1:
+            out.append(ct.error("map-dup-dest", f"{key_str(k)} is the destination of {len(curs)} rows "
+                                                f"(from {', '.join(sorted(str(c) for c in curs))})"))
     inv = inventory_keys(ctx.inventory)
     matched = set()
     for r in sorted(ctx.good_rows, key=sort_key):

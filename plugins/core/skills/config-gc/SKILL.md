@@ -33,7 +33,7 @@ Do NOT activate for: cleaning project source code (that's refactoring), clearing
 |---|---------|------|--------------------------------|
 | 1 | Skills | `~/.claude/skills/*/` | Heavily overlapping names; never triggered in recent transcripts; domain mismatch with the user's actual work; broken or empty SKILL.md |
 | 2 | Memory | `~/.claude/**/memory/*.md` + its index | Multiple index entries for one topic; contents contradicting newer entries; dates that have passed; orphan files missing from the index; sub-100-word fragments that should merge |
-| 3 | Hooks | `~/.claude/hooks/` + settings | Scripts present on disk but referenced by no hook config; old versions superseded by rewrites |
+| 3 | Hooks | `~/.claude/hooks/` (and `$CLAUDE_CONFIG_DIR/hooks/`) + settings | Scripts present on disk that no hook config (user/local/project settings, plugin `hooks.json`) and no other hook script references; old versions superseded by rewrites |
 | 4 | Permissions | `permissions.allow` in `settings.json` / `settings.local.json` | Duplicate entries; specific entries already covered by a wildcard (e.g. `Bash(git push)` when `Bash(*)` or bare `Bash` is allowed); one-off grants from past experiments |
 | 5 | MCP servers | `~/.claude.json` or project `.mcp.json` | Servers that fail to connect; functional duplicates; long-unused |
 | 6 | Scheduled reminders / jobs | wherever the user keeps them | Fired one-shots older than 30 days; jobs whose target scripts no longer exist |
@@ -45,23 +45,36 @@ Do NOT activate for: cleaning project source code (that's refactoring), clearing
 1. **Scan** all channels (or the subset the user names). Collect candidates with: path, channel, signal that flagged it, size, last-modified.
 2. **Rank** by confidence (broken/orphaned = high; merely old = low) and present as a numbered table. Cap each run at ~20 candidates — GC is periodic, not exhaustive.
 3. **Confirm one by one.** For each candidate show the evidence, then ask `[y/n/skip]`. The user can stop at any point.
-4. **Soft-delete confirmed items**: for skills, set `"skillOverrides": {"<name>": "off"}` in settings (the `/skills` menu writes this to `.claude/settings.local.json`) or move the folder to `_gc_trash/<date>/` — a renamed `foo.disabled/SKILL.md` still loads; prefer `.disabled` rename only for orphaned hook scripts (renaming a script a hook config still references makes that hook fail, not turn off); use the `_gc_trash/<date>/` move for other files. Permission entries live in JSON (no comments possible): back up the settings file, record each removed entry verbatim in `gc_log.md`, then remove it from the `allow` array with `jq`. Only hard-delete when the user explicitly asks.
+4. **Soft-delete confirmed items**: for skills, set `"skillOverrides": {"<name>": "off"}` in settings (the `/skills` menu writes this to `.claude/settings.local.json`) or move the folder to `_gc_trash/<date>/` — a renamed `foo.disabled/SKILL.md` still loads; prefer `.disabled` rename only for hook scripts the scan below found no reference to and the user confirmed (renaming a script a hook config still references makes that hook fail, not turn off); use the `_gc_trash/<date>/` move for other files. Permission entries live in JSON (no comments possible): back up the settings file, record each removed entry verbatim in `gc_log.md`, then remove it from the `allow` array (see the example below: a timestamped backup per entry, write to a temporary file and swap it in only on success). Only hard-delete when the user explicitly asks.
 5. **Log** the run to `~/.claude/gc_log.md`: timestamp, items actioned, undo instructions.
 6. **Report**: reclaimed size, channels still healthy, suggested next review date.
 
 ## Example Scan Commands
 
-Orphaned hook scripts (channel 3) — scripts on disk that no hook config references:
+Hook scripts with no reference found (channel 3). A hook can be wired from several places, and a script can be a helper that another hook script sources or imports, so search all of them. Run from the project root so the project's own settings are included:
 
 ```bash
-for f in ~/.claude/hooks/*; do
-  name=$(basename "$f")
-  grep -rq "$name" ~/.claude/settings.json 2>/dev/null \
-    || echo "ORPHAN: $f"
-done
+(
+  CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  refs=()
+  for r in "$CFG/settings.json" "$CFG/settings.local.json" \
+           "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" \
+           ./.claude/settings.json ./.claude/settings.local.json; do
+    [ -f "$r" ] && refs+=("$r")
+  done
+  while IFS= read -r r; do refs+=("$r"); done < <(find "$CFG/plugins" -path '*/hooks/hooks.json' 2>/dev/null)
+  for f in "$CFG"/hooks/* "$HOME"/.claude/hooks/*; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    others=()
+    for g in "$(dirname "$f")"/*; do [ -f "$g" ] && [ "$g" != "$f" ] && others+=("$g"); done
+    grep -qF -- "$name" "${refs[@]}" "${others[@]}" /dev/null 2>/dev/null \
+      || echo "NO-REFERENCE-FOUND (candidate only): $f"
+  done | sort -u
+)
 ```
 
-Add each project's `.claude/settings.json` / `.claude/settings.local.json` to the `grep` when a project may run these scripts.
+A `NO-REFERENCE-FOUND` line is a candidate, not proof: other projects' `.claude/settings*.json` are not searched, and a script can be called by a path built at run time. Show the user where you looked and ask before touching it. Never rename a file that another hook script sources or imports; that breaks the hook instead of turning it off, and a broken guard hook that fails without exit 2 stops guarding silently.
 
 Redundant permission entries (channel 4) — duplicates, and specific grants shadowed by a wildcard. User-scope grants live in `~/.claude/settings.json`; "don't ask again" approvals pile up per project in `<project>/.claude/settings.local.json`. Run the check once per file:
 
@@ -90,13 +103,30 @@ mv ~/.claude/skills/dead-skill ~/.claude/_gc_trash/$gc_date/
 echo "$(date +%Y-%m-%dT%H:%M:%S) moved skills/dead-skill -> _gc_trash/$gc_date/ (undo: mv back)" >> ~/.claude/gc_log.md
 ```
 
-Removing a confirmed-redundant permission entry (JSON has no comments — back up, log, then edit):
+Removing a confirmed-redundant permission entry (JSON has no comments — back up, edit into a temporary file, swap it in only on success, then log). Each removal gets its own timestamped backup, so an earlier undo path is never overwritten. Without `jq` it falls back to Python (`python3`; on Windows `python` or `py -3`), and if neither works it changes nothing:
 
 ```bash
-F=~/.claude/settings.json   # or <project>/.claude/settings.local.json
-cp "$F" "$F.bak"
-echo "$(date +%Y-%m-%dT%H:%M:%S) removed permission entry: Bash(git push) from $F (undo: restore from $F.bak or re-add)" >> ~/.claude/gc_log.md
-jq '.permissions.allow -= ["Bash(git push)"]' "$F.bak" > "$F"
+(
+  F="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"   # or <project>/.claude/settings.local.json
+  ENTRY='Bash(git push)'
+  LOG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/gc_log.md"
+  BAK="$F.bak-gc-$(date +%Y%m%d-%H%M%S)-$$"
+  cp -p "$F" "$BAK" || { echo "backup failed; nothing changed"; exit 1; }
+  if command -v jq >/dev/null 2>&1; then
+    jq --arg e "$ENTRY" '.permissions.allow -= [$e]' "$F" > "$F.tmp-gc"
+  else
+    PY=""
+    for c in python3 python "py -3"; do $c -c 'import json' >/dev/null 2>&1 && { PY=$c; break; }; done
+    [ -n "$PY" ] || { echo "neither jq nor Python found; nothing changed"; rm -f "$BAK"; exit 1; }
+    $PY -c 'import json, sys
+sys.stdout.reconfigure(encoding="utf-8")
+d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+d["permissions"]["allow"] = [x for x in d["permissions"]["allow"] if x != sys.argv[2]]
+print(json.dumps(d, ensure_ascii=False, indent=2))' "$F" "$ENTRY" > "$F.tmp-gc"
+  fi && [ -s "$F.tmp-gc" ] && mv "$F.tmp-gc" "$F" \
+    && echo "$(date +%Y-%m-%dT%H:%M:%S) removed permission entry: $ENTRY from $F (undo: restore from $BAK or re-add)" >> "$LOG" \
+    || { rm -f "$F.tmp-gc"; echo "edit failed; $F unchanged (backup: $BAK)"; exit 1; }
+)
 ```
 
 ## Anti-Patterns

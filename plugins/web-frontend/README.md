@@ -6,7 +6,7 @@
 claude plugin install web-frontend@act
 ```
 
-- allinone에 포함되지 않는 opt-in 플러그인이다. 필요할 때만 `claude plugin install web-frontend@act`로 설치한다.
+- allinone에 포함된다. allinone을 설치했다면 따로 설치하지 않아도 되고, 이 플러그인만 쓰려면 `claude plugin install web-frontend@act`로 설치한다.
 - 3.0.0 재분류로 dev-toolkit에 있던 `react-reviewer`·`vue-reviewer` 에이전트와 `web-artifacts-builder` 스킬이 이 플러그인으로 옮겨 왔다. 호출 이름은 `web-frontend:<이름>`이다(예: `web-frontend:react-reviewer`).
 - 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin web-frontend` 결과가 ERROR 0이어야 한다.
 - 포함된 제3자 자료의 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), 항목별 변경 기록은 [ATTRIBUTION.md](ATTRIBUTION.md)에 있다. `web-artifacts-builder`는 Apache License 2.0이며 원문이 스킬 폴더의 `LICENSE.txt`에 있다.

@@ -10,7 +10,7 @@
 - E2E 시험: `e2e-testing`(Playwright 시험 코드 패턴: 페이지 객체, 설정, CI 연동, flaky 대응), `browser-qa`(배포 뒤 브라우저 자동화 MCP로 화면을 확인하는 점검 절차), `windows-desktop-e2e`(pywinauto·UI Automation으로 Windows 데스크톱 앱 E2E), `click-path-audit`(버튼·터치포인트마다 상태 변화를 끝까지 따라가 서로 상쇄되는 버그 찾기).
 - 회귀 시험: `module-regression`(모듈별 하류 소비자와 수용 명령을 `REGRESSION.md` 원장으로 관리하고 변경 뒤 함께 실행), `ai-regression-testing`(AI 보조 개발에서 같은 모델이 쓰고 리뷰할 때 놓치는 회귀를 잡는 전략), `benchmark`(Core Web Vitals, API 지연 백분위, 빌드·시험 시간의 기준선과 회귀 비교).
 - 시험 설계와 시험 자산 관리: `pypict`(PICT 쌍별 조합으로 시험 케이스 설계, 동봉 스크립트 포함), `test-collaboration`(요구·규칙·위험·버그를 안정된 TEST-ID와 실행 근거로 연결).
-- 커버리지: 커맨드 `test-coverage`(커버리지를 분석해 빈 곳의 시험을 만든다), 워크플로 `test-coverage-boost`(시험이 빈 단위마다 새 시험 파일을 만들고 마지막에 빌드를 한 번 돌려 검증한다. 기존 파일은 고치지 않는다).
+- 커버리지: 커맨드 `test-coverage`(커버리지를 분석해 빈 곳의 시험을 만든다), 워크플로 `test-coverage-boost`(시험이 빈 단위를 소스 파일별로 묶어 파일마다 새 시험 파일 하나를 만들고 마지막에 빌드를 한 번 돌려 검증한다. 기존 파일은 고치지 않는다).
 - 시험 작성 에이전트: `test-automator`(시험 자동화 전략과 시험 코드 작성). sdlc의 test 단계가 이 에이전트를 부른다.
 - 선택 의존(`optionalDependencies`)으로 `lang-toolkit`을 선언했다. `test-coverage-boost`가 시험 생성 프롬프트에서 `springboot-tdd` 스킬(lang-toolkit)을 "있으면 적용"으로 안내하기 때문이다. lang-toolkit이 없으면 그 안내만 빠지고 나머지는 그대로 동작한다.
 - 스킬은 별도 하네스(커맨드·에이전트·훅·메모리) 없이 단독으로 동작해야 하며, `python scripts/check_skills.py --plugin qa` 결과가 ERROR 0이어야 한다.
