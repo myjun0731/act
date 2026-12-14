@@ -166,24 +166,24 @@ const files = allFiles.filter((f) => !GENERATED.test(String(f).replace(/\\/g, '/
 const excludedFiles = allFiles.length - files.length
 const EXCLUDED_LIST = 50
 const excludedPaths = allFiles.filter((f) => GENERATED.test(String(f).replace(/\\/g, '/'))).slice(0, EXCLUDED_LIST)
-// Dependency changes are a security concern even though they are not code review material: the security lane is told which lockfiles
-// and vendored/dependency paths changed (names only, capped) so it can check them (changed resolved URLs or integrity hashes, version
-// swaps, edits to committed vendor code). Minified bundles and source maps are not listed.
-const DEPENDENCY_FILE = /(^|\/)(node_modules|bower_components|\.yarn|\.pnpm-store)\/|^vendor\/|(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Cargo\.lock|Gemfile\.lock|poetry\.lock|go\.sum)$/i
-const dependencyFiles = allFiles.filter((f) => GENERATED.test(String(f).replace(/\\/g, '/')) && DEPENDENCY_FILE.test(String(f).replace(/\\/g, '/')))
+// Every left-out file is still a security concern even though it is not code review material: the security lane is told which lockfiles,
+// vendored/dependency paths, minified bundles and source maps changed (names only, capped) so it can check them (changed resolved URLs or
+// integrity hashes, version swaps, edits to committed vendor code, a hand-edited or swapped *.min.js, a source map pointing elsewhere).
+// So a change made only of such files still runs the security lane and never passes the gate unreviewed.
+const dependencyFiles = allFiles.filter((f) => GENERATED.test(String(f).replace(/\\/g, '/')))
 const DEP_PROMPT_FILES = 50
 const PROMPT_FILES = 300
 const fileList = (xs) => (xs.length <= PROMPT_FILES ? xs.join(', ')
   : `${xs.slice(0, PROMPT_FILES).join(', ')} … and ${xs.length - PROMPT_FILES} more (list them with git diff --name-only ${base} and git ls-files --others --exclude-standard)`)
 log(`${files.length} changed file(s)${excludedFiles ? ` (${excludedFiles} generated or vendored file(s) left out)` : ''}`)
-// Nothing reviewable at all (no changes, or only minified bundles / source maps) ends here. When dependency files changed (lockfiles,
-// root vendor/ or dependency folders) the security lane still runs over them even if no code file changed: an edit to committed vendor
-// code or a swapped lockfile entry must never pass the gate unreviewed. The generic dimensions and specialist lanes are skipped then.
+// Nothing changed at all ends here. When only left-out files changed (lockfiles, root vendor/ or dependency folders, minified bundles,
+// source maps) the security lane still runs over them: an edit to committed vendor code, a swapped lockfile entry or a hand-edited
+// bundle must never pass the gate unreviewed. The generic dimensions and specialist lanes are skipped then.
 if (!files.length && !dependencyFiles.length) return wfResult({ phase: 'review', confirmed: 0, unresolvedHigh: 0, excludedFiles: excludedFiles, excludedPaths: excludedPaths,
-  note: excludedFiles ? 'No changes to review — only minified bundles or source maps changed' : 'No changes to review' },
+  note: 'No changes to review' },
   { signals: { unresolvedHigh: 0 } })
 const depOnly = !files.length
-if (depOnly) log(`Only dependency files changed (${dependencyFiles.length}) — running the security lane over them; generic and specialist lanes skipped`)
+if (depOnly) log(`Only generated, vendored or dependency files changed (${dependencyFiles.length}) — running the security lane over them; generic and specialist lanes skipped`)
 
 // 2) Review → 3) Verify (pipeline: verification starts as each dimension finishes) -----------
 const FIND_SCHEMA = {
@@ -425,7 +425,8 @@ const SEC_PROMPT =
     'Report as findings only real vulnerabilities in terms of input validation, injection, authentication/authorization checks, secret exposure, insecure defaults, and the OWASP Top 10. Do not modify anything.' +
     (dependencyFiles.length
       ? `\n${depOnly ? 'Changed dependency files' : 'Dependency files changed too (left out of the other lanes)'}: ${dependencyFiles.slice(0, DEP_PROMPT_FILES).join(', ')}${dependencyFiles.length > DEP_PROMPT_FILES ? ` … and ${dependencyFiles.length - DEP_PROMPT_FILES} more` : ''}. ` +
-        'Check their diff for supply-chain risk: changed resolved URLs or registries, missing or changed integrity hashes, unexpected version swaps or new packages, and edits to committed vendor code.'
+        'Check their diff for supply-chain risk: changed resolved URLs or registries, missing or changed integrity hashes, unexpected version swaps or new packages, and edits to committed vendor code. ' +
+        'For minified bundles (*.min.js, *.min.css) and source maps (.map), check whether the change matches a source change in the same diff; a bundle or map changed on its own (hand-edited, swapped, or pointing at other sources) is a finding.'
       : '')
 const secSlot = binding('review.security/agent')
 let secRef = secSlot.ref

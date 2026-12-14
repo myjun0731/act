@@ -147,6 +147,42 @@ LOCK_FILE = OUTPUT_DIR / "videodb_ws.lock"
 _lock_handle = None  # open file object holding the single-instance lock
 
 
+def _private_open(path: Path, mode: str):
+    """Open a listener file so that only this user can read or write it.
+
+    The output directory may be one the user named (kept as it is, see ensure_private_dir), so
+    the files get 0600 on their own: a new file is created with it, an existing one is narrowed
+    to it. Windows has no mode bits here; the file inherits the directory's ACL.
+    """
+    flags = {"a": os.O_APPEND | os.O_CREAT | os.O_WRONLY, "w": os.O_TRUNC | os.O_CREAT | os.O_WRONLY,
+             "a+": os.O_APPEND | os.O_CREAT | os.O_RDWR}[mode]
+    fd = os.open(path, flags | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    if os.name != "nt":
+        with contextlib.suppress(OSError):
+            os.fchmod(fd, 0o600)
+    return os.fdopen(fd, mode, encoding="utf-8")
+
+
+def _write_private(path: Path, text: str):
+    with _private_open(path, "w") as f:
+        f.write(text)
+
+
+def _pid_file_trusted() -> bool:
+    """POSIX: the PID file belongs to this user and nobody else can write it, so --stop does not
+    signal a PID another user planted. Windows has no such bits to check."""
+    if os.name == "nt":
+        return True
+    try:
+        st = PID_FILE.lstat()
+    except OSError:
+        return False
+    import stat as _stat
+
+    return (_stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+            and not st.st_mode & (_stat.S_IWGRP | _stat.S_IWOTH))
+
+
 def log(msg: str):
     """Log with timestamp."""
     LOGGER.info("%s", msg)
@@ -183,7 +219,7 @@ def _unlock(handle):
 
 
 def _open_lock_file():
-    handle = open(LOCK_FILE, "a+", encoding="utf-8")
+    handle = _private_open(LOCK_FILE, "a+")
     if os.name == "nt" and handle.tell() == 0:
         handle.write("\n")  # msvcrt locks a byte range; give it a byte to lock
         handle.flush()
@@ -225,14 +261,14 @@ def append_event(event: dict):
     now = datetime.now(timezone.utc)
     event["ts"] = now.isoformat()
     event["unix_ts"] = now.timestamp()
-    with EVENTS_FILE.open("a", encoding="utf-8") as f:
+    with _private_open(EVENTS_FILE, "a") as f:
         f.write(json.dumps(event) + "\n")
 
 
 def write_pid():
     """Write PID file for easy process management."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
-    PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    _write_private(PID_FILE, str(os.getpid()))
 
 
 def _retry_file_op(op) -> bool:
@@ -253,7 +289,7 @@ def remove_ws_id():
         return
     # Still open elsewhere: an open file can usually still be written, so empty it.
     try:
-        WS_ID_FILE.write_text("", encoding="utf-8")
+        _write_private(WS_ID_FILE, "")
         LOGGER.warning("Could not remove %s (in use); emptied it instead", WS_ID_FILE)
     except OSError as exc:
         LOGGER.warning("Could not remove %s; it may hold a dead ID: %s", WS_ID_FILE, exc)
@@ -265,7 +301,7 @@ def clear_events():
         log("Cleared events file")
         return
     try:
-        EVENTS_FILE.open("w", encoding="utf-8").close()  # truncate in place
+        _private_open(EVENTS_FILE, "w").close()  # truncate in place
         log("Events file is in use; truncated it instead")
     except OSError as exc:
         raise SystemExit(f"Could not clear {EVENTS_FILE} (close the program reading it): {exc}")
@@ -274,12 +310,12 @@ def clear_events():
 def write_ws_id(ws_id: str):
     """Publish the live connection ID atomically (readers never see a partial ID)."""
     tmp_id_file = WS_ID_FILE.with_suffix(".tmp")
-    tmp_id_file.write_text(ws_id, encoding="utf-8")
+    _write_private(tmp_id_file, ws_id)
     if _retry_file_op(lambda: os.replace(tmp_id_file, WS_ID_FILE)):
         return
     try:
         tmp_id_file.unlink(missing_ok=True)
-        WS_ID_FILE.write_text(ws_id, encoding="utf-8")  # target still open elsewhere: write it in place
+        _write_private(WS_ID_FILE, ws_id)  # target still open elsewhere: write it in place
         LOGGER.warning("%s was in use; wrote the ID in place", WS_ID_FILE)
     except OSError as exc:
         LOGGER.warning(
@@ -311,6 +347,10 @@ def stop_listener() -> int:
     pid = read_pid()
     if pid is None:
         print(f"A listener holds {LOCK_FILE} but {PID_FILE} is missing", file=sys.stderr)
+        return 1
+    if not _pid_file_trusted():
+        print(f"{PID_FILE} is not a regular file owned by you and writable only by you; not signalling PID {pid}",
+              file=sys.stderr)
         return 1
     try:
         # POSIX: SIGTERM runs the listener's own cleanup. Windows: this is TerminateProcess,

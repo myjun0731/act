@@ -923,8 +923,17 @@ to ADR-022 (Phase 2b, runguard 0.3.0) give their status on a `Status:` line.
   `fix_reg5-domain.jsonl`). The design-eng skills are the repository owner's own work, `UNLICENSED` like core and
   obsidian; its NOTICE says so and V179 (unconfirmed upstream licence) is closed by the author's confirmation of
   2026-12-13.
+  After the 3.1.0-dev.4 seed, a security review of that commit found git configuration that runs a program passing
+  the gate (also so at HEAD): a `-c` / `--config-env` key or a `git config` write outside a small allow list of
+  formatting and naming keys (`core.fsmonitor`, `core.pager`, `core.sshCommand`, `core.hooksPath`, `include.path`,
+  `*.helper` and the like) is now G8 when the subcommand has no rule of its own, and so is a git command beside an
+  assignment of `GIT_CONFIG_GLOBAL`, `GIT_DIR`, `GIT_SSH_COMMAND` or a pager/editor variable set to a command. That
+  environment check reads the command text, because the parser's output is pinned (`p2.diff.parse`). The sdlc review
+  workflow now names minified bundles and source maps to the security lane, so a change made only of them is reviewed
+  instead of passing as "no changes" (`fix.sdlc.review.depsec` updated, ADR-037), and the videodb listener creates
+  its files with mode 0600 and signals only a PID file the user owns (`fix_reg6-sec.jsonl`).
   Regression cases live in `scripts/hook_tests/fix_reg-<unit>.jsonl`, `fix_reg2-<unit>.jsonl`,
-  `fix_reg3-<unit>.jsonl`, `fix_reg4-<unit>.jsonl` and `fix_reg5-<unit>.jsonl`.
+  `fix_reg3-<unit>.jsonl`, `fix_reg4-<unit>.jsonl`, `fix_reg5-<unit>.jsonl` and `fix_reg6-sec.jsonl`.
 - Alternatives rejected: rewriting the public history (breaks every clone and pinned tag; user decision), keeping
   `-X theirs` with a post-merge diff report (a silent overwrite would still be pushed), one shared launcher in core
   (runguard must work without core installed).

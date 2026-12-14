@@ -1203,6 +1203,43 @@ def _git_alias_cfg(name):
     return isinstance(name, str) and name.lower().startswith("alias.")
 
 
+# Configuration keys that only change how git formats, names or merges things, never which program it runs. Any
+# other key given with -c / --config-env, or written with "git config", may name a program git starts
+# (core.fsmonitor, core.pager, core.sshCommand, core.hooksPath, include.path, *.helper, diff/filter/merge drivers,
+# gpg.program ...), so it is G8: an allow list, because the keys that run something keep growing.
+_GIT_SAFE_CFG = frozenset("""
+user.name user.email user.signingkey init.defaultbranch safe.directory
+core.quotepath core.autocrlf core.safecrlf core.eol core.longpaths core.filemode core.ignorecase
+core.precomposeunicode core.abbrev core.symlinks core.whitespace
+commit.gpgsign commit.verbose tag.gpgsign pull.rebase pull.ff merge.ff merge.conflictstyle rebase.autostash
+rebase.autosquash push.default push.autosetupremote fetch.prune gc.auto maintenance.auto protocol.version
+diff.renames diff.algorithm diff.mnemonicprefix diff.noprefix diff.colormoved status.short status.branch
+status.showuntrackedfiles log.date log.decorate log.showsignature format.pretty column.ui help.autocorrect
+""".split())
+# keys that name a program for any value but a boolean (true: the built-in daemon, false: off)
+_GIT_BOOL_CFG = frozenset(("core.fsmonitor",))
+_GIT_BOOL_VALUES = frozenset(("true", "false", "yes", "no", "on", "off", "1", "0"))
+_GIT_SAFE_CFG_PREFIX = ("color.", "advice.", "i18n.", "user.")
+# keys whose value is a program, harmless when it is one of these (or a boolean, for pager.<cmd>)
+_GIT_PAGER_CFG_SAFE = frozenset(("", "true", "false", "yes", "no", "on", "off", "1", "0", "cat", "less", "more"))
+
+
+def _git_cfg_risky(name, value=None):
+    """A -c / --config-env / "git config" key (value None: not known) that may make git run a program."""
+    if not isinstance(name, str) or not name:
+        return False
+    key = name.lower()
+    if key in _GIT_SAFE_CFG or key.startswith(_GIT_SAFE_CFG_PREFIX):
+        return False
+    if key == "credential.helper" and value == "":
+        return False  # an empty helper switches the helpers off
+    if key in _GIT_BOOL_CFG:
+        return value is None or value.strip().lower() not in _GIT_BOOL_VALUES
+    if (key == "core.pager" or key.startswith("pager.")) and value is not None:
+        return value.strip().lower() not in _GIT_PAGER_CFG_SAFE
+    return True
+
+
 _GIT_PATH_VALUED = {"checkout": ("-b", "-B", "--orphan"), "restore": ("-s", "--source")}
 # Short options that take a value, per subcommand: in a bundle the letters after one are its value (-sSTABLE)
 _GIT_SHORT_VALUED = {"restore": "s", "checkout": "bB", "switch": "cC", "clean": "e", "branch": "u"}
@@ -1259,7 +1296,66 @@ def _covers_tree(p, ctx):
     return False
 
 
+# Environment variables that point git at other configuration or name a program it runs. Read from the command text
+# (K=V prefixes, export, $env:NAME = in PowerShell, set NAME= in cmd): the parser keeps none of them and its output
+# is pinned (p2.diff.parse), so this is a text check, made only when the command has a git segment.
+_GIT_ENV_RUN_RE = re.compile(
+    r"(?<![\w$])(?:\$env:)?(?:GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG|GIT_DIR|GIT_EXEC_PATH|GIT_SSH|"
+    r"GIT_SSH_COMMAND|GIT_ASKPASS|SSH_ASKPASS|GIT_EXTERNAL_DIFF|GIT_PROXY_COMMAND|GIT_TEMPLATE_DIR)\s*=", re.I)
+_GIT_ENV_PROG_RE = re.compile(
+    r"(?<![\w$])(?:\$env:)?(?:GIT_PAGER|PAGER|GIT_EDITOR|GIT_SEQUENCE_EDITOR|EDITOR|VISUAL)\s*=\s*"
+    r"(\"[^\"]*\"|'[^']*'|[^\s;&|]*)", re.I)
+_GIT_ENV_PROG_SAFE_RE = re.compile(r"^(?:cat|less|more|true|:)?(?:\s+-[\w-]+)*$", re.I)
+
+
+def _git_env_risky(text):
+    """The command text sets an environment variable that may make git read other configuration or run a program."""
+    if not isinstance(text, str) or "=" not in text:
+        return False
+    if _GIT_ENV_RUN_RE.search(text):
+        return True
+    for m in _GIT_ENV_PROG_RE.finditer(text):
+        value = m.group(1)
+        if value[:1] in ("'", '"'):
+            value = value[1:-1]
+        if not _GIT_ENV_PROG_SAFE_RE.match(value.strip()):
+            return True
+    return False
+
+
+def _git_cfg_args_risky(args):
+    """git's own -c key=value / --config-env=key=VAR options (before the subcommand) set a key that may run a
+    program (_git_cfg_risky)."""
+    k = 0
+    while k < len(args):
+        a = args[k]
+        if a == "-c" and k + 1 < len(args):
+            key, eq, value = args[k + 1].partition("=")
+            if _git_cfg_risky(key, value if eq else None):
+                return True
+        elif a.startswith("--config-env"):
+            spec = a.partition("=")[2] if "=" in a else (args[k + 1] if k + 1 < len(args) else "")
+            if _git_cfg_risky(spec.partition("=")[0]):
+                return True
+        if a in _GIT_VALUED:
+            k += 2
+            continue
+        if a.startswith("-"):
+            k += 1
+            continue
+        break
+    return False
+
+
 def _git_rule(args, ctx=None):
+    """Rule for git ARGS: the subcommand's rule, else G8 when a -c / --config-env key may run a program."""
+    rule = _git_sub_rule(args, ctx)
+    if rule is None and _git_cfg_args_risky(args):
+        return "G8"
+    return rule
+
+
+def _git_sub_rule(args, ctx=None):
     """Rule for git ARGS. ctx gives the project root / working directory: an absolute pathspec naming them, or a
     directory above them, is the whole tree."""
     k = 0
@@ -1350,6 +1446,8 @@ def _git_rule(args, ctx=None):
         for j, a in enumerate(ops):
             if _git_alias_cfg(a) and j + 1 < len(ops):
                 return "G8"  # defines an alias: a later "git <alias>" hides what runs
+        if len(ops) >= 2 and _git_cfg_risky(ops[0], ops[1]):
+            return "G8"  # writes a key that may make a later git command run a program (core.hooksPath ...)
     return None
 
 
@@ -2808,8 +2906,9 @@ def _rules_eval(command, kind, ctx, depth, budget, bases):
             rules.extend(_rules(body, kind, ctx, depth, left - 1, bases))
     if any(s in signals for s in _SIGNAL_G8):
         rules.append("G8")
-    if "git_config_env" in signals and any((s.get("verb") or "").lower() == "git" for s in segs):
-        rules.append("G8")  # GIT_CONFIG_COUNT/KEY_n/VALUE_n or GIT_CONFIG_PARAMETERS may define an alias
+    if any((s.get("verb") or "").lower() == "git" for s in segs) and (
+            "git_config_env" in signals or _git_env_risky(command)):
+        rules.append("G8")  # environment that may define an alias or make git run a program
     return rules
 
 

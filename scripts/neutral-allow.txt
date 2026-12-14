@@ -35,3 +35,4 @@ home-path scripts/hook_tests/fix_reg2-rg-gate.jsonl max=4  # placeholder home ar
 home-path scripts/hook_tests/fix_reg3-rg-gate.jsonl max=11  # placeholder home argument in gate evaluate cases
 home-path scripts/hook_tests/fix_reg4-rg-gate.jsonl max=31  # placeholder home argument in gate evaluate cases
 home-path scripts/hook_tests/fix_reg5-rg-gate.jsonl max=21  # placeholder home argument in gate evaluate cases
+home-path scripts/hook_tests/fix_reg6-sec.jsonl max=26  # placeholder home argument in gate evaluate cases
